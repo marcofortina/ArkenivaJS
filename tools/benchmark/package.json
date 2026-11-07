@@ -119,7 +119,9 @@
     "test:integration:routing-startup": "node --test --test-concurrency=1 test/routing-startup.integration.test.mjs",
     "test:integration:routing-capabilities": "node --test --test-concurrency=1 test/routing-capabilities.integration.test.mjs",
     "graphql-subscription": "node graphql-subscription.mjs",
-    "test:integration:graphql-subscription": "node --test --test-concurrency=1 test/graphql-subscription-workload.integration.test.mjs test/graphql-subscription-evidence.integration.test.mjs"
+    "test:integration:graphql-subscription": "node --test --test-concurrency=1 test/graphql-subscription-workload.integration.test.mjs test/graphql-subscription-evidence.integration.test.mjs",
+    "graphql-h2": "node graphql-h2.mjs",
+    "test:integration:graphql-h2": "node --test --test-concurrency=1 test/graphql-h2.integration.test.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",
