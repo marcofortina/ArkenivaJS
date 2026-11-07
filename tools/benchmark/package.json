@@ -103,7 +103,9 @@
     "test:integration:xlsx": "node --test test/xlsx-smoke.integration.test.mjs",
     "test:integration:upload": "node --test test/upload-smoke.integration.test.mjs",
     "test:integration:realtime": "node --test test/realtime-workload.unit.test.mjs",
-    "test:integration:saml": "node --test test/saml-smoke.integration.test.mjs"
+    "test:integration:saml": "node --test test/saml-smoke.integration.test.mjs",
+    "graphql-sustained": "node graphql-sustained.mjs",
+    "test:integration:graphql-sustained": "node --test --test-concurrency=1 test/graphql-sustained-workload.integration.test.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",
