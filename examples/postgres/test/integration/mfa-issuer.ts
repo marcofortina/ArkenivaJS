@@ -28,7 +28,9 @@ export async function startMfaIssuer() {
   const authority = `http://127.0.0.1:${address.port}`;
   return {
     authority,
-    async bearer(claims: JWTPayload = {}) {
+    async bearer(claims: JWTPayload = {}, bearerTtlSeconds = 120) {
+      if (!Number.isSafeInteger(bearerTtlSeconds) || bearerTtlSeconds < 1 || bearerTtlSeconds > 600)
+        throw new Error('The fixture bearer lifetime must be an integer from 1 to 600 seconds');
       return (
         'Bearer ' +
         (await new SignJWT({
@@ -42,7 +44,7 @@ export async function startMfaIssuer() {
           .setIssuer(authority)
           .setSubject(typeof claims.sub === 'string' ? claims.sub : 'synthetic-account')
           .setAudience(typeof claims.aud === 'string' ? claims.aud : 'api://mfa-fixture')
-          .setExpirationTime('2m')
+          .setExpirationTime(Math.floor(Date.now() / 1000) + bearerTtlSeconds)
           .sign(pair.privateKey))
       );
     },

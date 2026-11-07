@@ -208,8 +208,8 @@ export async function apiKeyFixture(maxKeys = 4, maxAttempts = 10000) {
           releaseBatches = resolve;
         });
       },
-      async session(claims: Record<string, unknown> = {}) {
-        const token = await issuer.bearer({ scope: 'apikey:manage', ...claims }),
+      async session(claims: Record<string, unknown> = {}, bearerTtlSeconds = 120) {
+        const token = await issuer.bearer({ scope: 'apikey:manage', ...claims }, bearerTtlSeconds),
           identity = await auth.verifyBearer(token),
           tenant = auth.tenantFrom(identity);
         const subject = Object.freeze({

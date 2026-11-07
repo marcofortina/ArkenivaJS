@@ -241,8 +241,11 @@ export async function sessionFixture(maxSessions = 4) {
         )
           throw new Error('Primary session already revoked');
       },
-      async session(claims: Record<string, unknown> = {}) {
-        const session = await base.session({ scope: 'sessions:manage orders.read', ...claims }),
+      async session(claims: Record<string, unknown> = {}, bearerTtlSeconds = 120) {
+        const session = await base.session(
+            { scope: 'sessions:manage orders.read', ...claims },
+            bearerTtlSeconds,
+          ),
           account = accountFor(session.identity);
         accounts.set(binding(account.subject), account);
         return session;

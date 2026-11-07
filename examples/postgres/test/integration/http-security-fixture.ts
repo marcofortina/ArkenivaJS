@@ -180,10 +180,17 @@ export async function httpSecurityFixture() {
       state,
       settings,
       close,
-      async session(claims: Record<string, unknown> = {}) {
-        const account = await primary.session({ scope: 'sessions:manage csrf:manage', ...claims });
+      async session(
+        claims: Record<string, unknown> = {},
+        policy = primary.settings.defaultPolicy,
+        bearerTtlSeconds = 120,
+      ) {
+        const account = await primary.session(
+          { scope: 'sessions:manage csrf:manage', ...claims },
+          bearerTtlSeconds,
+        );
         const issued = await account.run(() =>
-          primary.first.sessions.create(account.identity, primary.settings.defaultPolicy),
+          primary.first.sessions.create(account.identity, policy),
         );
         owners.set(issued.sessionId, account);
         return {
