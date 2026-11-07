@@ -107,7 +107,9 @@
     "graphql-sustained": "node graphql-sustained.mjs",
     "upload-large": "node upload-large.mjs",
     "test:integration:graphql-sustained": "node --test --test-concurrency=1 test/graphql-sustained-workload.integration.test.mjs",
-    "test:integration:upload-large": "node --test --test-concurrency=1 test/upload-large.integration.test.mjs"
+    "test:integration:upload-large": "node --test --test-concurrency=1 test/upload-large.integration.test.mjs",
+    "routing-sustained": "node routing-sustained.mjs",
+    "test:integration:routing-sustained": "node --test test/routing-sustained.integration.test.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",
