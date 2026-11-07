@@ -2470,6 +2470,12 @@ importers:
       '@arkenivajs/health':
         specifier: workspace:*
         version: link:../../packages/health
+      '@arkenivajs/identity-cie':
+        specifier: workspace:*
+        version: link:../../packages/identity-cie
+      '@arkenivajs/identity-spid':
+        specifier: workspace:*
+        version: link:../../packages/identity-spid
       '@arkenivajs/logging':
         specifier: workspace:*
         version: link:../../packages/logging
