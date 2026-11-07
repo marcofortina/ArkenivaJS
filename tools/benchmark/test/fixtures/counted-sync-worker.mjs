@@ -3,10 +3,23 @@
 
 import assert from 'node:assert/strict';
 import { runPureWorker } from '../../pure-worker.mjs';
+const capability = Symbol('counted-sync');
 
 runPureWorker({
   name: 'counted-sync',
   native: () => ({ calls: 0 }),
+  framework: () => ({
+    key: capability,
+    plugin: {
+      id: 'counted-sync',
+      version: '1.0.0',
+      capabilities: new Set(),
+      init(context) {
+        context.provide(capability, { calls: 0 });
+      },
+      close() {},
+    },
+  }),
   verify: (service) => {
     assert.equal(service.calls, 0);
     return { callsBeforeWorkload: service.calls };

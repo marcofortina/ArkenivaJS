@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { captureFile } from '../../scripts/file-capture.mjs';
 import { startSessionsFixture } from './sessions-fixture.mjs';
 import { runPureComparison } from './pure-comparison.mjs';
 import {
@@ -18,8 +20,26 @@ assert.ok(
   'Use --verify or --smoke with a fresh absolute external report directory',
 );
 const authority = await startSessionsFixture();
-let stopParent = args[0] === '--smoke' ? observeSessionsParent() : undefined;
+const parentOwnership = { stop: undefined },
+  parentSourceFilesSha256 = {};
 try {
+  if (args[0] === '--smoke') {
+    for (const name of ['sessions.mjs', 'sessions-workload.mjs', 'gc-observer.mjs']) {
+      const source = await captureFile(
+        new URL(name, import.meta.url),
+        1048576,
+        'Unsafe session resource source',
+      );
+      try {
+        parentSourceFilesSha256['tools/benchmark/' + name] = createHash('sha256')
+          .update(source.bytes)
+          .digest('hex');
+      } finally {
+        source.bytes.fill(0);
+      }
+    }
+    parentOwnership.stop = observeSessionsParent();
+  }
   const report = await runPureComparison(
     {
       scenarioId: 'sessions-native-durable-validation-and-activity',
@@ -54,9 +74,11 @@ try {
     return sum + row.completion.successfulValidations;
   }, 0);
   const durable = await authority.verify(4, successfulValidations);
-  if (stopParent) {
-    durable.parentCampaignResource = stopParent();
-    stopParent = undefined;
+  if (parentOwnership.stop) {
+    const pendingParent = parentOwnership.stop;
+    parentOwnership.stop = undefined;
+    durable.parentCampaignResource = await pendingParent.finishAsync();
+    durable.parentCampaignSourceFilesSha256 = parentSourceFilesSha256;
   }
   const encoded = JSON.stringify(durable, null, 2) + '\n';
   for (const value of authority.privacyValues) assert.equal(encoded.includes(value), false);
@@ -65,6 +87,13 @@ try {
     flag: 'wx',
   });
 } finally {
-  stopParent?.();
-  await authority.close();
+  try {
+    if (parentOwnership.stop) {
+      const pendingParent = parentOwnership.stop;
+      parentOwnership.stop = undefined;
+      await pendingParent.finishAsync();
+    }
+  } finally {
+    await authority.close();
+  }
 }

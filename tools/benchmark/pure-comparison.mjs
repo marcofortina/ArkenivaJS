@@ -9,6 +9,8 @@ import { arch, cpus, platform, release } from 'node:os';
 import { basename, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { types } from 'node:util';
+import { createHash } from 'node:crypto';
+import { captureFile } from '../../scripts/file-capture.mjs';
 import { runOrder } from './http-analysis.mjs';
 
 export async function runPureComparison(definition, args = process.argv.slice(2)) {
@@ -188,12 +190,46 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
       assert.equal(result.mode, mode);
       records.push(result);
     }
+    const sourceFilesSha256 = {};
+    const sourceDigest = async (name) => {
+      const captured = await captureFile(
+        new URL(name, import.meta.url),
+        1048576,
+        'Unsafe benchmark comparison source',
+      );
+      try {
+        return createHash('sha256').update(captured.bytes).digest('hex');
+      } finally {
+        captured.bytes.fill(0);
+      }
+    };
+    sourceFilesSha256['tools/benchmark/pure-comparison.mjs'] =
+      await sourceDigest('pure-comparison.mjs');
+    // Only workers actually using the shared measured collector declare these source inputs.
+    for (const row of records)
+      for (const [name, digest] of Object.entries(row.resourceSourceFilesSha256 ?? {})) {
+        assert.ok(
+          [
+            'tools/benchmark/pure-worker.mjs',
+            'tools/benchmark/gc-observer.mjs',
+            'tools/benchmark/http-analysis.mjs',
+          ].includes(name),
+        );
+        assert.match(digest, /^[a-f0-9]{64}$/);
+        assert.equal(
+          digest,
+          await sourceDigest(name.slice('tools/benchmark/'.length)),
+          'Benchmark resource source changed during the comparison',
+        );
+        sourceFilesSha256[name] = digest;
+      }
     const report = {
       scenarioId: definition.scenarioId,
       gitSha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
       workingTreeDirty:
         execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim()
           .length > 0,
+      sourceFilesSha256,
       nodeVersion: process.version,
       measured: args[0] === '--smoke',
       releaseGate: false,
@@ -208,7 +244,7 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
       inputs: definition.inputs,
       observationCoverage: definition.observationCoverage,
       resourceCoverage:
-        'Whole child process during measurement, including warmup and measurement-tool import; memory uses interval sampling and endpoints. GC callbacks and event-loop histograms may have no samples for a short run.',
+        'Whole child process during measurement, including warmup and measurement-tool import; memory uses interval sampling and endpoints. Shared-worker CPU, memory, ELU and end time are frozen before bounded GC delivery draining; gcDelivery describes wholly in-window entries and excluded boundaries. Other workers retain their declared resource coverage. Short runs may have no GC or event-loop samples.',
       ...(supervisedMeasurement
         ? {
             ...(configuredTimeout === undefined ? {} : { profileTimeoutMs }),

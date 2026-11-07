@@ -4,7 +4,12 @@
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { test } from 'node:test';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { assertRawLatencySamples } from './raw-latency.mjs';
+import { runPureComparison } from '../pure-comparison.mjs';
 
 test(
   'Synchronous benchmark callbacks execute exactly warmup plus measured iterations',
@@ -47,6 +52,15 @@ test(
           assert.equal(result.records[0].sampleCount, 100);
           assert.equal(result.records[0].warmupIterations, 20);
           assertRawLatencySamples(result.records[0]);
+          assert.equal(result.resource.gcDelivery.observerDisconnected, true);
+          assert.equal(result.resource.gcDelivery.drainedEventLoopTurns, 2);
+          assert.match(
+            result.resourceSourceFilesSha256['tools/benchmark/gc-observer.mjs'],
+            /^[a-f0-9]{64}$/,
+          );
+        } else {
+          assert.equal(result.resource, null);
+          assert.equal(Object.hasOwn(result, 'resourceSourceFilesSha256'), false);
         }
       } finally {
         clearTimeout(timeout);
@@ -55,6 +69,62 @@ test(
           await completed;
         }
       }
+    }
+  },
+);
+
+test(
+  'Actual shared comparisons bind GC sources only for measured workers and retain exact callback counts',
+  { timeout: 30000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-pure-provenance-'));
+    try {
+      for (const operation of ['--verify', '--smoke']) {
+        const report = await runPureComparison(
+          {
+            scenarioId: 'counted-source-provenance-correctness',
+            fixture: {},
+            worker: new URL('./fixtures/counted-sync-worker.mjs', import.meta.url),
+            privacyValues: ['owned-private-provenance-control'],
+            privacyField: 'inputOccurrences',
+            inputs: { correctnessOnly: true },
+            observationCoverage: 'Actual shared worker callback and source-binding control',
+            limitations:
+              'Synthetic correctness fixture; no framework performance or release acceptance claim',
+          },
+          [operation, join(directory, operation.slice(2))],
+        );
+        const measured = operation === '--smoke',
+          expectedNames = [
+            'pure-comparison.mjs',
+            ...(measured ? ['pure-worker.mjs', 'gc-observer.mjs', 'http-analysis.mjs'] : []),
+          ];
+        assert.deepEqual(
+          Object.keys(report.sourceFilesSha256).sort(),
+          expectedNames.map((name) => 'tools/benchmark/' + name).sort(),
+        );
+        for (const name of expectedNames)
+          assert.equal(
+            report.sourceFilesSha256['tools/benchmark/' + name],
+            createHash('sha256')
+              .update(await readFile(new URL('../' + name, import.meta.url)))
+              .digest('hex'),
+          );
+        assert.equal(report.records.length, 4);
+        for (const row of report.records) {
+          assert.equal(row.completion.actualCalls, measured ? 120 : 0);
+          if (measured) {
+            assert.equal(row.resource.gcDelivery.observerDisconnected, true);
+            assert.equal(row.records[0].sampleCount, 100);
+            assert.equal(row.records[0].warmupIterations, 20);
+          } else {
+            assert.equal(row.resource, null);
+            assert.equal(Object.hasOwn(row, 'resourceSourceFilesSha256'), false);
+          }
+        }
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
     }
   },
 );

@@ -74,11 +74,22 @@ soak acceptance remain separate work. Unsupported modes are rejected before
 fixture allocation.
 
 The internal parent observer retains its original synchronous `stop()` behavior
-and report fields for existing smoke callers. A caller collecting a complete
-performance window can opt into `await stop.finishAsync()`. It freezes CPU,
+and report fields for compatibility callers. The session smoke now uses
+`await stop.finishAsync()` for its parent campaign. It freezes CPU,
 memory, utilization and elapsed time before two bounded Immediate delivery turns,
 then includes only complete GC events inside that original window. The added
 `gcDelivery` fields describe delayed inclusion and before/after/crossing-event
 exclusions. Cleanup disconnects the observer; mixed or repeated closure is
 rejected. Existing historical synchronous GC observations are not relabeled as
 if they had used the new delivery drain.
+
+New measured shared-worker reports also retain `gcDelivery`, counting only
+collections wholly inside the original worker window. CPU, memory, elapsed time
+and event-loop fields are captured before the delivery drain, and completion,
+export and checkpoint work remains outside that worker window. Warmup and
+measurement-tool import retain their existing inclusion. Unmeasured verification
+continues to return `resource: null` and claims no GC measurement.
+
+New reports bind the actual shared collector source files through SHA-256;
+the durable observation separately binds the session parent and its helpers.
+Provenance is additive and does not change previously retained reports.

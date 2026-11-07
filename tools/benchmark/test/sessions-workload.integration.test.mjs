@@ -9,6 +9,7 @@ import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 import { createApplication } from '@arkenivajs/core';
 import { loggingPlugin } from '@arkenivajs/logging';
 import { sessionsPlugin, SESSIONS_CAPABILITY } from '@arkenivajs/security-sessions';
@@ -132,6 +133,14 @@ test(
         assert.equal(durable.observation.protocol.verified, actualValidations + 4);
         assert.equal(durable.observation.protocol.providerFailures, 0);
         if (measured) {
+          assert.equal(durable.parentCampaignResource.gcDelivery.observerDisconnected, true);
+          assert.equal(durable.parentCampaignResource.gcDelivery.drainedEventLoopTurns, 2);
+          assert.equal(
+            durable.parentCampaignSourceFilesSha256['tools/benchmark/gc-observer.mjs'],
+            createHash('sha256')
+              .update(await readFile(new URL('../gc-observer.mjs', import.meta.url)))
+              .digest('hex'),
+          );
           assert.equal(durable.parentCampaignResource.postgresServerResources, null);
           assert.equal(durable.parentCampaignResource.releaseGate, false);
           assert.ok(durable.parentCampaignResource.elapsedMs > 0);
@@ -141,7 +150,10 @@ test(
             durable.parentCampaignResource.scope,
             /not attributable to individual profiles/,
           );
-        } else assert.equal(durable.parentCampaignResource, undefined);
+        } else {
+          assert.equal(durable.parentCampaignResource, undefined);
+          assert.equal(durable.parentCampaignSourceFilesSha256, undefined);
+        }
         assert.doesNotMatch(JSON.stringify(durable), /ss1\.[0-9a-f-]{36}\.|127\.0\.0\.1/);
         for (const row of report.records) {
           assert.deepEqual(row.verification, {
@@ -171,6 +183,8 @@ test(
             );
             assert.ok(record.throughputOpsPerSecond > 0);
             assert.ok(row.resource.elapsedMs > 0);
+            assert.equal(row.resource.gcDelivery.observerDisconnected, true);
+            assert.equal(row.resource.gcDelivery.drainedEventLoopTurns, 2);
           } else {
             assert.deepEqual(row.records, []);
             assert.equal(row.resource, null);

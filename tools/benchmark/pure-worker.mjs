@@ -4,8 +4,29 @@
 import assert from 'node:assert/strict';
 import { Writable } from 'node:stream';
 import { setInterval, clearInterval, setImmediate } from 'node:timers';
-import { performance, monitorEventLoopDelay, PerformanceObserver } from 'node:perf_hooks';
+import { performance, monitorEventLoopDelay } from 'node:perf_hooks';
+import { createHash } from 'node:crypto';
+import { captureFile } from '../../scripts/file-capture.mjs';
 import { quantile } from './http-analysis.mjs';
+import { observeGc } from './gc-observer.mjs';
+
+const resourceSources = ['pure-worker.mjs', 'gc-observer.mjs', 'http-analysis.mjs'];
+async function resourceProvenance() {
+  const result = {};
+  for (const name of resourceSources) {
+    const source = await captureFile(
+      new URL(name, import.meta.url),
+      1048576,
+      'Unsafe benchmark resource source',
+    );
+    try {
+      result['tools/benchmark/' + name] = createHash('sha256').update(source.bytes).digest('hex');
+    } finally {
+      source.bytes.fill(0);
+    }
+  }
+  return result;
+}
 
 export function runPureWorker(adapter) {
   process.once('message', (input) => {
@@ -31,14 +52,6 @@ async function run({ mode, fixture, measure, endpoint }, adapter) {
     },
   });
   const loop = monitorEventLoopDelay({ resolution: 10 });
-  let gcCount = 0,
-    gcDurationMs = 0;
-  const observer = new PerformanceObserver((entries) => {
-    for (const entry of entries.getEntries()) {
-      gcCount++;
-      gcDurationMs += entry.duration;
-    }
-  });
   try {
     if (mode === 'BASELINE') service = await adapter.native(fixture);
     else {
@@ -93,6 +106,7 @@ async function run({ mode, fixture, measure, endpoint }, adapter) {
     }
     const verification = await adapter.verify(service, fixture),
       records = [];
+    const resourceSourceFilesSha256 = measure ? await resourceProvenance() : undefined;
     const before = process.memoryUsage(),
       cpu = process.cpuUsage(),
       started = performance.now(),
@@ -106,7 +120,8 @@ async function run({ mode, fixture, measure, endpoint }, adapter) {
     };
     const interval = setInterval(sampleMemory, 10);
     loop.enable();
-    observer.observe({ entryTypes: ['gc'] });
+    const gcOwnership = { observer: measure ? observeGc(started) : undefined };
+    let resource = null;
     try {
       if (measure) {
         const { Bench } = await import('tinybench');
@@ -173,19 +188,26 @@ async function run({ mode, fixture, measure, endpoint }, adapter) {
     } finally {
       clearInterval(interval);
       loop.disable();
-      observer.disconnect();
+      if (gcOwnership.observer) {
+        const ended = performance.now(),
+          captured = {
+            elapsedMs: ended - started,
+            cpuDeltaMicros: process.cpuUsage(cpu),
+            memoryBytes: { rssBefore: before.rss, peakRss, heapBefore: before.heapUsed, peakHeap },
+            eventLoopUtilization: performance.eventLoopUtilization(elu).utilization,
+            eventLoopDelayMs: Number.isFinite(loop.mean) ? loop.mean / 1e6 : null,
+          },
+          pendingGc = gcOwnership.observer;
+        gcOwnership.observer = undefined;
+        const observed = await pendingGc.finishAsync(ended);
+        resource = {
+          ...captured,
+          gcCount: observed.count,
+          gcDurationMs: observed.durationMs,
+          gcDelivery: observed.gcDelivery,
+        };
+      }
     }
-    const resource = measure
-      ? {
-          elapsedMs: performance.now() - started,
-          cpuDeltaMicros: process.cpuUsage(cpu),
-          memoryBytes: { rssBefore: before.rss, peakRss, heapBefore: before.heapUsed, peakHeap },
-          eventLoopUtilization: performance.eventLoopUtilization(elu).utilization,
-          eventLoopDelayMs: Number.isFinite(loop.mean) ? loop.mean / 1e6 : null,
-          gcCount,
-          gcDurationMs,
-        }
-      : null;
     const completion = await adapter.complete?.(service, { fixture, measure, records });
     await telemetry?.flush();
     const quality = telemetry?.stats() ?? null;
@@ -201,6 +223,7 @@ async function run({ mode, fixture, measure, endpoint }, adapter) {
       ...(completion === undefined ? {} : { completion }),
       records,
       resource,
+      ...(resourceSourceFilesSha256 === undefined ? {} : { resourceSourceFilesSha256 }),
       quality,
     };
   } finally {
