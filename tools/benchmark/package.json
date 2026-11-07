@@ -112,6 +112,7 @@
     "test:integration:routing-sustained": "node --test test/routing-sustained.integration.test.mjs",
     "routing-rest-baseline": "node routing-rest-baseline.mjs",
     "test:integration:routing-rest": "node --test test/routing-rest-baseline.integration.test.mjs",
+    "test:integration:graphql-concurrency-scale": "node --test --test-concurrency=1 test/graphql-concurrency-scale.integration.test.mjs",
     "routing-scale": "node routing-scale.mjs",
     "test:integration:routing-scale": "node --test test/routing-scale.integration.test.mjs"
   },
