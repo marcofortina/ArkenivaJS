@@ -26,6 +26,8 @@
     "csrf": "node csrf.mjs",
     "test:integration:csrf": "node --test test/csrf-workload.integration.test.mjs",
     "test:integration:csrf-measurement": "node --test test/csrf-measurement.integration.test.mjs",
+    "italian-eid": "node italian-eid.mjs",
+    "test:integration:italian-eid": "node --test test/italian-eid-workload.integration.test.mjs",
     "upload": "node upload.mjs",
     "cache": "node cache.mjs",
     "webhooks": "node webhooks.mjs",
