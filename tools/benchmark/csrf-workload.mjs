@@ -11,10 +11,6 @@ import cookie from '@fastify/cookie';
 import csrfProtection from '@fastify/csrf-protection';
 import { Tokens } from '@fastify/csrf';
 import helmet from '@fastify/helmet';
-import { createApplication } from '@arkenivajs/core';
-import { apiPlugin } from '@arkenivajs/api';
-import { loggingPlugin } from '@arkenivajs/logging';
-import { securityHttpPlugin, SECURITY_HTTP_CAPABILITY } from '@arkenivajs/security-http';
 
 export const csrfCookieName = '__Host-arkeniva-csrf';
 const namespace = 'arkenivajs.security-http.csrf.v1';
@@ -284,8 +280,19 @@ export async function nativeCsrf(settings, tls) {
   }
 }
 
-/** The first slice uses telemetry-off framework requests and the existing public CSRF service. */
-export async function frameworkCsrf(settings, tls) {
+/** Both controls and measured profiles use the same public CSRF service and HTTPS policy. */
+export async function frameworkCsrf(settings, tls, telemetry) {
+  const [
+    { COMPONENTS, createApplication },
+    { apiPlugin },
+    { loggingPlugin },
+    { securityHttpPlugin, SECURITY_HTTP_CAPABILITY },
+  ] = await Promise.all([
+    import('@arkenivajs/core'),
+    import('@arkenivajs/api'),
+    import('@arkenivajs/logging'),
+    import('@arkenivajs/security-http'),
+  ]);
   const state = { effects: 0 },
     app = await createApplication({
       service: { name: 'csrf-comparison-control', version: '1.0.0', environment: 'test' },
@@ -300,7 +307,24 @@ export async function frameworkCsrf(settings, tls) {
         },
       },
       logging: { level: 'silent' },
-      plugins: [loggingPlugin(), apiPlugin(), securityHttpPlugin(settings)],
+      plugins: [
+        loggingPlugin(),
+        apiPlugin({ dependencies: telemetry ? ['csrf-benchmark-telemetry'] : [] }),
+        securityHttpPlugin(settings),
+        ...(telemetry
+          ? [
+              {
+                id: 'csrf-benchmark-telemetry',
+                version: '1.0.0',
+                capabilities: new Set(['telemetry']),
+                init(context) {
+                  context.provide(COMPONENTS.telemetry, telemetry);
+                },
+                close() {},
+              },
+            ]
+          : []),
+      ],
     });
   app.api.get('/token', {
     schema: {
