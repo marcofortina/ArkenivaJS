@@ -3,7 +3,12 @@
 
 import { spawn, execFile } from 'node:child_process';
 import { promisify, types } from 'node:util';
-import { realpath, access } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { X509Certificate, createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import fs from 'node:fs/promises';
+import { realpath, access, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serialize, deserialize } from 'node:v8';
@@ -20,9 +25,71 @@ const failure = (code) =>
 const integer = (value, minimum, maximum) =>
   Number.isSafeInteger(value) && value >= minimum && value <= maximum;
 
+/** Capture an operator-selected CA once; neither later path substitution nor inherited env selects trust. */
+async function captureTrust(file) {
+  if (typeof file !== 'string' || !isAbsolute(file)) throw failure('ERR_BENCHMARK_POLICY');
+  let directory, handle;
+  try {
+    const initial = await fs.lstat(file, { bigint: true });
+    if (!initial.isFile() || initial.size < 1n || initial.size > 65536n) throw new Error();
+    handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const before = await handle.stat({ bigint: true });
+    if (!before.isFile() || before.size < 1n || before.size > 65536n) throw new Error();
+    for (const key of ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'])
+      if (initial[key] !== before[key]) throw new Error();
+    const buffer = Buffer.alloc(65537);
+    let bytes = 0;
+    while (bytes < buffer.length) {
+      const result = await handle.read(buffer, bytes, buffer.length - bytes, null);
+      if (!result.bytesRead) break;
+      bytes += result.bytesRead;
+    }
+    if (bytes > 65536) throw new Error();
+    const data = buffer.subarray(0, bytes);
+    const after = await handle.stat({ bigint: true });
+    for (const key of ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'])
+      if (before[key] !== after[key]) throw new Error();
+    if (BigInt(data.length) !== after.size) throw new Error();
+    const text = data.toString('utf8'),
+      certificates = text.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g);
+    if (
+      !certificates?.length ||
+      certificates.length > 8 ||
+      text.replace(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g, '').trim()
+    )
+      throw new Error();
+    for (const pem of certificates) if (!new X509Certificate(pem).ca) throw new Error();
+    directory = await mkdtemp(join(tmpdir(), 'arkenivajs-benchmark-trust-'));
+    const path = join(directory, 'ca.pem');
+    await writeFile(path, data, { flag: 'wx', mode: 0o400 });
+    const held = await fs.lstat(path, { bigint: true });
+    return {
+      directory,
+      path,
+      dev: String(held.dev),
+      ino: String(held.ino),
+      size: String(held.size),
+      sha256: createHash('sha256').update(data).digest('hex'),
+    };
+  } catch {
+    if (directory) await rm(directory, { recursive: true, force: true });
+    throw failure('ERR_BENCHMARK_POLICY');
+  } finally {
+    await handle?.close();
+  }
+}
+
 /** Internal Linux benchmark utility; resources cover the complete supervised lifecycle. */
 export async function runSupervisedWorker(worker, input, options = {}) {
-  const allowed = ['timeoutMs', 'cleanupGraceMs', 'sampleIntervalMs', 'maxMessageBytes', 'signal'];
+  const allowed = [
+    'timeoutMs',
+    'cleanupGraceMs',
+    'sampleIntervalMs',
+    'maxMessageBytes',
+    'signal',
+    'profile',
+    'trustAnchorFile',
+  ];
   if (!options || typeof options !== 'object' || types.isProxy(options) || Array.isArray(options))
     throw failure('ERR_BENCHMARK_POLICY');
   const captured = Object.create(null);
@@ -32,13 +99,15 @@ export async function runSupervisedWorker(worker, input, options = {}) {
       throw failure('ERR_BENCHMARK_POLICY');
     captured[key] = descriptor.value;
   }
+  const profile = captured.profile ?? 'standard';
+  if (!['standard', 'sustained'].includes(profile)) throw failure('ERR_BENCHMARK_POLICY');
   const timeoutMs = captured.timeoutMs === undefined ? 30000 : captured.timeoutMs,
     cleanupGraceMs = captured.cleanupGraceMs === undefined ? 100 : captured.cleanupGraceMs,
     sampleIntervalMs = captured.sampleIntervalMs === undefined ? 20 : captured.sampleIntervalMs,
     maxMessageBytes = captured.maxMessageBytes === undefined ? 1048576 : captured.maxMessageBytes,
     signal = captured.signal;
   if (
-    !integer(timeoutMs, 1, 120000) ||
+    !integer(timeoutMs, 1, profile === 'sustained' ? 300000 : 120000) ||
     !integer(cleanupGraceMs, 1, 1000) ||
     !integer(sampleIntervalMs, 5, 250) ||
     !integer(maxMessageBytes, 64, 1048576) ||
@@ -76,12 +145,28 @@ export async function runSupervisedWorker(worker, input, options = {}) {
     throw failure('ERR_BENCHMARK_UNSUPPORTED');
   }
   if (signal !== undefined && aborted.call(signal)) throw failure('ERR_BENCHMARK_ABORTED');
+  const trust =
+    captured.trustAnchorFile === undefined
+      ? undefined
+      : await captureTrust(captured.trustAnchorFile);
   const config = JSON.stringify({
+    ...(trust
+      ? {
+          trustAnchor: {
+            path: trust.path,
+            dev: trust.dev,
+            ino: trust.ino,
+            size: trust.size,
+            sha256: trust.sha256,
+          },
+        }
+      : {}),
     node: process.execPath,
     bridge,
     worker: path,
     inputBase64: serialized.toString('base64'),
     timeoutMs,
+    profile,
     cleanupGraceMs,
     sampleIntervalMs,
     maxMessageBytes,
@@ -179,5 +264,7 @@ export async function runSupervisedWorker(worker, input, options = {}) {
     });
     child.stdin.end(config);
     if (signal && aborted.call(signal)) cancel();
+  }).finally(async () => {
+    if (trust) await rm(trust.directory, { recursive: true, force: true });
   });
 }

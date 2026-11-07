@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
+import { stat } from 'node:fs/promises';
 import { serialize, deserialize } from 'node:v8';
 
 // Only this Node process exchanges native advanced IPC with the actual worker.
@@ -19,10 +20,27 @@ try {
   const config = JSON.parse(Buffer.concat(chunks).toString('utf8'));
   const input = Buffer.from(config.inputBase64, 'base64');
   assert.ok(input.length <= config.maxMessageBytes);
+  const trust = process.env.NODE_EXTRA_CA_CERTS;
+  if (trust !== undefined) {
+    const match = /^\/proc\/([1-9][0-9]*)\/fd\/([0-9]+)$/.exec(trust);
+    assert.ok(
+      match &&
+        Number(match[1]) === process.ppid &&
+        Number.isSafeInteger(Number(match[2])) &&
+        Number(match[2]) >= 3,
+    );
+    const descriptor = await stat(trust, { bigint: true });
+    assert.ok(descriptor.isFile() && descriptor.size > 0n && descriptor.size <= 65536n);
+  }
   worker = fork(config.worker, [], {
     execPath: process.execPath,
     execArgv: ['--max-old-space-size=256'],
-    env: { LANG: 'C.UTF-8', TZ: 'UTC', NODE_ENV: 'test' },
+    env: {
+      LANG: 'C.UTF-8',
+      TZ: 'UTC',
+      NODE_ENV: 'test',
+      ...(trust ? { NODE_EXTRA_CA_CERTS: trust } : {}),
+    },
     serialization: 'advanced',
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
   });

@@ -57,6 +57,27 @@ maximum sampling gaps are reported. Every comparison profile must use the same
 method before drawing relative conclusions. This helper alone establishes no
 native-policy equivalence, resource parity, release budget or production readiness.
 
+The default timeout remains 30 seconds and ordinary callers admit at most
+120 seconds. An explicit `profile:'sustained'` admits up to 300 seconds, preserving
+all retirement and message limits. Sampling still admits at most 10000 rounds;
+50ms is suitable for a complete 60-second warmup plus 180-second steady profile.
+A longer deadline without a sufficient sampling interval is refused.
+
+`trustAnchorFile` is an optional operator-selected absolute CA PEM path for
+supervised fixture clients whose public transport has no per-client trust
+option. With no option, child environment isolation remains unchanged. Admission
+requires a regular non-symlink file of at most 65536 bytes and one to eight actual CA
+certificates. Full-width initial/opened descriptor identity and nanosecond
+stability are checked; bounded reads include one sentinel byte so concurrent
+growth cannot allocate an unbounded buffer. Only a private captured copy reaches
+Python, which independently rechecks identity/hash and copies its bytes into a
+sealed anonymous Linux descriptor. A child cannot modify or substitute that
+trust material. Python keeps the descriptor open until physical retirement; the
+Node bridge accepts only the actual supervisor-parent FD path and passes only
+that `NODE_EXTRA_CA_CERTS` value. No arbitrary environment, `NODE_OPTIONS`, TLS
+bypass or request-derived trust override is accepted. Captured files are removed
+on success, timeout, abort and failure. Unsupported sealing fails closed.
+
 References: [Python wait4](https://docs.python.org/3/library/os.html#os.wait4),
 [Linux resource accounting](https://man7.org/linux/man-pages/man2/getrusage.2.html),
 [Linux subreapers](https://man7.org/linux/man-pages/man2/PR_SET_CHILD_SUBREAPER.2const.html),

@@ -4,6 +4,9 @@
 """Linux benchmark supervisor; opaque payloads use ordinary pipes, never Node IPC."""
 import ctypes
 import json
+import hashlib
+import fcntl
+import stat
 import os
 import selectors
 import signal
@@ -39,8 +42,10 @@ assert not sys.argv[1:]
 encoded = sys.stdin.buffer.read(2097153)
 assert len(encoded) <= 2097152
 configuration = json.loads(encoded)
+profile = configuration.get("profile", "standard")
+assert profile in ["standard", "sustained"]
 for name, low, high in [
-    ("timeoutMs", 1, 120000),
+    ("timeoutMs", 1, 300000 if profile == "sustained" else 120000),
     ("cleanupGraceMs", 1, 1000),
     ("sampleIntervalMs", 5, 250),
     ("maxMessageBytes", 64, 1048576),
@@ -49,6 +54,10 @@ for name, low, high in [
 assert all(
     Path(configuration[name]).is_absolute() for name in ["node", "bridge", "worker"]
 )
+assert (
+    configuration["timeoutMs"] + configuration["cleanupGraceMs"] + 3000
+    + configuration["sampleIntervalMs"] - 1
+) // configuration["sampleIntervalMs"] <= 10000
 interrupted = False
 
 
@@ -242,6 +251,40 @@ def terminate(current, kind):
                 pass
 
 
+trust_fd = None
+child_environment = {"LANG": "C.UTF-8", "TZ": "UTC", "NODE_ENV": "test"}
+trust = configuration.get("trustAnchor")
+if trust is not None:
+    assert set(trust) == {"path", "dev", "ino", "size", "sha256"}
+    assert type(trust["path"]) is str and Path(trust["path"]).is_absolute()
+    initial = os.lstat(trust["path"])
+    assert stat.S_ISREG(initial.st_mode) and stat.S_IMODE(initial.st_mode) == 0o400
+    trust_fd = os.open(trust["path"], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    held = os.fstat(trust_fd)
+    assert (initial.st_dev, initial.st_ino, initial.st_size, initial.st_mtime_ns, initial.st_ctime_ns) == (
+        held.st_dev, held.st_ino, held.st_size, held.st_mtime_ns, held.st_ctime_ns)
+    assert (str(held.st_dev), str(held.st_ino), str(held.st_size)) == (trust["dev"], trust["ino"], trust["size"])
+    assert 1 <= held.st_size <= 65536
+    captured = os.read(trust_fd, 65537)
+    assert len(captured) == held.st_size and hashlib.sha256(captured).hexdigest() == trust["sha256"]
+    after = os.fstat(trust_fd)
+    assert (held.st_dev, held.st_ino, held.st_size, held.st_mtime_ns, held.st_ctime_ns) == (
+        after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)
+    # A sealed anonymous descriptor makes child trust independent of mutable filesystem paths.
+    immutable = os.memfd_create("arkenivajs-benchmark-ca", os.MFD_ALLOW_SEALING | os.MFD_CLOEXEC)
+    try:
+        offset = 0
+        while offset < len(captured):
+            offset += os.write(immutable, captured[offset:])
+        fcntl.fcntl(immutable, fcntl.F_ADD_SEALS,
+                    fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL)
+    except BaseException:
+        os.close(immutable)
+        raise
+    os.close(trust_fd)
+    trust_fd = immutable
+    child_environment["NODE_EXTRA_CA_CERTS"] = f"/proc/{os.getpid()}/fd/{trust_fd}"
+
 try:
     process = subprocess.Popen(
         [configuration["node"], configuration["bridge"]],
@@ -249,7 +292,7 @@ try:
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         start_new_session=True,
-        env={"LANG": "C.UTF-8", "TZ": "UTC", "NODE_ENV": "test"},
+        env=child_environment,
     )
     group = process.pid
     assert group != os.getpgrp()
@@ -446,4 +489,6 @@ finally:
     selector.close()
     for item in owned.values():
         os.close(item["pidfd"])
+    if trust_fd is not None:
+        os.close(trust_fd)
     assert cleaned, "Owned benchmark descendants did not finish cleanup"
