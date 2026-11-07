@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { getFips } from 'node:crypto';
-import { performance, monitorEventLoopDelay, PerformanceObserver } from 'node:perf_hooks';
+import { performance, monitorEventLoopDelay } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { setInterval, clearInterval, setImmediate } from 'node:timers';
 import { COMPONENTS, createApplication } from '@arkenivajs/core';
@@ -13,6 +13,7 @@ import { createTelemetry } from '@arkenivajs/telemetry';
 import { directApiKeyVerifier } from './apikey-native.mjs';
 import { rememberSensitiveValues } from './mfa-privacy.mjs';
 import { quantile } from './http-analysis.mjs';
+import { observeGc } from './gc-observer.mjs';
 
 const options = JSON.parse(process.env.ARKENIVA_APIKEY_BENCH_WORKER ?? '{}');
 assert.ok(process.send && ['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED'].includes(options.mode));
@@ -88,8 +89,7 @@ const cpuBefore = process.cpuUsage(),
   eluBefore = performance.eventLoopUtilization();
 let peakRss = process.memoryUsage().rss,
   peakHeap = process.memoryUsage().heapUsed,
-  gcCount = 0,
-  gcDurationMs = 0;
+  gcClosed = false;
 const memory = setInterval(() => {
     const value = process.memoryUsage();
     peakRss = Math.max(peakRss, value.rss);
@@ -97,13 +97,7 @@ const memory = setInterval(() => {
   }, 10),
   loop = monitorEventLoopDelay({ resolution: 10 });
 loop.enable();
-const observer = new PerformanceObserver((list) => {
-  for (const entry of list.getEntries()) {
-    gcCount++;
-    gcDurationMs += entry.duration;
-  }
-});
-observer.observe({ entryTypes: ['gc'] });
+const gcObserver = observeGc(elapsedStart);
 try {
   const service = { name: 'apikey-benchmark', version: '1.0.0', environment: 'test' };
   telemetry = createTelemetry({
@@ -245,66 +239,71 @@ try {
   const final = process.memoryUsage();
   peakRss = Math.max(peakRss, final.rss);
   peakHeap = Math.max(peakHeap, final.heapUsed);
-  process.send({
-    type: 'result',
-    fingerprints: [...sensitive],
-    report: {
+  const report = {
+    mode: options.mode,
+    node: process.version,
+    openssl: process.versions.openssl,
+    fips: getFips(),
+    providerCalls,
+    record: {
+      scenarioId: 'apikey.verify',
       mode: options.mode,
-      node: process.version,
-      openssl: process.versions.openssl,
-      fips: getFips(),
-      providerCalls,
-      record: {
-        scenarioId: 'apikey.verify',
-        mode: options.mode,
-        warmupOperations: 5,
-        offeredOperations: 50,
-        completedOperations: latencies.length,
-        errors,
-        errorClasses,
-        saturationDrops,
-        schedulingDrops,
-        maximumOfferLagMs,
-        offeredRatePerSecond: 25,
-        concurrency: 1,
-        elapsedMs: windowMs,
-        achievedOpsPerSecond: latencies.length / (windowMs / 1000),
-        inputBytes:
-          Buffer.byteLength(fixture.token) + Buffer.byteLength(JSON.stringify(fixture.context)),
-        runIterationCount: 1,
-        confidenceInterval95: null,
-        latencyMs: {
-          samples: latencies,
-          p50: ordered.length ? quantile(ordered, 0.5) : null,
-          p95: ordered.length ? quantile(ordered, 0.95) : null,
-          p99: ordered.length ? quantile(ordered, 0.99) : null,
-          max: ordered.at(-1) ?? null,
-        },
+      warmupOperations: 5,
+      offeredOperations: 50,
+      completedOperations: latencies.length,
+      errors,
+      errorClasses,
+      saturationDrops,
+      schedulingDrops,
+      maximumOfferLagMs,
+      offeredRatePerSecond: 25,
+      concurrency: 1,
+      elapsedMs: windowMs,
+      achievedOpsPerSecond: latencies.length / (windowMs / 1000),
+      inputBytes:
+        Buffer.byteLength(fixture.token) + Buffer.byteLength(JSON.stringify(fixture.context)),
+      runIterationCount: 1,
+      confidenceInterval95: null,
+      latencyMs: {
+        samples: latencies,
+        p50: ordered.length ? quantile(ordered, 0.5) : null,
+        p95: ordered.length ? quantile(ordered, 0.95) : null,
+        p99: ordered.length ? quantile(ordered, 0.99) : null,
+        max: ordered.at(-1) ?? null,
       },
-      elapsedMs: performance.now() - elapsedStart,
-      cpuDeltaMicros: process.cpuUsage(cpuBefore),
-      memory: {
-        peakRssBytes: peakRss,
-        peakHeapBytes: peakHeap,
-        finalRssBytes: final.rss,
-        finalHeapBytes: final.heapUsed,
-        sampleIntervalMs: 10,
-      },
-      gc: { observedCount: gcCount, observedDurationMs: gcDurationMs },
-      eventLoopUtilization: performance.eventLoopUtilization(eluBefore),
-      eventLoopDelayMs: loop.count
-        ? { mean: loop.mean / 1e6, max: loop.max / 1e6, p95: loop.percentile(95) / 1e6 }
-        : null,
-      telemetry: telemetry.stats(),
     },
-  });
+    elapsedMs: undefined,
+    cpuDeltaMicros: undefined,
+    memory: {
+      peakRssBytes: peakRss,
+      peakHeapBytes: peakHeap,
+      finalRssBytes: final.rss,
+      finalHeapBytes: final.heapUsed,
+      sampleIntervalMs: 10,
+    },
+    eventLoopUtilization: performance.eventLoopUtilization(eluBefore),
+    eventLoopDelayMs: loop.count
+      ? { mean: loop.mean / 1e6, max: loop.max / 1e6, p95: loop.percentile(95) / 1e6 }
+      : null,
+    telemetry: telemetry.stats(),
+  };
+  report.cpuDeltaMicros = process.cpuUsage(cpuBefore);
+  const elapsedEnd = performance.now();
+  report.elapsedMs = elapsedEnd - elapsedStart;
+  clearInterval(memory);
+  loop.disable();
+  gcClosed = true;
+  const gc = await gcObserver.finishAsync(elapsedEnd);
+  report.gc = { observedCount: gc.count, observedDurationMs: gc.durationMs };
+  report.gcDelivery = gc.gcDelivery;
+  process.send({ type: 'result', fingerprints: [...sensitive], report });
 } catch {
   process.send({ type: 'failed', stage });
   process.exitCode = 1;
 } finally {
   clearInterval(memory);
   loop.disable();
-  observer.disconnect();
+  if (!gcClosed) gcObserver.disconnect();
   try {
     await app?.stop();
     await telemetry?.close();

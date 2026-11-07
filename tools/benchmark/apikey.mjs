@@ -42,6 +42,7 @@ const sourceFiles = [
   'tools/benchmark/apikey-observations.mjs',
   'tools/benchmark/apikey-worker.mjs',
   'tools/benchmark/apikey-native.mjs',
+  'tools/benchmark/gc-observer.mjs',
   'tools/benchmark/http-analysis.mjs',
   'tools/benchmark/mfa-privacy.mjs',
   ...['contracts', 'index', 'observation', 'runtime', 'service', 'validation'].map(

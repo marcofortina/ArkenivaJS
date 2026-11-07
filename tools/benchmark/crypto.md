@@ -61,6 +61,16 @@ warmup, paced waits, SDK background export and flush. Memory uses 10 ms samples
 and explicit boundaries; this cannot establish an exact transient peak. Reports
 include hardware, Node/OpenSSL/FIPS state, source commit and dirty state.
 
+New worker reports retain only GC entries whose entire native timestamp interval
+is contained in the original setup-through-flush resource window. After CPU,
+memory, elapsed time and event-loop fields are frozen, two bounded Immediate
+turns drain delayed GC delivery. `gcDelivery` reports the exact window, delayed
+in-window deliveries and excluded outside/crossing entries. Drain CPU, resident
+allocations and event-loop work do not extend the frozen resource observations.
+These fields do not establish exact allocation peaks or revise historical reports.
+The actual collector regression fixtures force native GC and post-window work,
+and verify observer cleanup after setup and flush-boundary failures.
+
 Actual OTLP bodies are checked in memory against ephemeral fingerprints of keys,
 input, AAD and observed cryptographic results. Leakage, exporter errors or
 diagnostic drops fail the run. Observed JSON body bytes and repeated identical

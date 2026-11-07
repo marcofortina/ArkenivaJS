@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { getFips, verify } from 'node:crypto';
-import { performance, monitorEventLoopDelay, PerformanceObserver } from 'node:perf_hooks';
+import { performance, monitorEventLoopDelay } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { setInterval, clearInterval, setImmediate } from 'node:timers';
 import { createApplication } from '@arkenivajs/core';
@@ -11,6 +11,7 @@ import { cryptoPlugin, CRYPTO_CAPABILITY } from '@arkenivajs/security-crypto';
 import { createTelemetry } from '@arkenivajs/telemetry';
 import { nativeCryptoOperations } from './crypto-native.mjs';
 import { quantile } from './http-analysis.mjs';
+import { observeGc } from './gc-observer.mjs';
 import { fingerprint } from './mfa-privacy.mjs';
 
 const options = JSON.parse(process.env.ARKENIVA_CRYPTO_BENCH_WORKER ?? '{}');
@@ -56,8 +57,7 @@ const cpuBefore = process.cpuUsage(),
   eluBefore = performance.eventLoopUtilization();
 let peakRss = process.memoryUsage().rss,
   peakHeap = process.memoryUsage().heapUsed,
-  gcCount = 0,
-  gcDurationMs = 0;
+  gcClosed = false;
 const memory = setInterval(() => {
   const current = process.memoryUsage();
   peakRss = Math.max(peakRss, current.rss);
@@ -65,13 +65,7 @@ const memory = setInterval(() => {
 }, 10);
 const loop = monitorEventLoopDelay({ resolution: 10 });
 loop.enable();
-const observer = new PerformanceObserver((list) => {
-  for (const entry of list.getEntries()) {
-    gcCount++;
-    gcDurationMs += entry.duration;
-  }
-});
-observer.observe({ entryTypes: ['gc'] });
+const gcObserver = observeGc(elapsedStart);
 try {
   telemetry = createTelemetry({
     service,
@@ -263,38 +257,43 @@ try {
   const eventLoopDelayMs = loop.count
     ? { mean: loop.mean / 1e6, max: loop.max / 1e6, p95: loop.percentile(95) / 1e6 }
     : null;
-  process.send({
-    type: 'result',
-    fingerprints: [...sensitive],
-    report: {
-      mode: options.mode,
-      records,
-      node: process.version,
-      openssl: process.versions.openssl,
-      fips: getFips(),
-      elapsedMs: performance.now() - elapsedStart,
-      cpuDeltaMicros: process.cpuUsage(cpuBefore),
-      memory: {
-        peakRssBytes: peakRss,
-        peakHeapBytes: peakHeap,
-        finalRssBytes: current.rss,
-        finalHeapBytes: current.heapUsed,
-        sampleIntervalMs: 10,
-      },
-      gc: { observedCount: gcCount, observedDurationMs: gcDurationMs },
-      eventLoopDelayMs,
-      eventLoopUtilization: elu,
-      providerReads,
-      telemetry: stats,
+  const report = {
+    mode: options.mode,
+    records,
+    node: process.version,
+    openssl: process.versions.openssl,
+    fips: getFips(),
+    elapsedMs: undefined,
+    cpuDeltaMicros: undefined,
+    memory: {
+      peakRssBytes: peakRss,
+      peakHeapBytes: peakHeap,
+      finalRssBytes: current.rss,
+      finalHeapBytes: current.heapUsed,
+      sampleIntervalMs: 10,
     },
-  });
+    eventLoopDelayMs,
+    eventLoopUtilization: elu,
+    providerReads,
+    telemetry: stats,
+  };
+  report.cpuDeltaMicros = process.cpuUsage(cpuBefore);
+  const elapsedEnd = performance.now();
+  report.elapsedMs = elapsedEnd - elapsedStart;
+  clearInterval(memory);
+  loop.disable();
+  gcClosed = true;
+  const gc = await gcObserver.finishAsync(elapsedEnd);
+  report.gc = { observedCount: gc.count, observedDurationMs: gc.durationMs };
+  report.gcDelivery = gc.gcDelivery;
+  process.send({ type: 'result', fingerprints: [...sensitive], report });
 } catch {
   process.send({ type: 'failed', stage });
   process.exitCode = 1;
 } finally {
   clearInterval(memory);
   loop.disable();
-  observer.disconnect();
+  if (!gcClosed) gcObserver.disconnect();
   try {
     await app?.stop();
   } catch {

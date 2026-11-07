@@ -81,6 +81,16 @@ worker exit and the existing SQL/provider/conformance/OTLP checks. Parent RSS
 uses boundaries only. Do not add those windows as precise per-request CPU or
 tenant allocation.
 
+New worker reports retain only GC entries whose entire native timestamp interval
+is contained in the original setup-through-flush resource window. After CPU,
+memory, elapsed time and event-loop fields are frozen, two bounded Immediate
+turns drain delayed GC delivery. `gcDelivery` reports the exact window, delayed
+in-window deliveries and excluded outside/crossing entries. Drain CPU, resident
+allocations and event-loop work do not extend the frozen resource observations.
+These fields do not establish exact allocation peaks or revise historical reports.
+The actual collector regression fixtures force native GC and post-window work,
+and verify observer cleanup after setup and flush-boundary failures.
+
 The bounded loopback OTLP receiver permits eight active requests, 1 MiB per body
 and 32 MiB total. It inspects actual JSON exports for credentials, keyed
 verifiers, account/tenant bindings and bootstrap material. The absence marker
