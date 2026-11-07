@@ -30,10 +30,17 @@ Valid-corpus parity does not establish equivalence of all rejection policies.
 An explicitly disposable environment can opt into `--smoke`: each profile keeps
 the two functional transfers, then performs 20 warmup and 100 measured transfers
 sequentially through the same listener. Each request contains the same UTF-8 field,
-one 94,208-byte file and an empty file. A fixed pattern block of at most 8,192 bytes
-generates the file without constructing a complete sampled file buffer. Headers,
+one 94,208-byte file and an empty file. A bounded byte-pattern source emits chunks
+of at most 8,192 bytes without constructing a complete sampled file buffer. Its
+phase-preserving block needs at most 8,192 plus the UTF-8 pattern length minus one
+bytes; the separate pattern buffer has that pattern length. Headers,
 the field and multipart boundaries are fragmented. All existing request, file,
 field and part limits remain unchanged; `--full` remains unsupported.
+
+The separate [large-file probe](upload-large.md) exercises explicit file sizes up
+to one GiB with the same parser, byte-pattern producer and physical cleanup checks.
+It has its own finite fixture limits and ten-transfer profile; it does not change
+the original commands or establish sustained-load or release acceptance.
 
 The application-owned sink independently hashes the consumed stream, counts actual
 file/field/part bytes and finishes both file streams before responding. Its

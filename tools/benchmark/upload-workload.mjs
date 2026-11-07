@@ -11,6 +11,7 @@ import { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import Fastify from 'fastify';
 import multipart from '@fastify/multipart';
+import { createUploadSource, maximumUploadProbeBytes } from './upload-source.mjs';
 
 export const uploadPolicy = {
   maxRequestBytes: 1048576,
@@ -97,13 +98,25 @@ export function uploadObservation() {
   };
 }
 
-export function uploadSettings(observation) {
+export function uploadProbePolicy(fileBytes) {
+  assert.ok(
+    Number.isSafeInteger(fileBytes) && fileBytes >= 1 && fileBytes <= maximumUploadProbeBytes,
+  );
+  return Object.freeze({
+    ...uploadPolicy,
+    // Native Busboy signals its limit at equality; the target file stays one byte below it.
+    maxFileBytes: Math.max(uploadPolicy.maxFileBytes, fileBytes + 1),
+    maxRequestBytes: Math.max(uploadPolicy.maxRequestBytes, fileBytes + 65536),
+  });
+}
+
+export function uploadSettings(observation, policy = uploadPolicy) {
   return {
     routes: [
       {
         path: '/uploads',
         method: 'POST',
-        policy: uploadPolicy,
+        policy,
         auth: {
           required: false,
           reason: 'Owned loopback protocol comparison with synthetic nonsecret input only',
@@ -115,16 +128,20 @@ export function uploadSettings(observation) {
   };
 }
 
-export async function nativeUpload() {
+export async function nativeUpload({ policy = uploadPolicy, requestTimeoutMs } = {}) {
   const observation = uploadObservation();
-  const server = Fastify({ logger: false, bodyLimit: uploadPolicy.maxRequestBytes });
+  const server = Fastify({
+    logger: false,
+    bodyLimit: policy.maxRequestBytes,
+    ...(requestTimeoutMs === undefined ? {} : { requestTimeout: requestTimeoutMs }),
+  });
   server.register(multipart, {
     limits: {
-      fileSize: uploadPolicy.maxFileBytes,
-      files: uploadPolicy.maxFiles,
-      fields: uploadPolicy.maxFields,
-      fieldSize: uploadPolicy.maxFieldBytes,
-      parts: uploadPolicy.maxParts,
+      fileSize: policy.maxFileBytes,
+      files: policy.maxFiles,
+      fields: policy.maxFields,
+      fieldSize: policy.maxFieldBytes,
+      parts: policy.maxParts,
     },
   });
   server.post('/uploads', { schema: { response: { 200: uploadResponse } } }, (input) =>
@@ -261,34 +278,45 @@ export async function verifyUpload(service, fixture) {
 
 const sampling = new WeakMap();
 
-export function prepareUpload(service, fixture) {
+export function prepareUpload(service, fixture, options = {}) {
   assert.ok(service.observation);
   assert.equal(sampling.has(service), false);
-  const pattern = Buffer.from(fixture.marker, 'utf8'),
-    fileBytes = pattern.length * 4096,
-    block = Buffer.alloc(pattern.length * Math.floor(8192 / pattern.length)),
-    parts = envelope(fixture),
-    hash = createHash('sha256');
-  assert.ok(fileBytes > 65536 && fileBytes <= uploadPolicy.maxFileBytes);
-  assert.ok(block.length > 0 && block.length <= 8192);
-  block.fill(pattern);
-  for (let index = 0; index < 4096; index++) hash.update(pattern);
+  const fileBytes = options.fileBytes ?? Buffer.byteLength(fixture.marker, 'utf8') * 4096,
+    policy = options.policy ?? uploadPolicy,
+    iterations = options.iterations ?? 100,
+    warmupIterations = options.warmupIterations ?? 20,
+    requestTimeoutMs = options.requestTimeoutMs ?? 5000,
+    parts = envelope(fixture);
+  assert.ok(fileBytes > 65536 && fileBytes <= policy.maxFileBytes);
+  assert.ok(Number.isSafeInteger(iterations) && iterations >= 10 && iterations <= 100);
+  assert.ok(
+    Number.isSafeInteger(warmupIterations) && warmupIterations >= 0 && warmupIterations <= 20,
+  );
+  assert.ok(
+    Number.isSafeInteger(requestTimeoutMs) && requestTimeoutMs >= 5000 && requestTimeoutMs <= 60000,
+  );
   const bodyBytes =
     parts.prefix.length +
     parts.note.length +
     parts.fileHeader.length +
     fileBytes +
     parts.suffix.length;
-  assert.ok(bodyBytes <= uploadPolicy.maxRequestBytes);
+  assert.ok(bodyBytes <= policy.maxRequestBytes);
+  const payload = createUploadSource(fixture.marker, fileBytes);
   sampling.set(service, {
-    block,
+    payload,
+    policy,
+    iterations,
+    warmupIterations,
+    capacity: iterations + warmupIterations,
+    requestTimeoutMs,
     parts,
     fileBytes,
     bodyBytes,
     measurements: [],
     expectedReceipt: {
       bytes: fileBytes,
-      digests: [hash.digest('hex'), createHash('sha256').digest('hex')],
+      digests: [payload.digest, createHash('sha256').digest('hex')],
       order: ['field:note', 'file:document', 'file:empty'],
       note: fixture.note,
     },
@@ -300,7 +328,7 @@ export function prepareUpload(service, fixture) {
 /** Timing ends only after the source, response, connection and both sinks retire. */
 async function sampledUpload(service) {
   const state = sampling.get(service);
-  assert.ok(state && state.measurements.length < 120);
+  assert.ok(state && state.measurements.length < state.capacity);
   const origin = uploadOrigin(service),
     current = {
       started: performance.now(),
@@ -320,18 +348,14 @@ async function sampledUpload(service) {
     };
   assert.equal(service.observation.current, undefined);
   service.observation.current = current;
-  const { parts, block } = state;
+  const { parts } = state;
   const source = Readable.from(
     (async function* () {
       try {
         for (const section of [parts.prefix, parts.note, parts.fileHeader])
           for (let offset = 0; offset < section.length; offset++)
             yield section.subarray(offset, offset + 1);
-        for (let remaining = state.fileBytes; remaining > 0;) {
-          const chunk = block.subarray(0, Math.min(remaining, block.length));
-          remaining -= chunk.length;
-          yield chunk;
-        }
+        for (const chunk of state.payload.chunks()) yield chunk;
         for (let offset = 0; offset < parts.suffix.length; offset += 7)
           yield parts.suffix.subarray(offset, offset + 7);
       } finally {
@@ -348,7 +372,7 @@ async function sampledUpload(service) {
         {
           method: 'POST',
           agent: false,
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(state.requestTimeoutMs),
           highWaterMark: 4096,
           headers: { 'content-type': 'multipart/form-data; boundary=' + parts.boundary },
         },
@@ -428,8 +452,8 @@ async function sampledUpload(service) {
     assert.ok(current.drainWaits > 0);
     assert.ok(current.largestSourceChunkBytes <= 24576);
     assert.ok(current.sourcePeakQueuedBytes <= 24576);
-    assert.ok(current.clientPeakQueuedBytes <= uploadPolicy.maxRequestBytes);
-    assert.ok(current.sinkPeakQueuedBytes <= uploadPolicy.maxFileBytes);
+    assert.ok(current.clientPeakQueuedBytes <= state.policy.maxRequestBytes);
+    assert.ok(current.sinkPeakQueuedBytes <= state.policy.maxFileBytes);
     const { started, ...measurement } = current;
     measurement.elapsedMs = performance.now() - started;
     measurement.fileBytes = receipt.bytes;
@@ -461,34 +485,40 @@ export function completeUpload(service, { measure, records }) {
   try {
     assert.ok(state);
     assert.equal(records.length, 1);
-    assert.equal(records[0].sampleCount, 100);
-    assert.equal(records[0].warmupIterations, 20);
-    assert.equal(state.measurements.length, 120);
+    assert.equal(records[0].sampleCount, state.iterations);
+    assert.equal(records[0].warmupIterations, state.warmupIterations);
+    assert.equal(state.measurements.length, state.capacity);
     const current = service.observation,
       before = state.before;
-    assert.equal(current.completedRequests - before.completedRequests, 120);
-    assert.equal(current.completedFiles - before.completedFiles, 240);
-    assert.equal(current.completedParts - before.completedParts, 360);
-    assert.equal(current.fileBytes - before.fileBytes, state.fileBytes * 120);
-    assert.equal(current.fieldBytes - before.fieldBytes, state.parts.note.length * 120);
+    assert.equal(current.completedRequests - before.completedRequests, state.capacity);
+    assert.equal(current.completedFiles - before.completedFiles, state.capacity * 2);
+    assert.equal(current.completedParts - before.completedParts, state.capacity * 3);
+    assert.equal(current.fileBytes - before.fileBytes, state.fileBytes * state.capacity);
+    assert.equal(current.fieldBytes - before.fieldBytes, state.parts.note.length * state.capacity);
     const stats = service.uploadStats?.();
     if (stats) {
       assert.equal(stats.activeRequests, 0);
-      assert.equal(stats.receivedRequests - state.uploadBefore.receivedRequests, 120);
-      assert.equal(stats.successfulRequests - state.uploadBefore.successfulRequests, 120);
+      assert.equal(stats.receivedRequests - state.uploadBefore.receivedRequests, state.capacity);
+      assert.equal(
+        stats.successfulRequests - state.uploadBefore.successfulRequests,
+        state.capacity,
+      );
       assert.equal(stats.rejectedRequests - state.uploadBefore.rejectedRequests, 0);
-      assert.equal(stats.observedBytes - state.uploadBefore.observedBytes, state.bodyBytes * 120);
+      assert.equal(
+        stats.observedBytes - state.uploadBefore.observedBytes,
+        state.bodyBytes * state.capacity,
+      );
     }
     if (service.stats) assert.equal(service.stats().observerFailures, 0);
     return {
-      sampledRequests: 100,
-      warmupRequests: 20,
-      checkedRequests: 120,
-      independentlyConsumedFiles: 240,
-      independentlyConsumedParts: 360,
-      consumedFileBytes: state.fileBytes * 120,
-      consumedFieldBytes: state.parts.note.length * 120,
-      emittedHttpBodyBytes: state.bodyBytes * 120,
+      sampledRequests: state.iterations,
+      warmupRequests: state.warmupIterations,
+      checkedRequests: state.capacity,
+      independentlyConsumedFiles: state.capacity * 2,
+      independentlyConsumedParts: state.capacity * 3,
+      consumedFileBytes: state.fileBytes * state.capacity,
+      consumedFieldBytes: state.parts.note.length * state.capacity,
+      emittedHttpBodyBytes: state.bodyBytes * state.capacity,
       frameworkObservedHttpBodyBytes: stats
         ? stats.observedBytes - state.uploadBefore.observedBytes
         : null,
