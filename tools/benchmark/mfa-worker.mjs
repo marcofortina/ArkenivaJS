@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -18,6 +17,7 @@ import { nativeTotpVerification, nativeWebAuthnVerification } from './mfa-native
 import { quantile } from './http-analysis.mjs';
 import { fingerprint, countSensitiveValues } from './mfa-privacy.mjs';
 import { observeMfaWindow } from './mfa-resources.mjs';
+import { createChallengeStoreScenario } from './mfa-challenge.mjs';
 
 const options = JSON.parse(process.env.ARKENIVA_MFA_WORKER_SETTINGS ?? '{}');
 assert.ok(process.send && ['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED'].includes(options.mode));
@@ -259,46 +259,7 @@ try {
         };
       },
     },
-    {
-      id: 'challenge.store',
-      async prepare() {
-        const now = webauthn.clock(),
-          id = remember(randomBytes(32).toString('base64url'));
-        const record = {
-          id,
-          purpose: 'webauthn-authenticate',
-          issuer: webOwner.issuer,
-          subject: webOwner.subject,
-          tenantId: webOwner.tenant.tenantId,
-          primarySessionId: webOwner.primarySessionId,
-          rpId: webauthn.settings.rpId,
-          challengeDigest: fingerprint(randomBytes(32)),
-          createdAt: new Date(now).toISOString(),
-          expiresAt: new Date(now + 300000).toISOString(),
-        };
-        const binding = {
-          id,
-          purpose: record.purpose,
-          issuer: record.issuer,
-          subject: record.subject,
-          tenantId: record.tenantId,
-          primarySessionId: record.primarySessionId,
-          rpId: record.rpId,
-          now: new Date(now).toISOString(),
-        };
-        return {
-          owner: webOwner,
-          bytes: Buffer.byteLength(JSON.stringify(record)),
-          claimAgain: () => webSettings.stateStore.claimChallenge(binding),
-          call: async () => {
-            await webSettings.stateStore.createChallenge(record);
-            const claimed = await webSettings.stateStore.claimChallenge(binding);
-            assert.ok(claimed, 'The durable challenge must be claimed exactly once');
-            return null;
-          },
-        };
-      },
-    },
+    createChallengeStoreScenario(webauthn, webSettings.stateStore, webOwner, remember),
   ];
   for (const scenario of scenarios) {
     stage = scenario.id;

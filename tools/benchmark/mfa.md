@@ -48,6 +48,10 @@ The trusted **test clock** advances between proofs/batches, preserving OTP repla
 and shared quota checks. These rates describe a controlled technical workload,
 not a production per-account attempt allowance. Counterless WebAuthn uses the
 same explicit owned-row bootstrap as the browser conformance fixture.
+All three scenarios obtain a freshly signed and verified owner every five
+preparations, including challenge create/claim. Renewal uses the existing
+authority and preserves normal bearer expiry and tenant checks; it does not
+advance the test clock for the challenge workload or extend token lifetimes.
 
 Each record includes p50/p95/p99/max and raw latency, achieved throughput,
 errors, CPU, sampled RSS/heap, event-loop delay/utilization, observed GC,
