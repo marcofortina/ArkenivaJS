@@ -54,7 +54,13 @@ errors, CPU, sampled RSS/heap, event-loop delay/utilization, observed GC,
 queue/drop/export counts, synchronous `MeterSession.end()` latency and pool
 observations. Export batch digests count actual attempts/retries without retaining
 event identifiers in reports. Unsupported/disabled observations use `null` or
-explicit coverage descriptions. GC and memory samples can miss short-lived peaks.
+explicit coverage descriptions. Memory sampling can miss short-lived peaks.
+The MFA resource window freezes CPU, memory and event-loop observations before
+two bounded event-loop turns drain pending GC records. Only collections fully
+inside the original verification/preparation window contribute to `gc`.
+`gcDelivery` records delayed inclusion and excluded boundary events; exporter
+flush and post-window GC delivery work remain outside these resource counters.
+Previously retained reports keep their original GC observation limitations.
 Provide nonsecret `PG_FIXTURE_IMAGE` and `ARKENIVA_BENCHMARK_RUNNER` metadata when
 available; an image string is declared metadata, not independently observed image identity.
 

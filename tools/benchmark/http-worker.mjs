@@ -6,7 +6,7 @@ import { createServer } from 'node:net';
 import { createWriteStream } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { Session } from 'node:inspector';
-import { performance, monitorEventLoopDelay, PerformanceObserver } from 'node:perf_hooks';
+import { performance, monitorEventLoopDelay } from 'node:perf_hooks';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import Fastify from 'fastify';
@@ -28,6 +28,7 @@ import { meteringPlugin } from '@arkenivajs/metering';
 import { postgresPlugin } from '@arkenivajs/database-postgres';
 import { logWriteBoundary, auditLogWindow } from './http-log-audit.mjs';
 import { observeHttpsServer } from './http-tls.mjs';
+import { observeHttpGc } from './http-gc.mjs';
 
 const require = createRequire(import.meta.url);
 const response = { ok: true, value: 7, padding: 'x'.repeat(94) };
@@ -69,15 +70,6 @@ const difference = (after, before) =>
         ]),
       )
     : null;
-const rank = (values, quantile) => {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b),
-    index = (sorted.length - 1) * quantile;
-  return (
-    sorted[Math.floor(index)] +
-    (sorted[Math.ceil(index)] - sorted[Math.floor(index)]) * (index - Math.floor(index))
-  );
-};
 
 /** An isolated server process owns its resources; the controller owns offered load and raw artifacts. */
 export async function startWorker(settings) {
@@ -97,7 +89,6 @@ export async function startWorker(settings) {
       mode: 0o600,
     }),
     samples = [],
-    pauses = [],
     delay = monitorEventLoopDelay({ resolution: 10 });
   let app,
     native,
@@ -112,7 +103,7 @@ export async function startWorker(settings) {
     profiler,
     databaseVersion,
     tlsObservation,
-    gcOverflow = 0,
+    gc,
     finished = false;
   sink.on('error', (error) => {
     sinkFailure = error;
@@ -121,7 +112,8 @@ export async function startWorker(settings) {
     (closePromise ??= (async () => {
       clearInterval(timer);
       profiler?.disconnect();
-      gc.disconnect();
+      gc?.disconnect();
+      gc = undefined;
       delay.disable();
       tlsObservation?.close();
       const failures = [];
@@ -197,14 +189,6 @@ export async function startWorker(settings) {
     counts.maxMeterQueue = Math.max(counts.maxMeterQueue, meter?.stats().queueDepth ?? 0);
     counts.maxLogBacklogBytes = Math.max(counts.maxLogBacklogBytes, sink.writableLength);
   };
-  const gc = new PerformanceObserver((list) => {
-    if (!measurement || finished) return;
-    for (const entry of list.getEntries()) {
-      if (pauses.length < 50000) pauses.push(entry.duration);
-      else gcOverflow++;
-    }
-  });
-  gc.observe({ entryTypes: ['gc'] });
   const startup = performance.now();
   async function query(tenant) {
     counts.databaseQueries++;
@@ -518,6 +502,7 @@ export async function startWorker(settings) {
         logs: logger?.stats?.(),
         api: app?.api.stats(),
       };
+      gc = observeHttpGc(measurement.at);
       delay.enable();
       delay.reset();
       collect();
@@ -530,9 +515,11 @@ export async function startWorker(settings) {
       collect();
       finished = true;
       clearInterval(timer);
+      delay.disable();
       const cpu = process.cpuUsage(measurement.cpu),
         loop = performance.eventLoopUtilization(measurement.loop),
-        durationMs = performance.now() - measurement.at;
+        ended = performance.now(),
+        durationMs = ended - measurement.at;
       const result = {
         durationMs,
         counts: { ...counts },
@@ -552,15 +539,6 @@ export async function startWorker(settings) {
           utilization: loop.utilization,
           delayP99Ms: delay.count ? delay.percentile(99) / 1e6 : null,
         },
-        gc: {
-          count: pauses.length,
-          discardedObservations: gcOverflow,
-          supported: PerformanceObserver.supportedEntryTypes.includes('gc'),
-          durationMs: pauses.reduce((sum, value) => sum + value, 0),
-          p50Ms: rank(pauses, 0.5),
-          p95Ms: rank(pauses, 0.95),
-          p99Ms: rank(pauses, 0.99),
-        },
         meter: difference(meter?.stats(), measurement.meter),
         telemetry: difference(telemetry?.stats?.(), measurement.telemetry),
         logs: difference(logger?.stats?.(), measurement.logs),
@@ -571,8 +549,12 @@ export async function startWorker(settings) {
           'RSS sampled once per second; short peaks may be missed',
           'Pool waiting is sampled, not a complete contention history',
           'No database-server CPU or TLS/network-billed egress measurement',
+          'Bounded GC delivery drains exclude subsequent CPU, memory and event-loop work',
         ],
       };
+      const finishingGc = gc;
+      gc = undefined;
+      result.gc = await finishingGc.finishAsync(ended);
       if (profiler) {
         const profile = await new Promise((resolve, reject) =>
           profiler.post('Profiler.stop', (error, result) =>

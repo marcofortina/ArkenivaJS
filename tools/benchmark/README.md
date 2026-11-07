@@ -381,6 +381,14 @@ load-process preparation and graceful completion. Export flush and CPU-profile
 shutdown are outside that CPU interval. Client bytes are observed application
 traffic rather than billed egress or complete packet measurements.
 
+GC pause summaries retain at most 50,000 original-window observations and keep
+the existing interpolated percentiles and explicit overflow count. At window
+closure, CPU, memory, event-loop and service counters are frozen before two
+bounded event-loop turns drain pending GC entries. `gc.delivery` identifies
+delayed inclusion, excluded before/after/crossing events and retained-pause
+coverage. The drain is outside measured server resources. Earlier reports are
+not relabeled as having used this collection method.
+
 Comparisons resample whole paired repetitions 10,000 times with a fixed seed,
 report 95% percentile confidence intervals, and expose baseline variation.
 They do not treat thousands of requests as independent infrastructure trials.

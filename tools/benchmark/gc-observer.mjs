@@ -6,8 +6,9 @@ import { PerformanceObserver } from 'node:perf_hooks';
 import { setImmediate } from 'node:timers/promises';
 
 /** Separate legacy delivered counters from an explicit, bounded original-window GC drain. */
-export function observeGc(started) {
+export function observeGc(started, onInWindowEntry) {
   assert.ok(Number.isFinite(started));
+  assert.ok(onInWindowEntry === undefined || typeof onInWindowEntry === 'function');
   let ended,
     closed = false,
     legacyCount = 0,
@@ -39,6 +40,7 @@ export function observeGc(started) {
       } else {
         count++;
         duration += elapsed;
+        onInWindowEntry?.(elapsed);
         if (ended !== undefined) deliveredAfterEnd++;
       }
     }

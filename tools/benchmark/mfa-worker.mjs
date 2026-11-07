@@ -5,9 +5,8 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { performance, monitorEventLoopDelay, PerformanceObserver } from 'node:perf_hooks';
+import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
-import { setInterval, clearInterval } from 'node:timers';
 import { createTotpService } from '@arkenivajs/security-totp';
 import { createWebAuthnService } from '@arkenivajs/security-webauthn';
 import { createTelemetry } from '@arkenivajs/telemetry';
@@ -18,6 +17,7 @@ import { webAuthnServiceFixture } from '../../examples/postgres/dist-test/integr
 import { nativeTotpVerification, nativeWebAuthnVerification } from './mfa-native.mjs';
 import { quantile } from './http-analysis.mjs';
 import { fingerprint, countSensitiveValues } from './mfa-privacy.mjs';
+import { observeMfaWindow } from './mfa-resources.mjs';
 
 const options = JSON.parse(process.env.ARKENIVA_MFA_WORKER_SETTINGS ?? '{}');
 assert.ok(process.send && ['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED'].includes(options.mode));
@@ -322,27 +322,14 @@ try {
       retriesBefore = exporterRetries;
     const meterBefore = meter.stats(),
       telemetryBefore = telemetry.stats();
-    const cpu = process.cpuUsage(),
-      start = performance.now(),
-      elu = performance.eventLoopUtilization();
-    const loop = monitorEventLoopDelay({ resolution: 10 }),
-      samples = [],
-      memory = [],
+    const resourceWindow = observeMfaWindow(),
+      start = resourceWindow.start;
+    const samples = [],
       enqueue = [];
-    let gcCount = 0,
-      gcDurationMs = 0,
-      bytes = 0,
+    let bytes = 0,
       late = 0,
-      errors = 0;
-    const observer = new PerformanceObserver((list) => {
-      for (const item of list.getEntries()) {
-        gcCount++;
-        gcDurationMs += item.duration;
-      }
-    });
-    observer.observe({ entryTypes: ['gc'] });
-    loop.enable();
-    const sampler = setInterval(() => memory.push(process.memoryUsage()), 20);
+      errors = 0,
+      resource;
     enqueueSamples = enqueue;
     let completed = 0;
     try {
@@ -364,14 +351,9 @@ try {
       } while (options.full ? performance.now() - start < 180000 : completed < 20);
     } finally {
       enqueueSamples = undefined;
-      clearInterval(sampler);
-      loop.disable();
-      observer.disconnect();
+      resource = await resourceWindow.finishAsync();
     }
-    memory.push(process.memoryUsage());
-    const elapsedMs = performance.now() - start,
-      cpuDelta = process.cpuUsage(cpu),
-      utilization = performance.eventLoopUtilization(elu);
+    const { elapsedMs, cpuDeltaMicros: cpuDelta, memory } = resource;
     const flushStart = performance.now();
     await meter.flush();
     await telemetry.flush();
@@ -416,15 +398,9 @@ try {
         samples: rss.length,
       },
       heapBytes: { mean: heap.reduce((a, b) => a + b) / heap.length, max: Math.max(...heap) },
-      eventLoop: {
-        utilization: utilization.utilization,
-        delayMs: {
-          p50: loop.percentile(50) / 1e6,
-          p95: loop.percentile(95) / 1e6,
-          p99: loop.percentile(99) / 1e6,
-        },
-      },
-      gc: { count: gcCount, durationMs: gcDurationMs },
+      eventLoop: resource.eventLoop,
+      gc: resource.gc,
+      gcDelivery: resource.gcDelivery,
       exportFlushMs: performance.now() - flushStart,
       meter: difference(afterMeter, meterBefore),
       exporterAttempts: enabled ? exportAttempts - attemptsBefore : null,
@@ -441,6 +417,7 @@ try {
       measurementCoverage: {
         verificationLatencyExcludesInputPreparation: true,
         processCpuIncludesPreparationAndAsyncExport: true,
+        gcDeliveryDrainExcludedFromResources: true,
         quotaClock:
           'Trusted test clock advances between proofs/batches; throughput is not a production per-account quota',
         stateBaseline:

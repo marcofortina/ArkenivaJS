@@ -6,10 +6,25 @@ import { test } from 'node:test';
 import { mkdtemp, mkdir, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { createIssuer } from '../http-issuer.mjs';
 import { startWorker } from '../http-worker.mjs';
 
-test('All four HTTP modes enforce signed identity and execute the same live TLS PostgreSQL work', async () => {
+const resourceProof = (result) =>
+  result
+    ? {
+        durationMs: result.durationMs,
+        counts: result.counts,
+        cpuDeltaMicros: result.cpuDeltaMicros,
+        rssBytes: result.rssBytes,
+        eventLoop: result.eventLoop,
+        gc: result.gc,
+      }
+    : null;
+
+test('All four HTTP modes enforce signed identity and execute the same live TLS PostgreSQL work', async (context) => {
   assert.equal(
     process.env.ARKENIVA_POSTGRES_DISPOSABLE,
     '1',
@@ -30,6 +45,7 @@ test('All four HTTP modes enforce signed identity and execute the same live TLS 
         audience: issuer.audience,
         otlpEndpoint: process.env.ARKENIVAJS_OTLP_ENDPOINT,
       });
+      let observed;
       const request = async (path, bearer, headers = {}) => {
         const reply = await globalThis.fetch(worker.address + path, {
           headers: { ...headers, ...(bearer ? { authorization: 'Bearer ' + bearer } : {}) },
@@ -62,6 +78,7 @@ test('All four HTTP modes enforce signed identity and execute the same live TLS 
           );
         }
         const result = await worker.finish();
+        observed = result;
         assert.equal(result.counts.completed, 13);
         assert.equal(result.counts.failed, 10);
         assert.equal(result.counts.active, 0);
@@ -78,6 +95,8 @@ test('All four HTTP modes enforce signed identity and execute the same live TLS 
         assert.ok(result.cpuDeltaMicros.user > 0);
         assert.ok(result.rssBytes.max > 0);
         assert.equal(result.gc.discardedObservations, 0);
+        assert.equal(result.gc.delivery.observerDisconnected, true);
+        assert.equal(result.gc.delivery.drainedEventLoopTurns, 2);
         if (result.api) assert.equal(result.api.observerFailures, 0);
         assert.equal(result.meter === null, ['BASELINE', 'FRAMEWORK'].includes(mode));
         if (result.afterFlush.meter) {
@@ -87,6 +106,9 @@ test('All four HTTP modes enforce signed identity and execute the same live TLS 
           assert.equal(result.afterFlush.telemetry.spansStarted, 14);
           assert.equal(result.afterFlush.telemetry.spansEnded, 14);
         }
+      } catch (error) {
+        context.diagnostic(JSON.stringify({ mode, resource: resourceProof(observed) }));
+        throw error;
       } finally {
         await worker.close();
         await worker.close();
@@ -116,6 +138,27 @@ test('All four HTTP modes enforce signed identity and execute the same live TLS 
     await issuer.close();
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('The actual HTTP server excludes post-window CPU, memory and GC from its resource report', async () => {
+  assert.equal(process.env.ARKENIVA_POSTGRES_DISPOSABLE, '1');
+  assert.ok(process.env.ARKENIVAJS_OTLP_ENDPOINT);
+  const result = await promisify(execFile)(
+    process.execPath,
+    [
+      '--expose-gc',
+      '--max-old-space-size=256',
+      fileURLToPath(new URL('./fixtures/http-resource-boundary-worker.mjs', import.meta.url)),
+    ],
+    { timeout: 20000, maxBuffer: 65536 },
+  );
+  assert.equal(result.stderr, '');
+  const proof = JSON.parse(result.stdout);
+  assert.ok(proof.originalWindowGc >= 1);
+  assert.ok(proof.excludedPostWindowGc >= 1);
+  assert.equal(proof.serverRequests, 1);
+  assert.equal(proof.outsideCpuExcluded, true);
+  assert.equal(proof.outsideMemoryExcluded, true);
 });
 
 test('Verified signed identities with an invalid tenant remain auditable and cannot execute SQL', async () => {
