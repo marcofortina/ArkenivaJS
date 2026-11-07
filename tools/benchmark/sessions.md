@@ -72,3 +72,13 @@ measurement. Reports retain `releaseGate: false`; creation/renewal/revocation
 measurements, dedicated-runner budgets, five paired repetitions and one-hour
 soak acceptance remain separate work. Unsupported modes are rejected before
 fixture allocation.
+
+The internal parent observer retains its original synchronous `stop()` behavior
+and report fields for existing smoke callers. A caller collecting a complete
+performance window can opt into `await stop.finishAsync()`. It freezes CPU,
+memory, utilization and elapsed time before two bounded Immediate delivery turns,
+then includes only complete GC events inside that original window. The added
+`gcDelivery` fields describe delayed inclusion and before/after/crossing-event
+exclusions. Cleanup disconnects the observer; mixed or repeated closure is
+rejected. Existing historical synchronous GC observations are not relabeled as
+if they had used the new delivery drain.

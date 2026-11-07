@@ -3,8 +3,9 @@
 
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { monitorEventLoopDelay, performance, PerformanceObserver } from 'node:perf_hooks';
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import { setInterval, clearInterval } from 'node:timers';
+import { observeGc } from './gc-observer.mjs';
 
 const domain = 'arkenivajs.sessions.verifier.v1',
   records = 'sessions.records.v1';
@@ -292,46 +293,58 @@ export function observeSessionsParent() {
     cpu = process.cpuUsage(),
     started = performance.now(),
     elu = performance.eventLoopUtilization(),
-    loop = monitorEventLoopDelay({ resolution: 10 });
+    loop = monitorEventLoopDelay({ resolution: 10 }),
+    gc = observeGc(started);
   let peakRss = before.rss,
     peakHeap = before.heapUsed,
-    gcCount = 0,
-    gcDurationMs = 0,
     stopped = false;
   const sample = () => {
     const value = process.memoryUsage();
     peakRss = Math.max(peakRss, value.rss);
     peakHeap = Math.max(peakHeap, value.heapUsed);
   };
-  const observer = new PerformanceObserver((list) => {
-    for (const entry of list.getEntries()) {
-      gcCount++;
-      gcDurationMs += entry.duration;
-    }
-  });
-  observer.observe({ entryTypes: ['gc'] });
   loop.enable();
   const timer = setInterval(sample, 10);
-  return () => {
+  const capture = () => {
     assert.equal(stopped, false, 'The session parent observer must close exactly once');
     stopped = true;
     sample();
     clearInterval(timer);
     loop.disable();
-    observer.disconnect();
+    const ended = performance.now();
     return {
-      scope:
-        'Whole parent campaign after issuance: child setup, verification, warmup, sampling, teardown, bridge, external HMAC, signed authority, SQL client, OTLP collector and independent readback; not attributable to individual profiles',
-      elapsedMs: performance.now() - started,
-      cpuDeltaMicros: process.cpuUsage(cpu),
-      memoryBytes: { rssBefore: before.rss, peakRss, heapBefore: before.heapUsed, peakHeap },
-      eventLoopUtilization: performance.eventLoopUtilization(elu).utilization,
-      eventLoopDelayMeanMs: Number.isFinite(loop.mean) ? loop.mean / 1e6 : null,
-      gc: { count: gcCount, durationMs: gcDurationMs },
-      postgresServerResources: null,
-      limitations:
-        'Sampled parent RSS/heap are process-wide. PostgreSQL server resources and parent per-profile resource attribution are unavailable; do not add campaign totals to a single profile or claim complete resource parity.',
-      releaseGate: false,
+      ended,
+      report: {
+        scope:
+          'Whole parent campaign after issuance: child setup, verification, warmup, sampling, teardown, bridge, external HMAC, signed authority, SQL client, OTLP collector and independent readback; not attributable to individual profiles',
+        elapsedMs: ended - started,
+        cpuDeltaMicros: process.cpuUsage(cpu),
+        memoryBytes: { rssBefore: before.rss, peakRss, heapBefore: before.heapUsed, peakHeap },
+        eventLoopUtilization: performance.eventLoopUtilization(elu).utilization,
+        eventLoopDelayMeanMs: Number.isFinite(loop.mean) ? loop.mean / 1e6 : null,
+        gc: gc.snapshot(),
+        postgresServerResources: null,
+        limitations:
+          'Sampled parent RSS/heap are process-wide. PostgreSQL server resources and parent per-profile resource attribution are unavailable; do not add campaign totals to a single profile or claim complete resource parity.',
+        releaseGate: false,
+      },
     };
   };
+  const stop = () => {
+    const { report } = capture();
+    gc.disconnect();
+    return report;
+  };
+  Object.defineProperty(stop, 'finishAsync', {
+    async value() {
+      const { ended, report } = capture();
+      const observed = await gc.finishAsync(ended);
+      return {
+        ...report,
+        gc: { count: observed.count, durationMs: observed.durationMs },
+        gcDelivery: observed.gcDelivery,
+      };
+    },
+  });
+  return stop;
 }
