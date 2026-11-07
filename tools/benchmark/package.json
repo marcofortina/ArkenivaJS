@@ -116,7 +116,8 @@
     "routing-scale": "node routing-scale.mjs",
     "test:integration:routing-scale": "node --test test/routing-scale.integration.test.mjs",
     "routing-startup": "node routing-startup.mjs",
-    "test:integration:routing-startup": "node --test --test-concurrency=1 test/routing-startup.integration.test.mjs"
+    "test:integration:routing-startup": "node --test --test-concurrency=1 test/routing-startup.integration.test.mjs",
+    "test:integration:routing-capabilities": "node --test --test-concurrency=1 test/routing-capabilities.integration.test.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",
