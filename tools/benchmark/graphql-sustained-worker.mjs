@@ -106,6 +106,7 @@ export async function verifyGraphqlSustained(server, fixture) {
       server.protocol === 'https'
         ? { hostnameVerified: true, untrustedRejected: true, wrongNameRejected: true }
         : null,
+    client: server.clientSnapshot(),
   };
 }
 
@@ -125,22 +126,41 @@ export async function runGraphqlSustainedWorker(input) {
     server = await createGraphqlSustainedServer(input.fixture, input.mode, input);
     stage = 'verification';
     verification = await verifyGraphqlSustained(server, input.fixture);
-    const before = server.stats();
+    const before = server.stats(),
+      requestsPerOperation = input.scenario === 'mutation' ? 2 : 1;
+    server.resetClientObservations();
     stage = 'warmup';
     warmup = await graphqlSustainedOffers(
       (_index, tenant) => graphqlSustainedCycle(server, input.fixture, input.scenario, tenant),
-      { rate: input.rate, seconds: input.warmupSeconds, concurrency: input.concurrency },
+      {
+        rate: input.rate,
+        seconds: input.warmupSeconds,
+        concurrency: input.concurrency,
+        load: input.load ?? 'open',
+        maxObservations: input.maxObservations,
+      },
     );
+    warmup.client = server.clientSnapshot();
     assert.equal(warmup.errors + warmup.schedulingDrops + warmup.saturationDrops, 0);
+    assert.equal(warmup.client.inFlight + warmup.client.errors + warmup.client.peakAgentQueued, 0);
+    assert.equal(warmup.client.started, warmup.completed * requestsPerOperation);
+    assert.equal(warmup.client.completed, warmup.client.started);
+    server.resetClientObservations();
     const beforeMeasurement = server.stats();
     if (input.measuredSeconds > 0) {
-      raw = await createGraphqlRawWriter(input.rawPath);
+      raw = await createGraphqlRawWriter(input.rawPath, input.maxRawBytes);
       stop = observeSessionsParent();
     }
     stage = 'measurement';
     measured = await graphqlSustainedOffers(
       (_index, tenant) => graphqlSustainedCycle(server, input.fixture, input.scenario, tenant),
-      { rate: input.rate, seconds: input.measuredSeconds, concurrency: input.concurrency },
+      {
+        rate: input.rate,
+        seconds: input.measuredSeconds,
+        concurrency: input.concurrency,
+        load: input.load ?? 'open',
+        maxObservations: input.maxObservations,
+      },
       raw,
     );
     if (stop) {
@@ -167,6 +187,11 @@ export async function runGraphqlSustainedWorker(input) {
       completed * perOperationStatements,
     );
     assert.equal(after.privateReads, 0);
+    assert.equal(after.client.configuredMaxSockets, input.concurrency);
+    assert.equal(after.client.started, measured.completed * requestsPerOperation);
+    assert.equal(after.client.completed, after.client.started);
+    assert.equal(after.client.inFlight + after.client.errors + after.client.peakAgentQueued, 0);
+    assert.ok(after.client.peakInFlight <= input.concurrency);
     assert.equal(
       warmup.schedulingDrops +
         warmup.saturationDrops +
@@ -194,6 +219,7 @@ export async function runGraphqlSustainedWorker(input) {
         warmup,
         measurement: {
           ...measured,
+          client: after.client,
           businessStatements: after.businessStatements - beforeMeasurement.businessStatements,
           resolverCallbacks: after.callbacks - beforeMeasurement.callbacks,
           expectedGraphqlRejectionResponses:
@@ -235,6 +261,7 @@ export async function runGraphqlSustainedWorker(input) {
           'EK_TIMEOUT',
           'EK_DATABASE_CONNECT',
           'EK_TENANT_UNVERIFIED',
+          'ERR_BENCHMARK_CAPACITY',
         ].includes(error?.code)
           ? error.code
           : 'other',

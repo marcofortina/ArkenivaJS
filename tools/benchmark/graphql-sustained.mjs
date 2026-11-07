@@ -172,8 +172,8 @@ async function sourceHashes() {
   return hashes;
 }
 
-async function verifyRaw(path, expected) {
-  const source = await captureFile(path, 16777216, 'Unsafe GraphQL raw artifact');
+async function verifyRaw(path, expected, maximumBytes) {
+  const source = await captureFile(path, maximumBytes, 'Unsafe GraphQL raw artifact');
   try {
     assert.equal(source.bytes.length, expected.bytes);
     assert.equal(createHash('sha256').update(source.bytes).digest('hex'), expected.sha256);
@@ -280,11 +280,14 @@ export async function runGraphqlSustained(args) {
         startedAt,
         hardware,
         loadProfile: {
+          kind: plan.load,
           protocol: plan.protocol,
           offeredOpsPerSecond: plan.rate,
           concurrency: plan.concurrency,
           warmupSeconds: plan.warmupSeconds,
           steadySeconds: plan.measuredSeconds,
+          maximumObservationsPerWindow: plan.maxObservations,
+          maximumRawArtifactBytes: plan.maxRawBytes,
         },
         sampleCount: observed.message?.report?.measurement?.completed ?? 0,
         runIterationCount: 1,
@@ -309,7 +312,7 @@ export async function runGraphqlSustained(args) {
           baselinePolicy:
             'Direct Mercurius has actual JWT/scope/tenant/field guards and stock depth validation; complete framework weighted complexity, result and lifecycle guards are not policy-equivalent. No relative overhead release verdict.',
           deferred: [
-            '100/500/1000-concurrency open/closed-loop',
+            '100/500/1000-concurrency sustained acceptance',
             'WSS and shared-NATS measurement',
             'H2/fallback',
             'complete complexity/failure-load matrix',
@@ -333,7 +336,7 @@ export async function runGraphqlSustained(args) {
       assert.equal(after.receipts - before.receipts, report.expectedNewReceipts);
       if (plan.measuredSeconds > 0) {
         assert.equal(report.rawArtifact.count, report.measurement.completed);
-        await verifyRaw(resolve(directory, 'latency.jsonl'), report.rawArtifact);
+        await verifyRaw(resolve(directory, 'latency.jsonl'), report.rawArtifact, plan.maxRawBytes);
       } else assert.equal(report.resource, null);
       if (['STANDARD', 'DETAILED'].includes(mode)) {
         assert.ok(exports.metricNames.some((name) => name.startsWith('arkenivajs.graphql.')));
@@ -356,7 +359,7 @@ export async function runGraphqlSustained(args) {
           releaseGate: false,
           kind: plan.kind,
           calibration:
-            'Not established; fixed offered load only, no sustained-capacity or relative-overhead acceptance',
+            'Not established; declared open offered rate or closed client count only, no sustained-capacity or relative-overhead acceptance',
           profiles,
         },
         null,

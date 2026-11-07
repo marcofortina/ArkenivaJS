@@ -5,9 +5,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, readFile, stat, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createServer } from 'node:https';
+import { createHttpTlsFixture } from '../http-tls.mjs';
+import {
+  createGraphqlSustainedClient,
+  graphqlSustainedRequest,
+} from '../graphql-sustained-workload.mjs';
 import {
   createGraphqlRawWriter,
   graphqlSustainedPlan,
@@ -33,6 +39,9 @@ test('GraphQL first-slice plans require an explicit scenario and retain normativ
     protocol: 'https',
     rate: 5,
     concurrency: 2,
+    load: 'open',
+    maxObservations: 200000,
+    maxRawBytes: 16777216,
     warmupSeconds: 60,
     measuredSeconds: 180,
   });
@@ -52,6 +61,37 @@ test('GraphQL first-slice plans require an explicit scenario and retain normativ
   }
   assert.throws(() => graphqlSustainedPlan([...args, '--rate', '5']));
   assert.throws(() => graphqlSustainedPlan(['--full', ...args.slice(1)]));
+});
+
+test('Simple-query explicitly selects all required concurrency sizes and independent bounded capacities', () => {
+  const base = ['--measure', '--output', '/private/owned-graphql', '--scenario', 'simple-query'];
+  for (const concurrency of [100, 500, 1000])
+    for (const load of ['open', 'closed']) {
+      const args = [...base, '--concurrency', String(concurrency), '--load', load];
+      if (load === 'open') args.push('--rate', '1000');
+      const plan = graphqlSustainedPlan(args);
+      assert.equal(plan.concurrency, concurrency);
+      assert.equal(plan.load, load);
+      assert.equal(plan.rate, load === 'open' ? 1000 : null);
+      assert.equal(plan.maxObservations, 200000);
+      assert.equal(plan.maxRawBytes, 16777216);
+    }
+  const explicit = graphqlSustainedPlan([
+    ...base,
+    '--max-observations',
+    '500000',
+    '--max-raw-bytes',
+    '67108864',
+  ]);
+  assert.equal(explicit.maxObservations, 500000);
+  assert.equal(explicit.maxRawBytes, 67108864);
+  for (const extra of [
+    ['--concurrency', '99'],
+    ['--max-observations', '1000001'],
+    ['--max-raw-bytes', '67108865'],
+    ['--load', 'closed', '--rate', '2'],
+  ])
+    assert.throws(() => graphqlSustainedPlan([...base, ...extra]));
 });
 
 test('GraphQL raw observations preserve exact private bytes and refuse overflow, unknown data, existing files and symlinks', async () => {
@@ -150,3 +190,153 @@ test('GraphQL raw capacity failure propagates after physical work retirement', a
   );
   assert.equal(calls, 1);
 });
+
+test('Closed-loop clients each own one active operation and report actual work after the deadline drains', async () => {
+  let active = 0,
+    peak = 0,
+    retired = 0;
+  const observed = await graphqlSustainedOffers(
+    async () => {
+      active++;
+      peak = Math.max(peak, active);
+      try {
+        await delay(1100);
+      } finally {
+        active--;
+        retired++;
+      }
+    },
+    { load: 'closed', rate: null, seconds: 1, concurrency: 2 },
+  );
+  assert.equal(peak, 2);
+  assert.equal(active, 0);
+  assert.equal(retired, 2);
+  assert.equal(observed.logicalClients, 2);
+  assert.deepEqual(observed.clientOperations, [1, 1]);
+  assert.equal(observed.offered, 2);
+  assert.equal(observed.started, 2);
+  assert.equal(observed.completed, 2);
+  assert.equal(observed.completedAfterWindow, 2);
+  assert.ok(observed.drainElapsedMs > 0);
+  assert.equal(observed.schedulingDrops + observed.saturationDrops + observed.errors, 0);
+});
+
+test('Closed-loop observation capacity explicitly fails after admitted work retires instead of returning a short valid window', async () => {
+  let calls = 0,
+    retired = 0;
+  await assert.rejects(
+    graphqlSustainedOffers(
+      async () => {
+        calls++;
+        try {
+          await delay(5);
+        } finally {
+          retired++;
+        }
+      },
+      { load: 'closed', rate: null, seconds: 1, concurrency: 2, maxObservations: 1 },
+    ),
+    (error) =>
+      error.code === 'ERR_BENCHMARK_CAPACITY' && /observation capacity/.test(error.message),
+  );
+  assert.equal(calls, 1);
+  assert.equal(retired, 1);
+});
+
+test(
+  'Actual HTTPS client opens 100 concurrent requests without an Agent queue and physically retires every response',
+  { timeout: 15000 },
+  async () => {
+    const tls = await createHttpTlsFixture(),
+      transport = createGraphqlSustainedClient('https', 100),
+      sockets = new Set(),
+      responses = new Set();
+    let server,
+      releaseTimer,
+      guardTimer,
+      received = 0,
+      peak = 0,
+      writer;
+    try {
+      server = createServer(
+        {
+          key: await readFile(tls.privateKeyFile),
+          cert: await readFile(tls.certificateFile),
+          minVersion: 'TLSv1.3',
+        },
+        (_request, response) => {
+          received++;
+          responses.add(response);
+          peak = Math.max(peak, responses.size);
+          response.once('close', () => responses.delete(response));
+          if (received === 100)
+            releaseTimer = setTimeout(() => {
+              for (const pending of responses) {
+                pending.writeHead(200, { 'content-type': 'application/json' });
+                pending.end('{"data":{"ping":"pong"}}');
+              }
+            }, 1100);
+        },
+      );
+      server.on('connection', (socket) => {
+        sockets.add(socket);
+        socket.once('close', () => sockets.delete(socket));
+      });
+      await new Promise((done, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', done);
+      });
+      guardTimer = setTimeout(() => {
+        for (const pending of responses) {
+          pending.writeHead(503);
+          pending.end('{}');
+        }
+      }, 5000);
+      const fixture = {
+          tokens: ['owned-native-transport-control'],
+          ca: (await readFile(tls.certificateFile)).toString('base64'),
+        },
+        target = {
+          protocol: 'https',
+          origin: 'https://127.0.0.1:' + server.address().port,
+          agent: transport.agent,
+        };
+      writer = await createGraphqlRawWriter(join(dirname(tls.privateKeyFile), '100-client.jsonl'));
+      const observed = await graphqlSustainedOffers(
+        async () => {
+          const result = await graphqlSustainedRequest(target, fixture, { query: '{ ping }' });
+          assert.equal(result.status, 200);
+          assert.deepEqual(result.body, { data: { ping: 'pong' } });
+        },
+        { load: 'closed', rate: null, seconds: 1, concurrency: 100 },
+        writer,
+      );
+      const raw = await writer.close();
+      writer = undefined;
+      assert.equal(received, 100);
+      assert.equal(peak, 100);
+      assert.equal(observed.completed, 100);
+      assert.equal(raw.count, 100);
+      const actual = transport.snapshot();
+      assert.equal(actual.configuredMaxSockets, 100);
+      assert.equal(actual.started, 100);
+      assert.equal(actual.completed, 100);
+      assert.equal(actual.peakInFlight, 100);
+      assert.equal(actual.peakAgentQueued, 0);
+      assert.equal(actual.errors + actual.inFlight, 0);
+      assert.deepEqual(actual.statuses, { 200: 100 });
+      assert.equal(
+        observed.clientOperations.every((value) => value === 1),
+        true,
+      );
+    } finally {
+      clearTimeout(releaseTimer);
+      clearTimeout(guardTimer);
+      transport.close();
+      if (writer) await writer.close();
+      for (const socket of sockets) socket.destroy();
+      if (server) await new Promise((done) => server.close(done));
+      await tls.close();
+    }
+  },
+);

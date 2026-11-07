@@ -70,16 +70,47 @@ validator is copied into the native path.
 `--verify` performs only real functional controls, with resource measurements
 reported as `null`. `--smoke` adds one second of warmup and two measured seconds
 per profile. `--measure` selects 60 seconds of warmup and 180 measured seconds
-per profile at the explicitly declared fixed load; it does not calibrate capacity.
-`--rate` is bounded to 1–50 operations/second and `--concurrency` to 1–16 for
-this first slice. Offers that arrive late or find all slots occupied are counted
-and prevent a successful comparison; they are never silently queued or retried.
+per profile at the explicitly declared load; it does not calibrate capacity.
+The default `--load open` retains fixed-rate offers, the existing 1–16 client
+range and 1–50 operations/second range for all scenarios. For `simple-query`,
+explicit `--concurrency 100`, `500` or `1000` is also supported. Open-loop scalar
+runs accept an explicit offered rate up to 10,000 operations/second with these
+larger client limits. Late offers and saturation are counted and prevent a
+successful comparison; they are never silently queued or retried.
+
+`simple-query --load closed` starts exactly the declared number of client loops,
+each owning at most one active operation. There is no offered-rate argument in
+this mode: each client starts a new independent scalar operation after its
+previous native HTTP request has physically retired, until the time window ends.
+Outstanding operations then drain, with their actual completion/error counts and
+drain duration reported separately. The driver does not promise a throughput.
+
+```sh
+node tools/benchmark/graphql-sustained.mjs --smoke \
+  --scenario simple-query --load closed --concurrency 100 \
+  --output /private/graphql-100-clients
+```
+
+The HTTP/HTTPS Agent's socket limits match the declared concurrency. Independent
+native `ClientRequest` observations record started/completed/error/status counts,
+current and peak requests in flight, active socket peak and Agent queue peak.
+Logical operation peaks and per-client operation counts are separate. A nonzero
+Agent queue prevents success; a requested limit is never reported as the achieved
+request concurrency. Idle pooled sockets and active HTTP requests are distinct.
+Server admission and security limits remain enabled, so larger client selections
+may correctly fail rather than produce an apparently healthy comparison.
 
 All measured latency observations are streamed to an exclusive bounded private
 JSONL file rather than sent through the supervisor's one-MiB IPC channel. Each
 numeric record contains a sample index, tenant slot, elapsed milliseconds and
 normalized operation-error flag. Capacity exhaustion fails the run instead of
-truncating observations. The parent verifies exact bytes, digest and record count.
+truncating observations. `--max-observations` explicitly sets the per-window
+operation capacity from 1 to 1,000,000 (default 200,000); `--max-raw-bytes` sets
+the independent raw-file bound from 128 bytes to 64 MiB (default 16 MiB). Larger
+campaigns require deliberate choices for both limits. Neither limit adapts to
+the server's results. Exhaustion fails after admitted work retires and cannot
+return a short window as a valid 180-second measurement. The parent verifies
+exact bytes, digest and record count.
 Raw files and private `UNVERIFIED` profile checkpoints remain after a failed gate;
 the final report is created only after all four profiles pass.
 
@@ -98,9 +129,13 @@ observations added to make the benchmark pass.
 
 ## Remaining acceptance
 
-This slice does not implement or validate the required 100/500/1000-concurrency
-open/closed-loop matrix, WSS idle/100-connection and shared-broker measurements,
+The driver implements the required simple-query concurrency selections and both
+load modes. Native HTTPS transport tests and a finite authenticated 100-request
+integration case are distinct from sustained acceptance. The complete supported
+runtime 100/500/1000 open/closed-loop matrix still requires actual controlled
+campaigns; selecting a concurrency is not proof it was reached. WSS
+idle/100-connection and shared-broker measurements,
 HTTP/2 fallback, the complete malicious-complexity/failure-load matrix, dedicated
 runner calibration, five independent repetitions, confidence intervals, absolute
-latency floors or the one-hour soak. No full-duration campaign is claimed by
+latency floors and the one-hour soak remain pending. No full-duration campaign is claimed by
 adding this driver. All artifacts retain `releaseGate:false`.

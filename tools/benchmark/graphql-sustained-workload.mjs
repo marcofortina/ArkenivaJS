@@ -31,6 +31,60 @@ export const graphqlSustainedDocuments = Object.freeze({
   mutation: 'mutation Owned($key:ID!,$fail:Boolean){ act(key:$key,fail:$fail) }',
   depth: '{ chain { next { next { next { leaf } } } } }',
 });
+const clients = new WeakMap();
+
+/** Observe actual native ClientRequest retirement, independently of logical workload slots. */
+export function createGraphqlSustainedClient(protocol, concurrency) {
+  assert.ok(['http', 'https'].includes(protocol));
+  assert.ok(
+    Number.isSafeInteger(concurrency) &&
+      ((concurrency >= 1 && concurrency <= 16) || [100, 500, 1000].includes(concurrency)),
+  );
+  const Agent = protocol === 'https' ? HttpsAgent : HttpAgent;
+  const agent = new Agent({
+    keepAlive: true,
+    maxSockets: concurrency,
+    maxFreeSockets: concurrency,
+  });
+  const state = { active: new Set() };
+  const reset = () => {
+    assert.equal(
+      state.active.size,
+      0,
+      'Physical GraphQL requests must retire before resetting observations',
+    );
+    Object.assign(state, {
+      started: 0,
+      completed: 0,
+      errors: 0,
+      peakInFlight: 0,
+      peakAgentQueued: 0,
+      peakActiveSockets: 0,
+      statuses: {},
+    });
+  };
+  reset();
+  clients.set(agent, state);
+  const snapshot = () => ({
+    configuredMaxSockets: agent.maxSockets,
+    started: state.started,
+    completed: state.completed,
+    errors: state.errors,
+    inFlight: state.active.size,
+    peakInFlight: state.peakInFlight,
+    peakAgentQueued: state.peakAgentQueued,
+    peakActiveSockets: state.peakActiveSockets,
+    statuses: { ...state.statuses },
+  });
+  return { agent, snapshot, reset, close: () => agent.destroy() };
+}
+
+function observeClientQueue(agent, state) {
+  const queued = Object.values(agent.requests).reduce((sum, rows) => sum + rows.length, 0),
+    sockets = Object.values(agent.sockets).reduce((sum, rows) => sum + rows.length, 0);
+  state.peakAgentQueued = Math.max(state.peakAgentQueued, queued);
+  state.peakActiveSockets = Math.max(state.peakActiveSockets, sockets);
+}
 
 /** Count actual pg.Client dispatch without changing SQL or manufacturing query results. */
 function observeDispatch(marker) {
@@ -67,10 +121,8 @@ export async function createGraphqlSustainedServer(fixture, mode, options) {
     observer = observeDispatch(marker),
     variable = 'ARKENIVA_GRAPHQL_SUSTAINED_DATABASE',
     prior = process.env[variable],
-    agent =
-      options.protocol === 'https'
-        ? new HttpsAgent({ keepAlive: true, maxSockets: 16 })
-        : new HttpAgent({ keepAlive: true, maxSockets: 16 });
+    client = createGraphqlSustainedClient(options.protocol, options.concurrency ?? 16),
+    agent = client.agent;
   let app,
     server,
     database,
@@ -390,6 +442,8 @@ export async function createGraphqlSustainedServer(fixture, mode, options) {
       mode,
       origin,
       agent,
+      clientSnapshot: client.snapshot,
+      resetClientObservations: client.reset,
       protocol: options.protocol,
       stats: () => ({
         businessStatements: observer.count(),
@@ -399,6 +453,7 @@ export async function createGraphqlSustainedServer(fixture, mode, options) {
         completed,
         statuses: { ...statuses },
         graphql: service?.stats() ?? null,
+        client: client.snapshot(),
       }),
       async complete() {
         if (!enabled) return { telemetry: null, meter: null, technical: null, logFailure };
@@ -448,9 +503,12 @@ export function graphqlSustainedRequest(
   { token = fixture.tokens[0], wrongName = false, untrusted = false } = {},
 ) {
   const secure = server.protocol === 'https',
-    encoded = JSON.stringify(body);
+    encoded = JSON.stringify(body),
+    state = clients.get(server.agent);
+  assert.ok(state, 'GraphQL wire requests require the owned observed client');
   assert.ok(Buffer.byteLength(encoded) <= 8192);
   return new Promise((resolve, reject) => {
+    let result, failure;
     const client = (secure ? httpsRequest : httpRequest)(
       server.origin + '/graphql',
       {
@@ -470,7 +528,11 @@ export function graphqlSustainedRequest(
       (response) => {
         const chunks = [];
         let bytes = 0;
-        response.on('error', reject);
+        state.statuses[response.statusCode] = (state.statuses[response.statusCode] ?? 0) + 1;
+        response.on('error', (error) => {
+          failure ??= error;
+          client.destroy(error);
+        });
         response.on('data', (chunk) => {
           bytes += chunk.length;
           if (bytes > 131072)
@@ -479,17 +541,36 @@ export function graphqlSustainedRequest(
         });
         response.once('end', () => {
           try {
-            resolve({
+            result = {
               status: response.statusCode,
               body: JSON.parse(Buffer.concat(chunks).toString('utf8')),
-            });
+            };
           } catch (error) {
-            reject(error);
+            failure ??= error;
+            client.destroy(error);
           }
         });
       },
     );
-    client.once('error', reject);
+    state.started++;
+    state.active.add(client);
+    state.peakInFlight = Math.max(state.peakInFlight, state.active.size);
+    observeClientQueue(server.agent, state);
+    client.once('socket', () => observeClientQueue(server.agent, state));
+    client.once('error', (error) => {
+      failure ??= error;
+    });
+    client.once('close', () => {
+      state.active.delete(client);
+      observeClientQueue(server.agent, state);
+      if (failure || !result) {
+        state.errors++;
+        reject(failure ?? new Error('The owned GraphQL request closed before a complete response'));
+      } else {
+        state.completed++;
+        resolve(result);
+      }
+    });
     client.end(encoded);
   });
 }

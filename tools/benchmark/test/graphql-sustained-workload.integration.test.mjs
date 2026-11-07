@@ -8,12 +8,96 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createGraphqlSustainedFixture } from '../graphql-sustained-fixture.mjs';
 import { createGraphqlSustainedCollector } from '../graphql-sustained.mjs';
-import { runGraphqlSustainedWorker } from '../graphql-sustained-worker.mjs';
+import { runGraphqlSustainedWorker, verifyGraphqlSustained } from '../graphql-sustained-worker.mjs';
+import {
+  createGraphqlSustainedServer,
+  graphqlSustainedCycle,
+} from '../graphql-sustained-workload.mjs';
 
 assert.equal(
   process.env.ARKENIVA_POSTGRES_DISPOSABLE,
   '1',
   'GraphQL sustained integration requires an explicitly disposable PostgreSQL fixture',
+);
+
+test(
+  'A finite 100-client HTTPS batch uses actual configured sockets and retires every authenticated GraphQL request in all profiles',
+  { timeout: 120000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gql100-'));
+    let authority, collector, server;
+    try {
+      authority = await createGraphqlSustainedFixture();
+      collector = await createGraphqlSustainedCollector([
+        ...authority.fixture.tokens,
+        authority.fixture.readOnlyToken,
+        authority.fixture.invalidToken,
+        authority.fixture.databaseUrl,
+        'private-order-',
+        'owned-private-note',
+      ]);
+      for (const mode of ['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED']) {
+        const profile = join(directory, mode.toLowerCase());
+        await mkdir(profile, { mode: 0o700 });
+        await collector.begin(profile);
+        server = await createGraphqlSustainedServer(authority.fixture, mode, {
+          protocol: 'https',
+          concurrency: 100,
+          directory: profile,
+          collector: collector.endpoint,
+        });
+        await verifyGraphqlSustained(server, authority.fixture);
+        server.resetClientObservations();
+        const before = server.stats();
+        await Promise.all(
+          Array.from({ length: 100 }, (_value, index) =>
+            graphqlSustainedCycle(server, authority.fixture, 'simple-query', index % 2),
+          ),
+        );
+        const after = server.stats(),
+          actual = after.client;
+        assert.equal(actual.configuredMaxSockets, 100);
+        assert.equal(actual.started, 100);
+        assert.equal(actual.completed, 100);
+        assert.equal(actual.peakInFlight, 100);
+        assert.equal(actual.inFlight + actual.errors + actual.peakAgentQueued, 0);
+        assert.deepEqual(actual.statuses, { 200: 100 });
+        assert.equal(after.callbacks - before.callbacks, 100);
+        assert.equal(after.businessStatements, before.businessStatements);
+        assert.equal(after.privateReads, 0);
+        const instrumentation = await server.complete();
+        assert.equal(instrumentation.logFailure, false);
+        if (instrumentation.telemetry)
+          assert.equal(
+            instrumentation.telemetry.droppedSpans +
+              instrumentation.telemetry.droppedMetrics +
+              instrumentation.telemetry.exportFailures,
+            0,
+          );
+        if (instrumentation.meter)
+          assert.equal(instrumentation.meter.dropped + instrumentation.meter.failedExports, 0);
+        await server.close();
+        server = undefined;
+        const exported = await collector.end();
+        assert.equal(exported.failures, 0);
+        if (mode === 'DETAILED') assert.ok(exported.spans > 0);
+      }
+    } finally {
+      try {
+        await server?.close();
+      } finally {
+        try {
+          await collector?.close();
+        } finally {
+          try {
+            await authority?.close();
+          } finally {
+            await rm(directory, { recursive: true, force: true });
+          }
+        }
+      }
+    }
+  },
 );
 assert.equal(typeof process.env.ARKENIVA_POSTGRES_URL, 'string');
 

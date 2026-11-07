@@ -23,13 +23,25 @@ export const graphqlSustainedScenarios = Object.freeze([
   'depth-denial',
 ]);
 
-/** This first functional slice does not claim the separate 100/500/1000-client matrix. */
+const validConcurrency = (value) =>
+  Number.isSafeInteger(value) && ((value >= 1 && value <= 16) || [100, 500, 1000].includes(value));
+
+/** Explicit high-concurrency selections do not imply achieved load or capacity acceptance. */
 export function graphqlSustainedPlan(args) {
   assert.ok(['--verify', '--smoke', '--measure'].includes(args[0]));
   const settings = new Map();
   for (let index = 1; index < args.length; index += 2) {
     assert.ok(
-      ['--output', '--scenario', '--protocol', '--rate', '--concurrency'].includes(args[index]),
+      [
+        '--output',
+        '--scenario',
+        '--protocol',
+        '--rate',
+        '--concurrency',
+        '--load',
+        '--max-observations',
+        '--max-raw-bytes',
+      ].includes(args[index]),
     );
     assert.equal(settings.has(args[index]), false);
     assert.equal(typeof args[index + 1], 'string');
@@ -38,13 +50,26 @@ export function graphqlSustainedPlan(args) {
   const output = settings.get('--output'),
     scenario = settings.get('--scenario'),
     protocol = settings.get('--protocol') ?? 'https',
-    rate = Number(settings.get('--rate') ?? 2),
-    concurrency = Number(settings.get('--concurrency') ?? 1);
+    load = settings.get('--load') ?? 'open',
+    rate = load === 'closed' ? null : Number(settings.get('--rate') ?? 2),
+    concurrency = Number(settings.get('--concurrency') ?? 1),
+    maxObservations = Number(settings.get('--max-observations') ?? 200000),
+    maxRawBytes = Number(settings.get('--max-raw-bytes') ?? 16777216);
   assert.ok(typeof output === 'string' && isAbsolute(output));
   assert.ok(graphqlSustainedScenarios.includes(scenario));
   assert.ok(['http', 'https'].includes(protocol));
-  assert.ok(Number.isSafeInteger(rate) && rate >= 1 && rate <= 50);
-  assert.ok(Number.isSafeInteger(concurrency) && concurrency >= 1 && concurrency <= 16);
+  assert.ok(validConcurrency(concurrency));
+  assert.ok(['open', 'closed'].includes(load));
+  assert.ok(concurrency <= 16 || scenario === 'simple-query');
+  assert.ok(load === 'open' || scenario === 'simple-query');
+  if (load === 'closed')
+    assert.equal(settings.has('--rate'), false, 'Closed-loop clients have no offered-rate setting');
+  else
+    assert.ok(Number.isSafeInteger(rate) && rate >= 1 && rate <= (concurrency > 16 ? 10000 : 50));
+  assert.ok(
+    Number.isSafeInteger(maxObservations) && maxObservations >= 1 && maxObservations <= 1000000,
+  );
+  assert.ok(Number.isSafeInteger(maxRawBytes) && maxRawBytes >= 128 && maxRawBytes <= 67108864);
   return Object.freeze({
     kind: args[0].slice(2),
     output,
@@ -52,6 +77,9 @@ export function graphqlSustainedPlan(args) {
     protocol,
     rate,
     concurrency,
+    load,
+    maxObservations,
+    maxRawBytes,
     warmupSeconds: args[0] === '--measure' ? 60 : args[0] === '--smoke' ? 1 : 0,
     measuredSeconds: args[0] === '--measure' ? 180 : args[0] === '--smoke' ? 2 : 0,
   });
@@ -81,10 +109,10 @@ export async function createGraphqlRawWriter(path, maximumBytes = 16777216) {
       assert.ok([0, 1].includes(record.tenantIndex));
       assert.ok([null, 'operation'].includes(record.error));
       const encoded = Buffer.from(JSON.stringify(record) + '\n');
-      assert.ok(
-        bytes + encoded.length <= maximumBytes,
-        'The GraphQL raw observation capacity is exhausted',
-      );
+      if (bytes + encoded.length > maximumBytes)
+        throw Object.assign(new Error('The GraphQL raw observation capacity is exhausted'), {
+          code: 'ERR_BENCHMARK_CAPACITY',
+        });
       bytes += encoded.length;
       count++;
       queue = queue
@@ -116,43 +144,58 @@ export async function createGraphqlRawWriter(path, maximumBytes = 16777216) {
   };
 }
 
-/** Fixed offers never silently become a completion-paced load or an unbounded queue. */
-export async function graphqlSustainedOffers(work, { rate, seconds, concurrency }, raw) {
-  assert.ok(Number.isSafeInteger(rate) && rate >= 1 && rate <= 50);
+/** Open offers do not queue; each closed-loop client owns at most one active operation. */
+export async function graphqlSustainedOffers(
+  work,
+  { rate, seconds, concurrency, load = 'open', maxObservations = 200000 },
+  raw,
+) {
+  assert.ok(validConcurrency(concurrency));
   assert.ok(Number.isSafeInteger(seconds) && seconds >= 0 && seconds <= 180);
-  assert.ok(Number.isSafeInteger(concurrency) && concurrency >= 1 && concurrency <= 16);
-  const offered = rate * seconds,
-    pending = new Set(),
-    latencies = [];
+  assert.ok(['open', 'closed'].includes(load));
+  assert.ok(
+    Number.isSafeInteger(maxObservations) && maxObservations >= 1 && maxObservations <= 1000000,
+  );
+  if (load === 'open')
+    assert.ok(Number.isSafeInteger(rate) && rate >= 1 && rate <= (concurrency > 16 ? 10000 : 50));
+  else assert.equal(rate, null);
+  const pending = new Set(),
+    latencies = [],
+    maximumOperations = maxObservations;
+  const clientOperations = load === 'closed' ? Array(concurrency).fill(0) : null;
   let schedulingDrops = 0,
     saturationDrops = 0,
     errors = 0,
-    fatal;
-  const started = performance.now();
-  for (let index = 0; index < offered; index++) {
-    if (fatal) break;
-    const due = started + (index * 1000) / rate;
-    if (due > performance.now()) await delay(due - performance.now());
-    if (performance.now() - due > 1000 / rate) {
-      schedulingDrops++;
-      continue;
+    fatal,
+    startedOperations = 0,
+    peakInFlight = 0,
+    completedAfterWindow = 0;
+  const started = performance.now(),
+    deadline = started + seconds * 1000;
+  const run = (index, clientIndex) => {
+    if (startedOperations >= maximumOperations) {
+      fatal ??= Object.assign(new Error('The GraphQL observation capacity is exhausted'), {
+        code: 'ERR_BENCHMARK_CAPACITY',
+      });
+      return Promise.resolve();
     }
-    if (pending.size >= concurrency) {
-      saturationDrops++;
-      continue;
-    }
+    startedOperations++;
+    if (clientOperations) clientOperations[clientIndex]++;
     const began = performance.now(),
       tenantIndex = index % 2;
     const task = Promise.resolve()
       .then(() => work(index, tenantIndex))
       .then(
         () => {
-          const elapsedMs = performance.now() - began;
+          const ended = performance.now(),
+            elapsedMs = ended - began;
           latencies.push(elapsedMs);
+          if (ended > deadline) completedAfterWindow++;
           raw?.append({ index, tenantIndex, elapsedMs, error: null });
         },
         () => {
           errors++;
+          if (performance.now() > deadline) completedAfterWindow++;
           raw?.append({
             index,
             tenantIndex,
@@ -166,28 +209,67 @@ export async function graphqlSustainedOffers(work, { rate, seconds, concurrency 
       })
       .finally(() => pending.delete(task));
     pending.add(task);
+    peakInFlight = Math.max(peakInFlight, pending.size);
+    return task;
+  };
+  let offered;
+  if (load === 'open') {
+    offered = rate * seconds;
+    for (let index = 0; index < offered; index++) {
+      if (fatal) break;
+      const due = started + (index * 1000) / rate;
+      if (due > performance.now()) await delay(due - performance.now());
+      if (performance.now() - due > 1000 / rate) {
+        schedulingDrops++;
+        continue;
+      }
+      if (pending.size >= concurrency) {
+        saturationDrops++;
+        continue;
+      }
+      void run(index);
+    }
+    const remaining = deadline - performance.now();
+    if (!fatal && remaining > 0) await delay(remaining);
+  } else {
+    let index = 0;
+    await Promise.all(
+      Array.from({ length: concurrency }, async (_value, clientIndex) => {
+        while (!fatal && performance.now() < deadline) await run(index++, clientIndex);
+      }),
+    );
+    offered = startedOperations;
   }
-  const remaining = started + seconds * 1000 - performance.now();
-  if (remaining > 0) await delay(remaining);
   await Promise.all(pending);
   if (fatal) throw fatal;
-  const elapsedMs = performance.now() - started;
+  const ended = performance.now(),
+    elapsedMs = ended - started;
+  assert.equal(startedOperations, latencies.length + errors);
   return {
+    load,
     offered,
+    started: startedOperations,
     completed: latencies.length,
     errors,
     schedulingDrops,
     saturationDrops,
     pending: pending.size,
+    peakInFlight,
+    logicalClients: load === 'closed' ? concurrency : null,
+    clientOperations,
+    observationCapacity: maximumOperations,
+    schedulingWindowMs: seconds * 1000,
+    drainElapsedMs: Math.max(0, ended - deadline),
+    completedAfterWindow,
     elapsedMs,
     throughputOpsPerSecond: offered ? latencies.length / (elapsedMs / 1000) : null,
-    errorRate: latencies.length + errors ? errors / (latencies.length + errors) : null,
+    errorRate: startedOperations ? errors / startedOperations : null,
     latencyMs: latencies.length
       ? {
           p50: quantile(latencies, 0.5),
           p95: quantile(latencies, 0.95),
           p99: quantile(latencies, 0.99),
-          max: Math.max(...latencies),
+          max: latencies.reduce((maximum, value) => Math.max(maximum, value), 0),
         }
       : null,
   };
