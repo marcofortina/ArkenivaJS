@@ -157,3 +157,34 @@ with `ARKENIVA_MFA_OFFERED_DISPOSABLE=1` in the same PostgreSQL/browser
 environment. An optional fresh absolute external
 `ARKENIVA_MFA_OFFERED_TEST_DIRECTORY` preserves private output after success
 or failure; otherwise its temporary output is removed.
+
+## Single-scenario fixed-offer duration trial
+
+```sh
+pnpm --filter @arkenivajs/benchmark-foundation mfa --offered-measure --rate 2 --scenario totp.verify --output /private/mfa-totp-duration
+```
+
+Select exactly one of `totp.verify`, `webauthn.verify` or `challenge.store`.
+Each of the four modes runs at least 60 seconds of fixed-offer warmup and
+180 seconds of fixed-offer steady traffic, with the same declared rate
+and concurrency one for preparation and verification. One complete
+single-scenario trial takes approximately sixteen minutes plus fixture
+setup and cleanup. Scenario selection never expands to all scenarios
+implicitly. This command runs one trial; it never starts five repetitions
+or a one-hour soak.
+
+Warmup and steady windows use the same bounded scheduler and strict
+zero-error/drop qualification. Numeric warmup and steady checkpoints are
+retained before their respective load gates. The report declares
+`CONTROLLED_MEASUREMENT`, `measured: true`, the selected scenario, and
+60/180-second windows. `releaseGate` remains false: dedicated-runner
+variance, repeated matched-load comparisons, calibrated regression
+budgets and soak are separate acceptance requirements.
+
+To exercise the same native integration fixture, set
+`ARKENIVA_MFA_OFFERED_SUSTAINED=1` in addition to its existing disposable
+guards. `ARKENIVA_MFA_OFFERED_TEST_SCENARIO` selects the single scenario
+and defaults to `totp.verify`; this explicit long fixture uses rate two.
+Ordinary CI continues to run the short functional probe. Operator-owned
+parallel trials need separate Chromium processes and resource limits,
+and must disclose their shared PostgreSQL/VM resources.

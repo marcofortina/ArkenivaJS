@@ -163,3 +163,69 @@ test('MFA load qualification rejects missing offers, short windows and corrupt s
   for (const rate of [0, 21, NaN, 1.5])
     await assert.rejects(mfaOffers(() => assert.fail('Invalid rates cannot invoke work'), rate));
 });
+
+for (const scenario of ['totp.verify', 'webauthn.verify', 'challenge.store'])
+  test(`Sustained MFA requires an explicit single scenario: ${scenario}`, () => {
+    assert.deepEqual(
+      mfaPlan([
+        '--offered-measure',
+        '--rate',
+        '2',
+        '--scenario',
+        scenario,
+        '--output',
+        '/private/sustained',
+      ]),
+      {
+        full: true,
+        output: '/private/sustained',
+        offeredRate: 2,
+        scenario,
+      },
+    );
+  });
+
+for (const seconds of [60, 180])
+  test(`Sustained MFA preserves the complete ${seconds}-second offered window after early timer wakes`, async () => {
+    const record = await mfaOffers(
+      () => undefined,
+      2,
+      clock((ms) => Math.max(1, Math.floor(ms / 2))),
+      seconds,
+    );
+    qualifyMfaOffers(record, 2, seconds);
+    assert.equal(record.offered, seconds * 2);
+    assert.equal(record.completed, seconds * 2);
+    assert.equal(record.elapsedMs, seconds * 1000);
+    assert.throws(() => qualifyMfaOffers({ ...record, elapsedMs: seconds * 1000 - 1 }, 2, seconds));
+  });
+
+test('Sustained MFA refuses implicit scenario expansion and unsupported phase durations', async () => {
+  for (const args of [
+    ['--offered-measure', '--rate', '2', '--output', '/private/sustained'],
+    ['--offered-measure', '--rate', '2', '--scenario', 'all', '--output', '/private/sustained'],
+    [
+      '--offered-measure',
+      '--rate',
+      '2',
+      '--scenario',
+      'totp.verify',
+      '--scenario',
+      'webauthn.verify',
+    ],
+    [
+      '--offered-smoke',
+      '--rate',
+      '2',
+      '--scenario',
+      'totp.verify',
+      '--output',
+      '/private/sustained',
+    ],
+  ])
+    assert.throws(() => mfaPlan(args));
+  for (const seconds of [0, 5, 59, 61, 179, 181, 3600, NaN])
+    await assert.rejects(
+      mfaOffers(() => assert.fail('Invalid phase cannot invoke work'), 2, clock(), seconds),
+    );
+});

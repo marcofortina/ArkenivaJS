@@ -11,12 +11,22 @@ import { join, resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyMfaOffers } from '../mfa-load-policy.mjs';
 
+const sustained = process.env.ARKENIVA_MFA_OFFERED_SUSTAINED === '1';
+const rate = sustained ? 2 : 5,
+  seconds = sustained ? 180 : 4;
+const scenario = process.env.ARKENIVA_MFA_OFFERED_TEST_SCENARIO ?? 'totp.verify';
+
 test(
   'Fixed-offer MFA retains complete durable TOTP, native browser and challenge profiles',
-  { timeout: 240000, skip: process.env.ARKENIVA_MFA_OFFERED_DISPOSABLE !== '1' },
+  {
+    timeout: sustained ? 1200000 : 240000,
+    skip: process.env.ARKENIVA_MFA_OFFERED_DISPOSABLE !== '1',
+  },
   async (t) => {
     assert.equal(process.env.ARKENIVA_POSTGRES_DISPOSABLE, '1');
     assert.equal(process.env.ARKENIVA_WEBAUTHN_BROWSER_DISPOSABLE, '1');
+    if (sustained)
+      assert.ok(['totp.verify', 'webauthn.verify', 'challenge.store'].includes(scenario));
     const requested = process.env.ARKENIVA_MFA_OFFERED_TEST_DIRECTORY;
     const temporary =
       requested === undefined ? await mkdtemp(join(tmpdir(), 'ak-mfa-offered-')) : undefined;
@@ -27,25 +37,24 @@ test(
     assert.ok(parent !== root && !parent.startsWith(root + sep));
     await assert.rejects(stat(output), { code: 'ENOENT' });
     try {
+      const args = sustained
+        ? ['--offered-measure', '--rate', String(rate), '--scenario', scenario, '--output', output]
+        : ['--offered-smoke', '--rate', String(rate), '--output', output];
       await promisify(execFile)(
         process.execPath,
-        [
-          fileURLToPath(new URL('../mfa.mjs', import.meta.url)),
-          '--offered-smoke',
-          '--rate',
-          '5',
-          '--output',
-          output,
-        ],
-        { timeout: 220000, maxBuffer: 65536 },
+        [fileURLToPath(new URL('../mfa.mjs', import.meta.url)), ...args],
+        { timeout: sustained ? 1100000 : 220000, maxBuffer: 65536 },
       );
       const report = JSON.parse(await readFile(join(output, 'report.json'), 'utf8'));
-      assert.equal(report.configuration.full, false);
+      assert.equal(report.configuration.full, sustained);
       assert.equal(report.configuration.fixedOfferedLoadValidated, true);
-      assert.equal(report.configuration.offeredRatePerSecond, 5);
-      assert.equal(report.configuration.offeredWindowSeconds, 4);
-      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
-      assert.equal(report.measured, false);
+      assert.equal(report.configuration.offeredRatePerSecond, rate);
+      assert.equal(report.configuration.offeredWindowSeconds, seconds);
+      assert.equal(
+        report.classification,
+        sustained ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+      );
+      assert.equal(report.measured, sustained);
       assert.equal(report.releaseGate, false);
       assert.equal(report.collector.failedWrites, 0);
       assert.ok(report.collector.received > 0);
@@ -56,19 +65,38 @@ test(
       );
       for (const profile of report.results) {
         assert.equal(profile.privacy.leaks, 0);
-        assert.equal(profile.records.length, 3);
+        assert.equal(profile.records.length, sustained ? 1 : 3);
         for (const record of profile.records) {
-          qualifyMfaOffers(record.loadProfile, 5);
-          assert.equal(record.loadProfile.offeredOpsPerSecond, 5);
+          qualifyMfaOffers(record.loadProfile, rate, seconds);
+          assert.equal(record.loadProfile.offeredOpsPerSecond, rate);
           assert.equal(
             record.loadProfile.schedulingModel,
             'fixed-offers-no-queue-preparation-and-verification',
           );
-          assert.equal(record.sampleCount, 20);
-          assert.equal(record.warmupCount, 2);
-          assert.equal(record.rawLatencyMs.length, 20);
+          assert.equal(record.sampleCount, rate * seconds);
+          assert.equal(record.warmupCount, sustained ? rate * 60 : 2);
+          assert.equal(record.rawLatencyMs.length, rate * seconds);
           assert.equal(record.errors, 0);
-          assert.ok(record.elapsedMs >= 4000);
+          assert.ok(record.elapsedMs >= seconds * 1000);
+          if (sustained) {
+            assert.equal(record.scenarioId, scenario);
+            assert.equal(report.configuration.scenario, scenario);
+            assert.equal(report.configuration.offeredWarmupSeconds, 60);
+            assert.ok(record.warmupElapsedMs >= 60000);
+            const warmup = JSON.parse(
+              await readFile(
+                join(
+                  output,
+                  profile.mode.toLowerCase(),
+                  record.scenarioId + '-offered-warmup-observations.json',
+                ),
+                'utf8',
+              ),
+            );
+            assert.equal(warmup.validation, 'UNVERIFIED');
+            assert.equal(warmup.releaseGate, false);
+            qualifyMfaOffers(warmup, rate, 60);
+          }
           const saved = JSON.parse(
             await readFile(
               join(
@@ -92,9 +120,9 @@ test(
       t.diagnostic(
         JSON.stringify({
           profiles: 4,
-          scenarioProfiles: 12,
-          rawVerificationSamples: 240,
-          offeredOperations: 240,
+          scenarioProfiles: sustained ? 4 : 12,
+          rawVerificationSamples: (sustained ? 4 : 12) * rate * seconds,
+          offeredOperations: (sustained ? 4 : 12) * rate * seconds,
           schedulingDrops: 0,
           saturationDrops: 0,
           errors: 0,

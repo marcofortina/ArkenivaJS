@@ -25,11 +25,17 @@ assert.ok(process.send && ['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED'].incl
 assert.equal(process.env.ARKENIVA_POSTGRES_DISPOSABLE, '1');
 assert.ok(
   options.offeredRate === undefined ||
-    (!options.full &&
-      Number.isSafeInteger(options.offeredRate) &&
+    (Number.isSafeInteger(options.offeredRate) &&
       options.offeredRate >= 1 &&
       options.offeredRate <= 20),
 );
+assert.ok(
+  options.scenario === undefined ||
+    (options.full &&
+      options.offeredRate !== undefined &&
+      ['totp.verify', 'webauthn.verify', 'challenge.store'].includes(options.scenario)),
+);
+assert.ok(!options.full || options.offeredRate === undefined || options.scenario !== undefined);
 const active = new Map();
 let sequence = 0;
 function request(kind, body) {
@@ -269,7 +275,9 @@ try {
     },
     createChallengeStoreScenario(webauthn, webSettings.stateStore, webOwner, remember),
   ];
-  for (const scenario of scenarios) {
+  for (const scenario of scenarios.filter(
+    (entry) => options.scenario === undefined || entry.id === options.scenario,
+  )) {
     stage = scenario.id;
     const preflight = await scenario.prepare(0);
     if (preflight.rejectForged) await assert.rejects(preflight.rejectForged());
@@ -278,12 +286,37 @@ try {
     else await assert.rejects(preflight.call());
     let index = 0;
     const warmupStarted = performance.now();
-    do {
-      const input = await scenario.prepare(index++);
-      const due = warmupStarted + (index - 1) * 50;
-      if (performance.now() < due) await waitForBenchmarkDeadline(due);
-      await observe(scenario.id, input.owner, input.call);
-    } while (options.full ? performance.now() - warmupStarted < 60000 : index < 2);
+    if (options.full && options.offeredRate !== undefined) {
+      const warmup = await mfaOffers(
+        async () => {
+          const input = await scenario.prepare(index++);
+          await observe(scenario.id, input.owner, input.call);
+        },
+        options.offeredRate,
+        undefined,
+        60,
+      );
+      const observation = {
+        scenarioId: scenario.id,
+        mode: options.mode,
+        ...warmup,
+        validation: 'UNVERIFIED',
+        releaseGate: false,
+      };
+      assert.equal(countSensitiveValues(observation, sensitive), 0);
+      await writeFile(
+        join(options.directory, scenario.id + '-offered-warmup-observations.json'),
+        JSON.stringify(observation, null, 2) + '\n',
+        { mode: 0o600, flag: 'wx' },
+      );
+      qualifyMfaOffers(warmup, options.offeredRate, 60);
+    } else
+      do {
+        const input = await scenario.prepare(index++);
+        const due = warmupStarted + (index - 1) * 50;
+        if (performance.now() < due) await waitForBenchmarkDeadline(due);
+        await observe(scenario.id, input.owner, input.call);
+      } while (options.full ? performance.now() - warmupStarted < 60000 : index < 2);
     await meter.flush();
     await telemetry.flush();
     const warmupElapsedMs = performance.now() - warmupStarted;
@@ -305,17 +338,22 @@ try {
     const warmupCount = index;
     try {
       if (options.offeredRate !== undefined) {
-        offeredLoad = await mfaOffers(async () => {
-          const input = await scenario.prepare(index++);
-          const began = performance.now();
-          try {
-            await observe(scenario.id, input.owner, input.call);
-          } finally {
-            samples.push(performance.now() - began);
-            bytes += input.bytes;
-            completed++;
-          }
-        }, options.offeredRate);
+        offeredLoad = await mfaOffers(
+          async () => {
+            const input = await scenario.prepare(index++);
+            const began = performance.now();
+            try {
+              await observe(scenario.id, input.owner, input.call);
+            } finally {
+              samples.push(performance.now() - began);
+              bytes += input.bytes;
+              completed++;
+            }
+          },
+          options.offeredRate,
+          undefined,
+          options.full ? 180 : 4,
+        );
         errors = offeredLoad.errors;
       } else
         do {
@@ -422,7 +460,7 @@ try {
         verificationLatencyExcludesInputPreparation: true,
         processCpuIncludesPreparationAndAsyncExport: true,
         fixedOfferCapacity: offeredLoad
-          ? 'Independent monotonic four-second offered window; input preparation and verification share concurrency one; late and saturated slots are discarded and counted'
+          ? 'Independent monotonic offered window; input preparation and verification share concurrency one; late and saturated slots are discarded and counted'
           : 'Unavailable; input preparation and verification are awaited serially and overdue operations are retained',
         gcDeliveryDrainExcludedFromResources: true,
         quotaClock:
@@ -446,7 +484,7 @@ try {
         JSON.stringify(observation, null, 2) + '\n',
         { mode: 0o600, flag: 'wx' },
       );
-      qualifyMfaOffers(offeredLoad, options.offeredRate);
+      qualifyMfaOffers(offeredLoad, options.offeredRate, options.full ? 180 : 4);
     }
     assert.equal(errors, 0, 'MFA benchmark operations must succeed');
     assert.equal(afterMeter.dropped, 0);

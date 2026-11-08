@@ -167,6 +167,7 @@ try {
             mode,
             full,
             offeredRate: plan.offeredRate,
+            scenario: plan.scenario,
             directory,
             origin,
             collector: collectorUrl,
@@ -308,7 +309,11 @@ try {
           fixedOfferedLoadValidated: plan.offeredRate !== undefined,
           ...(plan.offeredRate === undefined
             ? {}
-            : { offeredRatePerSecond: plan.offeredRate, offeredWindowSeconds: 4 }),
+            : {
+                offeredRatePerSecond: plan.offeredRate,
+                offeredWindowSeconds: full ? 180 : 4,
+                ...(full ? { offeredWarmupSeconds: 60, scenario: plan.scenario } : {}),
+              }),
           browserImage:
             'mcr.microsoft.com/playwright:v1.64.0-noble@sha256:06a9939e57531807f8d5fd76ce44b53165ffb7d7501d87ab10e285c20b1e971f',
           databaseTls: 'verified disposable fixture',
