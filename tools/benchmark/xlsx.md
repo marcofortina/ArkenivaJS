@@ -92,3 +92,30 @@ archive size, first-row duration, plateau and row/cell totals. This finite case
 makes no calibrated throughput, exact peak-memory, streaming compressed-input,
 production-readiness or release-budget claim; its execution status must come
 from the actual test result.
+
+## Finite large-writer regression
+
+The matching output case supplies 16,384 rows and 98,304 cells through one
+async iterator to the public streaming writer. It checks one traversal,
+complete iterator retirement and an exclusive workbook lane. Leading-zero
+strings, Unicode, booleans, numbers and formula-like literal strings must
+survive an independent ExcelJS read of every output cell and a complete
+semantic digest.
+
+```sh
+ARKENIVA_XLSX_LARGE_WRITE_DISPOSABLE=1 node --test tools/benchmark/test/xlsx-large-write.integration.test.mjs
+```
+
+The target collects only the explicitly bounded compressed archive, at most
+8 MiB. A pause of at least 50 monotonic milliseconds inside its first callback
+must prevent another callback from starting. The successful receipt must
+reconcile actual output bytes and all rows, with every callback completed.
+The independent verifier uses the bounded native object model; no claim is
+made about its streaming behavior or opaque native ZIP buffers.
+
+A separate throwing target must return an explicit unknown output outcome,
+without a success receipt or exposure of its private error text. After writer
+close, a two-row workbook must succeed on the same single lane and pass
+independent native verification. The ten-second operation deadline, default
+row/cell/expansion limits and native isolation remain active. This is finite
+functional evidence, without a calibrated throughput or peak-memory claim.
