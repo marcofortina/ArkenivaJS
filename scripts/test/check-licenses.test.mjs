@@ -49,6 +49,20 @@ test('License checks require both notices on every JavaScript and TypeScript sou
   }
 });
 
+test('License checks require both notices on native source files', (t) => {
+  const { write, check } = fixture(t);
+  for (const extension of ['c', 'cc', 'cpp', 'h', 'hpp']) {
+    const path = 'native.' + extension;
+    write(path, '// Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>\n');
+    const rejected = check();
+    assert.notEqual(rejected.status, 0, path);
+    assert.ok(rejected.stderr.includes(path));
+    write(path, header('// ') + 'int owned_native_fixture;\n');
+    const accepted = check();
+    assert.equal(accepted.status, 0, accepted.stderr);
+  }
+});
+
 test('License checks preserve shebang order and strict JSON and lockfile syntax', (t) => {
   const { write, check } = fixture(t);
   write('run.sh', '#!/usr/bin/env bash\n' + header('# ') + 'set -eu\n');
