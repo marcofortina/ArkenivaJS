@@ -543,6 +543,9 @@ jobs:
         run: pnpm --filter @arkenivajs/example-graphql-postgres-tenants test:integration
       - name: Verify the independent GraphQL PostgreSQL consumer
         run: pnpm test:packed:examples --integration graphql-postgres-tenants
+      - name: Verify 500 and 1000 authenticated GraphQL clients and physical socket retirement
+        if: matrix.postgres == '18'
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:graphql-concurrency-scale
       - name: Start the pinned disposable browser with a virtual authenticator
         run: docker compose -p arkenivajs-webauthn-browser -f examples/postgres/test/fixtures/browser/compose.yaml up -d --wait --wait-timeout 40
       - name: Verify WebAuthn browser interoperability and signed multiprocess zero-counter races
