@@ -52,6 +52,37 @@ uses in-memory provider I/O. Verified HTTPS retrieval is covered by the separate
 [runnable secret-provider example](../../examples/cryptography/README.md); it is
 not represented as measured network key-management latency here.
 
+## Diagnose one SDK profile
+
+To investigate a scheduling failure, an explicitly disposable runner can execute
+only the existing `STANDARD` workload with Node's native CPU profiler and V8/HTTP
+trace events:
+
+```sh
+ARKENIVA_CRYPTO_DIAGNOSTIC_DISPOSABLE=1 node tools/benchmark/crypto.mjs \
+  --profile-standard /private/existing-parent/new-crypto-diagnostic
+```
+
+This mode keeps the existing five warmup calls, 50 fixed offers per scenario,
+concurrency one, operation validation and every strict loss/privacy gate. It
+adds 1,000-microsecond CPU sampling and `v8,node.http` tracing. Profiling perturbs
+timing; the resulting observations are diagnostic evidence and cannot establish
+capacity, a performance regression verdict or four-profile acceptance. The normal
+`--smoke` command retains its original four profiles without profiling flags.
+
+The child writes `crypto-standard.cpuprofile` and `crypto-standard-trace.json`
+inside the new private output directory. After physical worker exit, the parent
+captures each regular owner-only 0600 file with a 16 MiB limit, checks its JSON
+for private material and comparison fingerprints, and records its exact size and
+SHA-256 in the `STANDARD` observation. Neither secret material nor a fingerprint
+set is a report field. A failed privacy check prevents diagnostic artifact
+qualification. Export only artifacts bound to a successful privacy check.
+
+An offered-load failure still exits unsuccessfully after saving the unverified
+profile and the privacy-checked diagnostic artifact references. Preserve that
+failure. CPU sample intervals include idle time and scheduling effects; a large
+gap or a sampled stack alone does not prove which component caused a pause.
+
 Records include individual elapsed samples, p50/p95/p99/max, offered/completed
 counts, scheduling lag, errors/drops, achieved operations/second and input
 bytes/second. Result checks occur after the operation timer but remain in the

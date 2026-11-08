@@ -3,21 +3,31 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, fork } from 'node:child_process';
-import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { readFile, realpath, mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { arch, cpus, platform, release, totalmem } from 'node:os';
 import { basename, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { captureFile } from '../../scripts/file-capture.mjs';
 import { nativeCryptoOperations } from './crypto-native.mjs';
 import { countSensitiveValues, fingerprint } from './mfa-privacy.mjs';
 import { runOrder } from './http-analysis.mjs';
 
 const args = process.argv.slice(2);
 assert.ok(
-  args.length === 2 && args[0] === '--smoke',
-  'Use --smoke with a fresh absolute external report directory',
+  args.length === 2 && ['--smoke', '--profile-standard'].includes(args[0]),
+  'Use --smoke or --profile-standard with a fresh absolute external report directory',
 );
+const profiling = args[0] === '--profile-standard';
+if (profiling) {
+  assert.equal(
+    process.env.ARKENIVA_CRYPTO_DIAGNOSTIC_DISPOSABLE,
+    '1',
+    'CPU diagnostics require an explicitly disposable runner',
+  );
+  process.umask(0o077);
+}
 const root = await realpath(fileURLToPath(new URL('../../', import.meta.url))),
   requested = resolve(args[1]);
 assert.equal(args[1], requested, 'The report path must be absolute and normalized');
@@ -28,7 +38,7 @@ assert.ok(
   'Benchmark evidence must remain outside the product repository',
 );
 await mkdir(directory, { mode: 0o700 });
-const modes = runOrder(1, 137).map((entry) => entry.mode),
+const modes = profiling ? ['STANDARD'] : runOrder(1, 137).map((entry) => entry.mode),
   captures = new Map(),
   reports = [];
 const ed = generateKeyPairSync('ed25519'),
@@ -144,14 +154,23 @@ try {
       bodies: [],
     };
     captures.set(mode, capture);
-    const result = await new Promise((resolve, reject) => {
+    const result = await new Promise((complete, reject) => {
       let result,
         failed = false,
         noise = 0;
       const child = fork(fileURLToPath(new URL('./crypto-worker.mjs', import.meta.url)), [], {
         stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
         serialization: 'advanced',
-        execArgv: [],
+        execArgv: profiling
+          ? [
+              '--cpu-prof',
+              '--cpu-prof-interval=1000',
+              '--cpu-prof-dir=' + directory,
+              '--cpu-prof-name=crypto-standard.cpuprofile',
+              '--trace-event-categories=v8,node.http',
+              '--trace-event-file-pattern=' + resolve(directory, 'crypto-standard-trace.json'),
+            ]
+          : [],
         env: { ARKENIVA_CRYPTO_BENCH_WORKER: JSON.stringify({ mode, collector }) },
       });
       currentChild = child;
@@ -178,11 +197,52 @@ try {
         currentChild = undefined;
         if (code !== 0 || failed || !result || noise)
           reject(new Error('Crypto benchmark worker failed'));
-        else resolve(result);
+        else complete(result);
       });
     });
     // Preserve secret-free observations even when offered-load validation rejects this profile.
     assert.equal(countSensitiveValues(result.report, new Set(result.fingerprints)), 0);
+    const profilingArtifacts = [];
+    if (profiling) {
+      assert.ok(
+        Array.isArray(result.fingerprints) && result.fingerprints.length > 0,
+        'A native diagnostic requires the complete private comparison corpus',
+      );
+      const corpus = new Set(result.fingerprints),
+        comparisons = new Set(result.fingerprints.map(fingerprint));
+      for (const name of ['crypto-standard.cpuprofile', 'crypto-standard-trace.json']) {
+        const held = await captureFile(
+          resolve(directory, name),
+          16777216,
+          'Unsafe or excessive native CPU diagnostic artifact',
+        );
+        try {
+          assert.equal(held.info.mode & 0o777n, 0o600n);
+          assert.equal(held.info.uid, BigInt(process.getuid()));
+          assert.equal(held.info.nlink, 1n);
+          const value = JSON.parse(held.bytes.toString('utf8'));
+          assert.equal(countSensitiveValues(value, corpus), 0);
+          assert.equal(countSensitiveValues(value, comparisons), 0);
+          profilingArtifacts.push({
+            file: name,
+            bytes: held.bytes.length,
+            sha256: createHash('sha256').update(held.bytes).digest('hex'),
+          });
+        } finally {
+          held.bytes.fill(0);
+        }
+      }
+    }
+    const diagnostic = profiling
+      ? {
+          diagnosticOnly: true,
+          perturbsTiming: true,
+          cpuSamplingIntervalMicroseconds: 1000,
+          traceCategories: ['v8', 'node.http'],
+          privateMaterialAndFingerprintsAbsent: true,
+          artifacts: profilingArtifacts,
+        }
+      : undefined;
     await writeFile(
       resolve(directory, mode.toLowerCase() + '-observations.json'),
       JSON.stringify(
@@ -201,6 +261,7 @@ try {
           measured: false,
           timed: result.report.elapsedMs > 0,
           releaseGate: false,
+          ...(profiling ? { profiling: diagnostic } : {}),
           report: {
             ...result.report,
             classification: 'FUNCTIONAL_PROBE',
@@ -261,6 +322,7 @@ try {
     } else assert.equal(capture.requests, 0);
     reports.push({
       ...result.report,
+      ...(profiling ? { profiling: diagnostic } : {}),
       classification: 'FUNCTIONAL_PROBE',
       measured: false,
       timed: result.report.elapsedMs > 0,
@@ -285,7 +347,8 @@ try {
     }
   };
   const report = {
-    scenarioId: 'crypto-local-smoke',
+    scenarioId: profiling ? 'crypto-standard-export-diagnostic' : 'crypto-local-smoke',
+    ...(profiling ? { diagnosticOnly: true, perturbsTiming: true } : {}),
     sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], {
       cwd: root,
       encoding: 'utf8',
