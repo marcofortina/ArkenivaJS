@@ -4,12 +4,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import net from 'node:net';
-import { mkdtemp, lstat, rm } from 'node:fs/promises';
+import tls from 'node:tls';
+import { mkdtemp, lstat, rm, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createApplication } from '@arkenivajs/core';
 import { socketPlugin, SOCKET_CAPABILITY } from '@arkenivajs/socket';
+import { createHttpTlsFixture } from '../http-tls.mjs';
 
 const capacity = 64,
   attempts = 128;
@@ -25,7 +27,7 @@ async function waitForState(check, failures) {
   throw new Error('The owned socket burst did not reach its expected state before the deadline');
 }
 
-for (const kind of ['tcp', 'unix'])
+for (const kind of ['tcp', 'unix', 'tls'])
   test(
     `${kind} admits 64 of 128 native peers, rejects excess work and recovers the listener`,
     { timeout: 30000, skip: process.env.ARKENIVA_SOCKET_BURST_DISPOSABLE !== '1' },
@@ -40,6 +42,8 @@ for (const kind of ['tcp', 'unix'])
       let release,
         directory,
         path,
+        identity,
+        trustedCertificate,
         listener,
         activeHandlers = 0,
         peakHandlers = 0,
@@ -50,11 +54,22 @@ for (const kind of ['tcp', 'unix'])
       const connect = (index) => {
         const payload = Buffer.alloc(4);
         payload.writeUInt32BE(index);
-        const socket = net.createConnection(
-          kind === 'tcp'
-            ? { host: '127.0.0.1', port: listener.boundAddress.network.port }
-            : { path },
-        );
+        const socket =
+          kind === 'tls'
+            ? tls.connect({
+                host: '127.0.0.1',
+                port: listener.boundAddress.network.port,
+                servername: 'localhost',
+                ca: trustedCertificate,
+                rejectUnauthorized: true,
+                minVersion: 'TLSv1.3',
+                maxVersion: 'TLSv1.3',
+              })
+            : net.createConnection(
+                kind === 'tcp'
+                  ? { host: '127.0.0.1', port: listener.boundAddress.network.port }
+                  : { path },
+              );
         const record = { socket, payload, errors: [], chunks: [], bytes: 0, closed: false };
         record.done = new Promise((resolve) =>
           socket.once('close', () => {
@@ -70,7 +85,13 @@ for (const kind of ['tcp', 'unix'])
             socket.destroy();
           } else record.chunks.push(Buffer.from(chunk));
         });
-        socket.once('connect', () => socket.end(payload));
+        socket.once(kind === 'tls' ? 'secureConnect' : 'connect', () => {
+          if (kind === 'tls') {
+            record.verifiedTls = socket.authorized && socket.getProtocol() === 'TLSv1.3';
+            record.resumed = socket.isSessionReused();
+          }
+          socket.end(payload);
+        });
         clients.push(record);
         return record;
       };
@@ -116,6 +137,21 @@ for (const kind of ['tcp', 'unix'])
           directory = await mkdtemp('/tmp/ak-burst-');
           path = join(directory, 'listener.sock');
           listener = service.createUnixServer({ ...limits, path, mode: 0o600 }, handler);
+        } else if (kind === 'tls') {
+          identity = await createHttpTlsFixture();
+          trustedCertificate = await readFile(identity.certificateFile);
+          listener = service.createTlsServer(
+            {
+              ...limits,
+              port: 0,
+              tls: {
+                certificateFile: identity.certificateFile,
+                privateKeyFile: identity.privateKeyFile,
+                minVersion: 'TLSv1.3',
+              },
+            },
+            handler,
+          );
         } else listener = service.createTcpServer({ ...limits, port: 0 }, handler);
         await listener.start();
         if (kind === 'unix') {
@@ -130,6 +166,7 @@ for (const kind of ['tcp', 'unix'])
             enteredHandlers === capacity &&
             ids.size === capacity &&
             listener.stats().rejectedConnections === attempts - capacity &&
+            listener.stats().errors === (kind === 'tls' ? attempts - capacity : 0) &&
             clients.filter((record) => record.closed).length === attempts - capacity,
           failures,
         );
@@ -140,7 +177,8 @@ for (const kind of ['tcp', 'unix'])
         assert.equal(held.activeConnections, capacity);
         assert.equal(held.receivedApplicationBytes, capacity * 4);
         assert.equal(held.sentApplicationBytes, 0);
-        assert.equal(held.errors, 0);
+        // Node emits one tlsClientError for each socket deliberately refused before handshake completion.
+        assert.equal(held.errors, kind === 'tls' ? attempts - capacity : 0);
         assert.ok([...ids].every((id) => id < attempts));
         release();
         await waitForState(
@@ -157,6 +195,10 @@ for (const kind of ['tcp', 'unix'])
             assert.deepEqual(Buffer.concat(record.chunks), record.payload);
             assert.deepEqual(record.errors, []);
             assert.equal(ids.has(record.payload.readUInt32BE()), true);
+            if (kind === 'tls') {
+              assert.equal(record.verifiedTls, true);
+              assert.equal(record.resumed, false);
+            }
           } else {
             assert.equal(ids.has(record.payload.readUInt32BE()), false);
             assert.ok(
@@ -174,6 +216,10 @@ for (const kind of ['tcp', 'unix'])
         await recovery.done;
         assert.deepEqual(Buffer.concat(recovery.chunks), recovery.payload);
         assert.deepEqual(recovery.errors, []);
+        if (kind === 'tls') {
+          assert.equal(recovery.verifiedTls, true);
+          assert.equal(recovery.resumed, false);
+        }
         assert.equal(enteredHandlers, capacity + 1);
         assert.equal(activeHandlers, 0);
         assert.equal(ids.size, capacity + 1);
@@ -182,7 +228,7 @@ for (const kind of ['tcp', 'unix'])
         assert.equal(final.rejectedConnections, attempts - capacity);
         assert.equal(final.receivedApplicationBytes, (capacity + 1) * 4);
         assert.equal(final.sentApplicationBytes, (capacity + 1) * 4);
-        assert.equal(final.errors, 0);
+        assert.equal(final.errors, kind === 'tls' ? attempts - capacity : 0);
         await listener.stop();
         assert.equal(listener.state, 'CLOSED');
         if (kind === 'unix') await assert.rejects(lstat(path), { code: 'ENOENT' });
@@ -197,6 +243,13 @@ for (const kind of ['tcp', 'unix'])
             receivedApplicationBytes: final.receivedApplicationBytes,
             sentApplicationBytes: final.sentApplicationBytes,
             nativeClientClosures: clients.length,
+            ...(kind === 'tls'
+              ? {
+                  verifiedTls13Handshakes: capacity + 1,
+                  expectedRefusedHandshakeErrors: final.errors,
+                  resumedHandshakes: 0,
+                }
+              : {}),
             recoveredListener: true,
             releaseGate: false,
           }),
@@ -205,8 +258,15 @@ for (const kind of ['tcp', 'unix'])
         release();
         for (const record of clients) record.socket.destroy();
         await Promise.all(clients.map((record) => record.done));
-        await app.stop({ timeoutMs: 1000 });
-        if (directory) await rm(directory, { recursive: true, force: true });
+        try {
+          await app.stop({ timeoutMs: 1000 });
+        } finally {
+          try {
+            await identity?.close();
+          } finally {
+            if (directory) await rm(directory, { recursive: true, force: true });
+          }
+        }
       }
     },
   );

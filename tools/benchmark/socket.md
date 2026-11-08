@@ -291,10 +291,10 @@ produce `report.json`. Checkpoint privacy checks and file I/O occur outside the
 completed worker's latency and resource windows. Original smoke/verify modes
 retain their existing artifact layout.
 
-## Finite TCP and Unix admission burst
+## Finite TCP, TLS and Unix admission burst
 
 A separate functional case opens 128 native clients against each public
-TCP/Unix listener with a limit of 64 connections. Admitted handlers read
+TCP/TLS/Unix listener with a limit of 64 connections. Admitted handlers read
 their own four-byte synthetic identifier and remain held behind an explicit
 gate. The test requires exactly 64 active handlers and 64 rejected clients,
 without queued application work. Native clients independently check the exact
@@ -309,6 +309,14 @@ same listener. Accepted/rejected connections, active handlers and all input
 and output bytes must reconcile. Unix uses a short private temporary directory,
 checks socket ownership and mode 0600, and requires the path to disappear on
 stop. All native clients and the application are closed even after failure.
+
+TLS uses an ephemeral process-local trusted certificate and explicit hostname
+and peer verification. Every admitted client must complete a fresh TLS 1.3
+handshake before sending application data; session resumption is absent.
+The 64 sockets refused before handshake completion produce 64 expected native
+`tlsClientError` observations, retained in the public error counter. These
+refused handshakes never reach the handler. The recovery handshake must also
+be verified, and temporary certificate/key files are removed after shutdown.
 
 This finite burst checks application admission and recovery. It establishes no
 maximum kernel backlog, network-wide capacity, throughput or release budget.

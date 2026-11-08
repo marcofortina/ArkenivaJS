@@ -103,7 +103,7 @@ jobs:
         env:
           ARKENIVA_SOCKET_BENCHMARK_DISPOSABLE: '1'
           ARKENIVA_SOCKET_SUSTAINED_DISPOSABLE: '1'
-      - name: Verify TCP and Unix admission under a native client burst
+      - name: Verify TCP, TLS and Unix admission under a native client burst
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:socket-burst
         env:
           ARKENIVA_SOCKET_BURST_DISPOSABLE: '1'
