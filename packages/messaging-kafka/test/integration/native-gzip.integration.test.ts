@@ -5,6 +5,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
+import {
+  requireCommittedOffset,
+  type OffsetCommitObservation,
+} from '../fixtures/offset-readback.js';
 
 test(
   'Actual private-zlib gzip publication preserves binary, empty, repeated records and nullable headers through confirmed consumer commits',
@@ -78,13 +82,7 @@ test(
       values: Buffer[] = [],
       offsets: string[] = [],
       partitions: number[] = [],
-      commitObservations: {
-        partition: number;
-        messageOffsetBefore: string;
-        requestedOffset: string;
-        messageOffsetAfter: string | null;
-        promiseFulfilled: boolean;
-      }[] = [];
+      commitObservations: OffsetCommitObservation[] = [];
     let complete!: () => void, fail!: (cause: unknown) => void;
     const received = new Promise<void>((resolve, reject) => {
       complete = resolve;
@@ -167,12 +165,21 @@ test(
         topics: ['orders.created'],
         timeout: 5000,
       });
-      assert.equal(
+      await requireCommittedOffset(
         committed[0]?.partitions.find((value) => value.partition === receipts[0]!.partition)
           ?.offset,
         (BigInt(offsets.at(-1)!) + 1n).toString(),
-        'Final durable offset differs from completed manual commit calls: ' +
-          JSON.stringify(commitObservations),
+        commitObservations,
+        async () => {
+          const subsequent = await admin.fetchOffsets({
+            groupId: group,
+            topics: ['orders.created'],
+            timeout: 5000,
+          });
+          return subsequent[0]?.partitions.find(
+            (value) => value.partition === receipts[0]!.partition,
+          )?.offset;
+        },
       );
     } finally {
       clearTimeout(timer);
