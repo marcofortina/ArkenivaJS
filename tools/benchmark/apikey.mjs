@@ -14,20 +14,26 @@ import { apiKeyFixture } from '../../examples/postgres/dist-test/integration/api
 import { countSensitiveValues, fingerprint } from './mfa-privacy.mjs';
 import { runOrder } from './http-analysis.mjs';
 import { writeApiKeyObservation } from './apikey-observations.mjs';
+import {
+  parseApiKeyBenchmarkArguments,
+  createApiKeyProviderTimingCapture,
+} from './apikey-provider-timings.mjs';
 
-const args = process.argv.slice(2);
-assert.ok(
-  args.length === 2 && args[0] === '--smoke',
-  'Use --smoke with a fresh absolute external report directory',
-);
+const selection = parseApiKeyBenchmarkArguments(process.argv.slice(2)),
+  diagnosticMode = selection.diagnosticMode;
+if (diagnosticMode)
+  assert.ok(
+    process.env.ARKENIVA_APIKEY_PROVIDER_DIAGNOSTIC_DISPOSABLE === '1',
+    'Provider diagnostics require an explicitly disposable runner',
+  );
 assert.equal(
   process.env.ARKENIVA_POSTGRES_DISPOSABLE,
   '1',
   'An owned disposable verified-TLS database is required',
 );
 const root = await realpath(fileURLToPath(new URL('../../', import.meta.url))),
-  requested = resolve(args[1]);
-assert.equal(args[1], requested, 'The report path must be absolute and normalized');
+  requested = resolve(selection.directory);
+assert.equal(selection.directory, requested, 'The report path must be absolute and normalized');
 const parent = await realpath(dirname(requested)),
   directory = resolve(parent, basename(requested));
 assert.ok(
@@ -40,6 +46,7 @@ const sourceFiles = [
   'tools/benchmark/package.json',
   'tools/benchmark/apikey.mjs',
   'tools/benchmark/apikey-observations.mjs',
+  'tools/benchmark/apikey-provider-timings.mjs',
   'tools/benchmark/apikey-worker.mjs',
   'tools/benchmark/monotonic-deadline.mjs',
   'tools/benchmark/apikey-native.mjs',
@@ -68,7 +75,7 @@ const hashes = async () =>
     ),
   );
 const measuredSources = await hashes(),
-  modes = runOrder(1, 193).map((entry) => entry.mode),
+  modes = diagnosticMode ? [diagnosticMode] : runOrder(1, 193).map((entry) => entry.mode),
   reports = [];
 const captures = new Map(),
   controllers = new Map(),
@@ -199,7 +206,8 @@ try {
       parentRss = process.memoryUsage().rss,
       parentStart = performance.now(),
       before = await totalAttempts(),
-      calls = {};
+      calls = {},
+      providerTiming = diagnosticMode ? createApiKeyProviderTimingCapture() : undefined;
     const result = await new Promise((resolve, reject) => {
       let result,
         failed = false,
@@ -247,12 +255,16 @@ try {
             calls[message.method] = (calls[message.method] ?? 0) + 1;
             const timer = setTimeout(() => controller.abort(), message.timeoutMs);
             const task = Promise.resolve()
-              .then(() =>
-                providerMethods.get(message.method)(...message.args, {
-                  signal: controller.signal,
-                  timeoutMs: message.timeoutMs,
-                }),
-              )
+              .then(() => {
+                const invoke = () =>
+                  providerMethods.get(message.method)(...message.args, {
+                    signal: controller.signal,
+                    timeoutMs: message.timeoutMs,
+                  });
+                return providerTiming
+                  ? providerTiming.measure(message.id, message.method, invoke)
+                  : invoke();
+              })
               .then(
                 (result) => {
                   if (child.connected) child.send({ type: 'rpc-result', id: message.id, result });
@@ -291,6 +303,17 @@ try {
         else resolve(result);
       });
     });
+    const providerDiagnostic = providerTiming
+      ? {
+          diagnosticOnly: true,
+          perturbsTiming: true,
+          parentProviderWallTimeOnly: true,
+          includesBootstrapAndWarmup: true,
+          ...providerTiming.snapshot(),
+        }
+      : undefined;
+    if (providerDiagnostic)
+      assert.equal(providerDiagnostic.samples.length, result.report.providerCalls);
     try {
       assert.equal(result.report.mode, mode);
       if (
@@ -357,6 +380,7 @@ try {
       } else assert.equal(capture.requests, 0);
       reports.push({
         ...result.report,
+        ...(providerDiagnostic ? { providerDiagnostic } : {}),
         classification: 'FUNCTIONAL_PROBE',
         measured: false,
         timed: result.report.elapsedMs > 0,
@@ -391,6 +415,7 @@ try {
           sourceFilesSha256: measuredSources,
           report: {
             ...result.report,
+            ...(providerDiagnostic ? { providerDiagnostic } : {}),
             classification: 'FUNCTIONAL_PROBE',
             measured: false,
             timed: result.report.elapsedMs > 0,
@@ -418,7 +443,8 @@ try {
     }
   };
   const report = {
-    scenarioId: 'apikey-local-smoke',
+    scenarioId: diagnosticMode ? 'apikey-provider-diagnostic' : 'apikey-local-smoke',
+    ...(diagnosticMode ? { diagnosticOnly: true, perturbsTiming: true } : {}),
     sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], {
       cwd: root,
       encoding: 'utf8',
@@ -434,7 +460,7 @@ try {
     releaseGate: false,
     postgresServerVersion: server.version,
     modeOrder: modes,
-    orderSeed: 193,
+    orderSeed: diagnosticMode ? null : 193,
     profiles: reports,
     hardware: {
       cpu: cpus()[0]?.model ?? null,

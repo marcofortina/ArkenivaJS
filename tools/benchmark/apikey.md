@@ -122,3 +122,33 @@ Results have one run iteration, `confidenceInterval95:null` and
 `releaseGate:false`. They do not establish capacity, calibrated regression
 budgets, negative-path timing equivalence, performance of other API key methods,
 five independent campaigns or the deferred one-hour soak.
+
+## Diagnose provider latency
+
+An explicitly disposable runner can capture one selected profile's parent-side
+provider timings while retaining the existing five warmup verifications, fifty
+fixed offers at 25/second, concurrency one and every strict loss/privacy gate:
+
+```sh
+ARKENIVA_APIKEY_PROVIDER_DIAGNOSTIC_DISPOSABLE=1 node tools/benchmark/apikey.mjs \
+  --diagnose-providers STANDARD /private/existing-parent/new-provider-diagnostic
+```
+
+Select exactly one of BASELINE, FRAMEWORK, STANDARD or DETAILED. The normal
+`--smoke` selection retains its four-mode order without collecting these extra
+timings. Diagnostics perturb timing and cannot establish capacity or a release
+verdict. A missed or saturated offer still fails, retaining only the existing
+privacy-qualified unverified observations.
+
+`providerDiagnostic.samples` contains only a bounded RPC ordinal, a closed
+provider method name, elapsed milliseconds and success status. No provider
+argument, result, credential, keyed value or error contents are captured. The
+512-entry bound fails explicitly instead of truncating observations. Capture
+must be complete and quiescent, and its sample count must match actual worker
+provider calls before it can be retained.
+
+These are parent-provider wall-time intervals, including asynchronous I/O and
+parent scheduling. They exclude IPC travel and child-side work. Samples include
+bootstrap and warmup calls as well as the offered workload. They are not SQL
+server CPU measurements and must not be summed or subtracted from unmatched
+child latency quantiles to claim an exact request-cost breakdown.
