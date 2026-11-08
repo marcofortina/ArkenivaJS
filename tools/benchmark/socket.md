@@ -320,3 +320,27 @@ be verified, and temporary certificate/key files are removed after shutdown.
 
 This finite burst checks application admission and recovery. It establishes no
 maximum kernel backlog, network-wide capacity, throughput or release budget.
+
+## Finite native UDP6 queue pressure
+
+The IPv6 case binds nine independent native senders on `::1`. Public observer
+callbacks provide barriers for received application bytes and local drops.
+One handler is held active and one datagram is queued; six further observed
+datagrams must be dropped locally. Releasing each handler must preserve reply
+bytes, source addresses and sender ports. A ninth sender then checks recovery.
+
+```sh
+ARKENIVA_SOCKET_UDP6_DISPOSABLE=1 node --test tools/benchmark/test/socket-udp6-pressure.integration.test.mjs
+```
+
+All nine sender closes and an independent native loopback probe are awaited.
+The final counters must reconcile 36 received bytes, 12 sent bytes, six local
+drops and zero errors. Queue occupancy during the hold is inferred from the
+observed arrivals, drops and started handlers; opaque kernel queues remain
+unknown. The public observer is a test barrier, without an SDK overhead claim.
+There are no packet retries or guarantees of UDP delivery outside this fixture.
+
+If the native preflight reports an unsupported IPv6 loopback, the case is
+explicitly skipped and IPv6 pressure remains unverified. Any failure after a
+successful preflight fails the case. Controlled-runner acceptance requires an
+actual passed execution, with no skips.

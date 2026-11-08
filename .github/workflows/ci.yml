@@ -107,6 +107,10 @@ jobs:
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:socket-burst
         env:
           ARKENIVA_SOCKET_BURST_DISPOSABLE: '1'
+      - name: Verify native IPv6 UDP queue bounds and reply origins
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:socket-udp6-pressure
+        env:
+          ARKENIVA_SOCKET_UDP6_DISPOSABLE: '1'
       - name: Verify measured HTTPS proxy receipts and independent upstream counts
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:proxy
         env:
