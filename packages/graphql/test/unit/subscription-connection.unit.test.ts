@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
+import type { Socket } from 'node:net';
 import mercurius from 'mercurius';
 import type { FastifyRequest } from 'fastify';
 import WebSocket from 'ws';
@@ -219,7 +220,8 @@ async function runtime(
       plugins: [probe],
       authorizeTenant: () => !revoked,
     });
-    const wires = new Set<WebSocket>();
+    const wires = new Set<WebSocket>(),
+      transports = new WeakMap<WebSocket, Socket>();
     return {
       f,
       ca: tls.ca,
@@ -233,12 +235,24 @@ async function runtime(
       publish(tenant: string, value: unknown) {
         for (const deliver of channels.get(tenant) ?? []) deliver(value);
       },
+      sendTogether(socket: WebSocket, frames: readonly string[]) {
+        const transport = transports.get(socket);
+        assert.ok(transport);
+        // Batch valid native client frames without depending on TCP packet timing.
+        transport.cork();
+        try {
+          for (const frame of frames) socket.send(frame);
+        } finally {
+          transport.uncork();
+        }
+      },
       async connect(tenant = 'tenant-a', init = true) {
         const socket = new WebSocket(
           f.origin.replace('https:', 'wss:') + '/owned-subscriptions',
           'graphql-transport-ws',
           { ca: tls.ca, origin: 'https://portal.example.test' },
         );
+        socket.once('upgrade', (response) => transports.set(socket, response.socket));
         wires.add(socket);
         await once(socket, 'open');
         if (init) {
@@ -281,6 +295,85 @@ const start = (socket: WebSocket, id = 'one', tenantHint = 'tenant-b') =>
       },
     }),
   );
+
+test(
+  'Unauthenticated heartbeat floods close the bounded wire without allocating subscription sources',
+  { timeout: 10000 },
+  async () => {
+    const r = await runtime();
+    try {
+      const socket = await r.connect('tenant-a', false),
+        rejected = once(socket, 'close');
+      r.sendTogether(
+        socket,
+        Array.from({ length: 5 }, () => '{"type":"ping"}'),
+      );
+      const [code, reason] = await rejected;
+      assert.equal(code, 4400);
+      assert.equal(String(reason), 'EK_GQL_BACKPRESSURE');
+      await r.owners[0]!.completion;
+      assert.equal(r.allocated(), 0);
+      assert.equal(r.active.size, 0);
+      assert.equal(r.owners[0]!.stats().pendingFrames, 0);
+      assert.equal(r.owners[0]!.stats().pendingWrites, 0);
+      assert.equal(r.owners[0]!.stats().wireOpen, false);
+
+      const healthy = await r.connect();
+      start(healthy);
+      await until(() => r.allocated() === 1);
+      healthy.terminate();
+      await r.owners[1]!.completion;
+      assert.equal(r.closed(), 1);
+      assert.equal(r.active.size, 0);
+    } finally {
+      await r.close();
+    }
+  },
+);
+
+test(
+  'Heartbeat and ignored completion frames preserve admission and retire duplicate stops once',
+  { timeout: 10000 },
+  async () => {
+    const r = await runtime();
+    try {
+      const socket = await r.connect(),
+        pong = once(socket, 'message');
+      r.sendTogether(socket, [
+        '{"type":"pong"}',
+        '{"type":"complete","id":"missing"}',
+        '{"type":"ping","payload":{"nonce":"owned-heartbeat"}}',
+      ]);
+      assert.equal(JSON.parse(String((await pong)[0])).type, 'pong');
+      await until(() => r.owners[0]!.stats().pendingFrames === 0);
+      assert.equal(r.allocated(), 0);
+      start(socket);
+      await until(() => r.allocated() === 1);
+      const event = once(socket, 'message');
+      r.publish('tenant-a', 'after-heartbeat');
+      assert.deepEqual(JSON.parse(String((await event)[0])), {
+        type: 'next',
+        id: 'one',
+        payload: { data: { notice: 'after-heartbeat' } },
+      });
+      r.sendTogether(socket, ['{"type":"complete","id":"one"}', '{"type":"complete","id":"one"}']);
+      await until(
+        () =>
+          r.closed() === 1 &&
+          r.owners[0]!.stats().activeOperations === 0 &&
+          r.owners[0]!.stats().pendingFrames === 0,
+      );
+      assert.equal(r.allocated(), 1);
+      socket.terminate();
+      await r.owners[0]!.completion;
+      assert.equal(r.closed(), 1);
+      assert.equal(r.active.size, 0);
+      assert.equal(r.owners[0]!.stats().pendingWrites, 0);
+    } finally {
+      await r.close();
+    }
+  },
+);
 
 test(
   'An actual WSS owner abort retires the live source and preserves the unrelated HTTP listener',
