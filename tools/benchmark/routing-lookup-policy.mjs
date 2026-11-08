@@ -14,7 +14,8 @@ export const lookupModes = Object.freeze(
 );
 
 /** Every observed result contributes to a reconciled checksum; no callback result is discarded. */
-export function lookupBatch(resolve, operationId, tenants, expected) {
+export function lookupBatch(resolve, operationId, tenants, expected, batchSize = lookupBatchSize) {
+  assert.ok([1, lookupBatchSize].includes(batchSize), 'Select individual lookups or fixed batches');
   assert.equal(typeof resolve, 'function');
   assert.equal(tenants.length, 2);
   if (expected !== null) assert.equal(expected.length, 2);
@@ -24,9 +25,10 @@ export function lookupBatch(resolve, operationId, tenants, expected) {
     work() {
       assert.ok(counts.callbacks < lookupSamples + lookupWarmupSamples);
       let matched = 0;
-      for (let index = 0; index < lookupBatchSize; index++) {
-        const value = resolve(operationId, tenants[index % 2]);
-        const reference = expected?.[index % 2];
+      for (let index = 0; index < batchSize; index++) {
+        const tenantIndex = (counts.lookups + index) % 2;
+        const value = resolve(operationId, tenants[tenantIndex]);
+        const reference = expected?.[tenantIndex];
         if (
           expected === null
             ? value === null
@@ -40,29 +42,33 @@ export function lookupBatch(resolve, operationId, tenants, expected) {
           matched++;
       }
       counts.callbacks++;
-      counts.lookups += lookupBatchSize;
+      counts.lookups += batchSize;
       counts.matched += matched;
       return matched;
     },
   };
 }
 
-/** Batch quantiles remain batch quantiles; never infer individual lookup percentiles. */
-export function lookupDistribution(values, counts) {
+/** Individual quantiles require individual observations; never divide batch quantiles. */
+export function lookupDistribution(values, counts, batchSize = lookupBatchSize) {
+  assert.ok([1, lookupBatchSize].includes(batchSize));
   assert.ok(Array.isArray(values) && values.length === lookupSamples);
   assert.ok(values.every((value) => Number.isFinite(value) && value >= 0));
   const callbacks = lookupSamples + lookupWarmupSamples;
   assert.deepEqual(counts, {
     callbacks,
-    lookups: callbacks * lookupBatchSize,
-    matched: callbacks * lookupBatchSize,
+    lookups: callbacks * batchSize,
+    matched: callbacks * batchSize,
   });
-  return {
-    unit: 'milliseconds-per-256-lookup-batch',
+  const quantiles = {
     p50: quantile(values, 0.5),
     p95: quantile(values, 0.95),
     p99: quantile(values, 0.99),
     max: Math.max(...values),
-    individualLookupPercentiles: null,
+  };
+  return {
+    unit: batchSize === 1 ? 'milliseconds-per-lookup' : 'milliseconds-per-256-lookup-batch',
+    ...quantiles,
+    individualLookupPercentiles: batchSize === 1 ? { ...quantiles } : null,
   };
 }

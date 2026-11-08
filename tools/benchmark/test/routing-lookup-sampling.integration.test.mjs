@@ -16,84 +16,113 @@ import { runRoutingLookupWorker } from '../routing-lookup-worker.mjs';
 const execute = promisify(execFile),
   cli = fileURLToPath(new URL('../routing-lookup.mjs', import.meta.url));
 
-test(
-  'Lookup sampling retains real batch latencies, exact authority-safe work and physical retirement',
-  { timeout: 200000 },
-  async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-routing-lookup-')),
-      output = join(directory, 'observations');
-    try {
-      await execute(process.execPath, [cli, '--sample', '--output', output], {
-        timeout: 190000,
-        maxBuffer: 1048576,
-        env: { ...process.env, ARKENIVA_ROUTING_BENCHMARK_DISPOSABLE: '1' },
-      });
-      const encoded = await readFile(join(output, 'report.json'), 'utf8'),
-        report = JSON.parse(encoded);
-      assert.equal(report.classification, 'BOUNDED_MICROBENCHMARK');
-      assert.equal(report.measured, true);
-      assert.equal(report.timed, true);
-      assert.equal(report.releaseGate, false);
-      assert.equal(report.sampleCount, 12000);
-      assert.equal(report.measuredLookupCalls, 3072000);
-      assert.equal(report.warmupLookupCalls, 307200);
-      assert.equal(report.unmeasuredControlLookups, 12);
-      assert.equal(report.lookupBudgetAcceptance, false);
-      assert.equal(report.sufficientlyRepeated, false);
-      assert.equal(report.variance, null);
-      assert.equal(report.ownedFixtureCleanupComplete, true);
-      assert.doesNotMatch(
-        encoded,
-        /Bearer |owned-routing-(?:north|south)-row|private-scale-implementation|eyJ[A-Za-z0-9_-]+\./,
-      );
-      assert.deepEqual(
-        report.observations.map((row) => row.bindings),
-        [1, 100, 10000],
-      );
-      assert.equal(new Set(report.observations.map((row) => row.workerPid)).size, 3);
-      for (const observation of report.observations) {
-        const raw = JSON.parse(
-          await readFile(join(output, 'bindings-' + observation.bindings + '.json'), 'utf8'),
+for (const lookupsPerBatch of [256, 1])
+  test(
+    `Lookup ${lookupsPerBatch === 1 ? 'individual' : 'batch'} sampling retains real latencies, exact authority-safe work and physical retirement`,
+    { timeout: 200000 },
+    async () => {
+      const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-routing-lookup-')),
+        output = join(directory, 'observations');
+      try {
+        await execute(
+          process.execPath,
+          [cli, lookupsPerBatch === 1 ? '--sample-individual' : '--sample', '--output', output],
+          {
+            timeout: 190000,
+            maxBuffer: 1048576,
+            env: { ...process.env, ARKENIVA_ROUTING_BENCHMARK_DISPOSABLE: '1' },
+          },
         );
-        assert.deepEqual(raw.rows, observation.rows);
-        assert.deepEqual(raw.sourceFilesSha256, report.sourceFilesSha256);
-        assert.equal(observation.accepted, true);
-        assert.equal(observation.cleanupComplete, true);
-        assert.equal(observation.observations.handlerCalls, 0);
-        assert.equal(observation.observations.providerLoads, 1);
-        assert.equal(observation.observations.nativeIndexEntries, observation.bindings);
-        assert.equal(observation.processTreeResource.allChildrenWaited, true);
-        assert.equal(observation.processTreeResource.remainingOwnedProcesses, 0);
-        for (const row of observation.rows) {
-          assert.equal(row.accepted, true);
-          assert.equal(row.rawLatencyAvailable, true);
-          assert.equal(row.resultState, 'completed');
-          assert.equal(row.sampleCount, 1000);
-          assert.equal(row.counts.callbacks, 1100);
-          assert.equal(row.counts.lookups, 281600);
-          assert.equal(row.counts.matched, 281600);
-          assert.equal(row.latency.individualLookupPercentiles, null);
-          assert.equal(row.latency.unit, 'milliseconds-per-256-lookup-batch');
-          assert.equal(row.latency.p50, quantile(row.rawLatencyMsPerBatch, 0.5));
-          assert.equal(row.latency.p95, quantile(row.rawLatencyMsPerBatch, 0.95));
-          assert.equal(row.latency.p99, quantile(row.rawLatencyMsPerBatch, 0.99));
-          assert.ok(
-            Number.isFinite(row.taskThroughputBatchesPerSecond) &&
-              row.taskThroughputBatchesPerSecond > 0,
+        const encoded = await readFile(join(output, 'report.json'), 'utf8'),
+          report = JSON.parse(encoded);
+        assert.equal(report.classification, 'BOUNDED_MICROBENCHMARK');
+        assert.equal(report.measured, true);
+        assert.equal(report.timed, true);
+        assert.equal(report.releaseGate, false);
+        assert.equal(report.sampleCount, 12000);
+        assert.equal(report.measuredLookupCalls, 12000 * lookupsPerBatch);
+        assert.equal(report.warmupLookupCalls, 1200 * lookupsPerBatch);
+        assert.equal(report.loadProfile.lookupsPerBatch, lookupsPerBatch);
+        assert.equal(
+          report.loadProfile.kind,
+          lookupsPerBatch === 1
+            ? 'finite-synchronous-individual-lookups'
+            : 'finite-synchronous-lookup-batches',
+        );
+        assert.equal(report.unmeasuredControlLookups, 12);
+        assert.equal(report.lookupBudgetAcceptance, false);
+        assert.equal(report.sufficientlyRepeated, false);
+        assert.equal(report.variance, null);
+        assert.equal(report.ownedFixtureCleanupComplete, true);
+        assert.doesNotMatch(
+          encoded,
+          /Bearer |owned-routing-(?:north|south)-row|private-scale-implementation|eyJ[A-Za-z0-9_-]+\./,
+        );
+        assert.deepEqual(
+          report.observations.map((row) => row.bindings),
+          [1, 100, 10000],
+        );
+        assert.equal(new Set(report.observations.map((row) => row.workerPid)).size, 3);
+        for (const observation of report.observations) {
+          const raw = JSON.parse(
+            await readFile(join(output, 'bindings-' + observation.bindings + '.json'), 'utf8'),
           );
-          assert.equal(row.resource.gcDelivery.observerDisconnected, true);
-          assert.ok(
-            row.resource.cpuDeltaMicros.user >= 0 && row.resource.cpuDeltaMicros.system >= 0,
-          );
+          assert.deepEqual(raw.rows, observation.rows);
+          assert.deepEqual(raw.sourceFilesSha256, report.sourceFilesSha256);
+          assert.equal(observation.accepted, true);
+          assert.equal(observation.cleanupComplete, true);
+          assert.equal(observation.observations.handlerCalls, 0);
+          assert.equal(observation.observations.providerLoads, 1);
+          assert.equal(observation.observations.nativeIndexEntries, observation.bindings);
+          assert.equal(observation.processTreeResource.allChildrenWaited, true);
+          assert.equal(observation.processTreeResource.remainingOwnedProcesses, 0);
+          for (const row of observation.rows) {
+            assert.equal(row.accepted, true);
+            assert.equal(row.rawLatencyAvailable, true);
+            assert.equal(row.resultState, 'completed');
+            assert.equal(row.sampleCount, 1000);
+            assert.equal(row.counts.callbacks, 1100);
+            assert.equal(row.lookupsPerBatch, lookupsPerBatch);
+            assert.equal(row.counts.lookups, 1100 * lookupsPerBatch);
+            assert.equal(row.counts.matched, 1100 * lookupsPerBatch);
+            const raw =
+              lookupsPerBatch === 1 ? row.rawLatencyMsPerLookup : row.rawLatencyMsPerBatch;
+            assert.equal(raw.length, 1000);
+            assert.equal(row.latency.p50, quantile(raw, 0.5));
+            assert.equal(row.latency.p95, quantile(raw, 0.95));
+            assert.equal(row.latency.p99, quantile(raw, 0.99));
+            assert.equal(row.latency.max, Math.max(...raw));
+            if (lookupsPerBatch === 1) {
+              assert.equal(row.rawLatencyMsPerBatch, null);
+              assert.equal(row.latency.unit, 'milliseconds-per-lookup');
+              assert.deepEqual(row.latency.individualLookupPercentiles, {
+                p50: quantile(raw, 0.5),
+                p95: quantile(raw, 0.95),
+                p99: quantile(raw, 0.99),
+                max: Math.max(...raw),
+              });
+            } else {
+              assert.equal(row.rawLatencyMsPerLookup, null);
+              assert.equal(row.latency.individualLookupPercentiles, null);
+              assert.equal(row.latency.unit, 'milliseconds-per-256-lookup-batch');
+            }
+            assert.ok(
+              Number.isFinite(row.taskThroughputBatchesPerSecond) &&
+                row.taskThroughputBatchesPerSecond > 0,
+            );
+            assert.equal(row.resource.gcDelivery.observerDisconnected, true);
+            assert.ok(
+              row.resource.cpuDeltaMicros.user >= 0 && row.resource.cpuDeltaMicros.system >= 0,
+            );
+          }
         }
+        for (const name of await readdir(output))
+          assert.equal((await stat(join(output, name))).mode & 0o777, 0o600);
+      } finally {
+        await rm(directory, { recursive: true, force: true });
       }
-      for (const name of await readdir(output))
-        assert.equal((await stat(join(output, name))).mode & 0o777, 0o600);
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  },
-);
+    },
+  );
 
 test(
   'Lookup sampling refuses unsafe evidence paths, absent authorization and extra options before allocation',
@@ -103,6 +132,7 @@ test(
     try {
       for (const [args, authorized] of [
         [['--sample', '--output', join(directory, 'unauthorized')], false],
+        [['--sample-individual', '--output', join(directory, 'unauthorized-individual')], false],
         [['--sample', '--output', 'relative'], true],
         [['--sample', '--output', join(directory, 'extra'), '--bindings', '100'], true],
         [

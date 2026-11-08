@@ -67,9 +67,11 @@ async function version(name) {
   throw new Error('The actual lookup dependency version is unavailable');
 }
 
-assert.deepEqual(process.argv.slice(2, 4), ['--sample', '--output']);
+assert.ok(['--sample', '--sample-individual'].includes(process.argv[2]));
+assert.equal(process.argv[3], '--output');
 assert.equal(process.argv.length, 5);
 assert.equal(process.env.ARKENIVA_ROUTING_BENCHMARK_DISPOSABLE, '1');
+const lookupsPerBatch = process.argv[2] === '--sample-individual' ? 1 : lookupBatchSize;
 const root = await realpath(fileURLToPath(new URL('../../', import.meta.url))),
   requested = process.argv[4];
 assert.equal(requested, resolve(requested), 'Use an absolute normalized evidence directory');
@@ -117,11 +119,14 @@ const metadata = {
     noiseGuarantee: null,
   },
   loadProfile: {
-    kind: 'finite-synchronous-lookup-batches',
+    kind:
+      lookupsPerBatch === 1
+        ? 'finite-synchronous-individual-lookups'
+        : 'finite-synchronous-lookup-batches',
     bindings: [1, 100, 10000],
     samplesPerOperation: lookupSamples,
     warmupSamplesPerOperation: lookupWarmupSamples,
-    lookupsPerBatch: lookupBatchSize,
+    lookupsPerBatch,
     concurrency: 1,
     seed: 137,
     repetitions: 1,
@@ -143,7 +148,7 @@ try {
   for (const bindings of metadata.loadProfile.bindings) {
     const observed = await runSupervisedWorker(
       new URL('./routing-lookup-worker.mjs', import.meta.url),
-      { bindings, fixture: authority.fixture, nodeVersion: process.version },
+      { bindings, fixture: authority.fixture, nodeVersion: process.version, lookupsPerBatch },
       { timeoutMs: 55000, signal: deadline },
     );
     assert.equal(observed.message?.ok, true, 'Lookup child did not return safe observations');
@@ -219,8 +224,8 @@ await save('report.json', {
   measured: true,
   timed: true,
   sampleCount,
-  measuredLookupCalls: sampleCount * lookupBatchSize,
-  warmupLookupCalls: 12 * lookupWarmupSamples * lookupBatchSize,
+  measuredLookupCalls: sampleCount * lookupsPerBatch,
+  warmupLookupCalls: 12 * lookupWarmupSamples * lookupsPerBatch,
   unmeasuredControlLookups: 12,
   observations,
   sufficientlyRepeated: false,
@@ -228,7 +233,11 @@ await save('report.json', {
   lookupBudgetAcceptance: false,
   ownedFixtureCleanupComplete: true,
   limitations:
-    'One paired finite probe with SDK off and a shared real authentication authority per registry, not a full HTTP/security/production SDK comparison. Samples describe 256 synchronous lookups plus identical loop/result checks, not individual lookup latency percentiles. Each pair shares one application and heap; order and cache/GC effects remain. JWT verification, startup, SQL, business authorization, network and parent issuer resources are outside lookup windows. Supervised whole-process observations overlap child windows and are not additive. No calibrated overhead/0.5ms budget, per1000 memory, sustained capacity, five repetitions, one-hour soak or release acceptance.',
+    'One paired finite probe with SDK off and a shared real authentication authority per registry, not a full HTTP/security/production SDK comparison. ' +
+    (lookupsPerBatch === 1
+      ? 'Individual samples include one lookup and common loop/result checks; timer and harness overhead remain uncalibrated. '
+      : 'Samples describe 256 synchronous lookups plus identical loop/result checks, not individual lookup latency percentiles. ') +
+    'Each pair shares one application and heap; order and cache/GC effects remain. JWT verification, startup, SQL, business authorization, network and parent issuer resources are outside lookup windows. Supervised whole-process observations overlap child windows and are not additive. No calibrated overhead/0.5ms budget, per1000 memory, sustained capacity, five repetitions, one-hour soak or release acceptance.',
 });
 console.log(
   JSON.stringify({

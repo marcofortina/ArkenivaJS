@@ -107,3 +107,60 @@ test('Distribution refuses dropped, malformed or mismatched observations and nev
   );
   assert.equal(mutable.work(), 0);
 });
+
+test('Individual observations alternate authenticated actors across callbacks and retain their own quantiles', () => {
+  const actors = [{ id: 0 }, { id: 1 }],
+    expected = actors.map((actor) =>
+      Object.freeze({
+        operationId: 'owned.read',
+        implementationId: 'installed-' + actor.id,
+        revision: 'owned',
+        activationGeneration: 7,
+        kind: 'handler',
+      }),
+    ),
+    callbacks = lookupSamples + lookupWarmupSamples;
+  for (const present of [true, false]) {
+    const selected = [],
+      batch = lookupBatch(
+        (operationId, actor) => {
+          assert.equal(operationId, 'owned.read');
+          selected.push(actor.id);
+          return present ? Object.freeze({ ...expected[actor.id] }) : null;
+        },
+        'owned.read',
+        actors,
+        present ? expected : null,
+        1,
+      );
+    for (let index = 0; index < callbacks; index++) assert.equal(batch.work(), 1);
+    assert.deepEqual(
+      selected,
+      Array.from({ length: callbacks }, (_, index) => index % 2),
+    );
+    assert.deepEqual(batch.counts, { callbacks, lookups: callbacks, matched: callbacks });
+    const samples = Array.from({ length: lookupSamples }, (_, index) => index),
+      result = lookupDistribution(samples, batch.counts, 1);
+    assert.equal(result.unit, 'milliseconds-per-lookup');
+    assert.deepEqual(result.individualLookupPercentiles, {
+      p50: 499.5,
+      p95: 949.05,
+      p99: 989.01,
+      max: 999,
+    });
+    for (const key of Object.keys(batch.counts))
+      assert.throws(() =>
+        lookupDistribution(samples, { ...batch.counts, [key]: callbacks - 1 }, 1),
+      );
+    assert.throws(batch.work);
+  }
+});
+
+test('Lookup sampling rejects unsupported batch sizes instead of inventing observation units', () => {
+  const counts = { callbacks: 1100, lookups: 1100, matched: 1100 },
+    samples = Array(lookupSamples).fill(1);
+  for (const size of [0, 2, 255, 257, -1, NaN, Infinity, '1', null]) {
+    assert.throws(() => lookupBatch(() => null, 'missing', [{}, {}], null, size));
+    assert.throws(() => lookupDistribution(samples, counts, size));
+  }
+});

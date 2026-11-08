@@ -57,6 +57,30 @@ dividing a batch percentile does not produce an individual percentile. Tinybench
 task throughput is batches/second, not HTTP RPS or whole-application capacity.
 No provisional 0.5 ms lookup budget or calibrated overhead verdict is inferred.
 
+For direct individual observations, select the separate explicit mode:
+
+```sh
+ARKENIVA_ROUTING_BENCHMARK_DISPOSABLE=1 node routing-lookup.mjs \
+  --sample-individual --output /private/results/routing-individual-lookups
+```
+
+This mode performs exactly one lookup per Tinybench callback, alternating the
+two authenticated actors across callbacks. It retains 1,000 measured and 100
+warmup observations for each hit/miss and native/public pair at each registry
+size: 12,000 measured lookups and 1,200 warmup lookups, plus the same 12 untimed
+controls. The exact callback, lookup and complete-result counts must agree.
+`rawLatencyMsPerLookup` contains the individual numeric observations;
+`rawLatencyMsPerBatch` is null. Their quantiles have unit
+`milliseconds-per-lookup` and are computed directly from those observations.
+The default `--sample` retains its 256-lookup batches and never exposes inferred
+individual percentiles. Neither mode rescales a batch percentile.
+
+An individual observation still includes common actor selection, loop and
+complete-result checks. Tinybench timer and harness overhead, shared application
+state and runner noise remain uncalibrated. These are observed callback costs,
+not an isolated dispatcher surcharge or an accepted 0.5 ms budget. Individual
+and batch modes retain separate raw fields and explicit observation units.
+
 Each child resource window includes warmup, sampling and Tinybench overhead,
 excluding application setup, token verification and cleanup. Sampled RSS/heap,
 CPU, event-loop and delivered GC observations retain their actual window. The

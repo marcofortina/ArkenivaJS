@@ -21,6 +21,8 @@ import {
 
 export async function runRoutingLookupWorker(input) {
   routingScaleCount(input.bindings);
+  const batchSize = input.lookupsPerBatch === undefined ? lookupBatchSize : input.lookupsPerBatch;
+  assert.ok([1, lookupBatchSize].includes(batchSize));
   assert.equal(input.nodeVersion, process.version);
   const rows = [];
   let service,
@@ -53,6 +55,7 @@ export async function runRoutingLookupWorker(input) {
           operation === 'hit' ? service.operationId : 'unregistered.operation',
           tenants,
           operation === 'hit' ? expected : null,
+          batchSize,
         );
         const bench = new Bench({
           time: 0,
@@ -83,9 +86,10 @@ export async function runRoutingLookupWorker(input) {
           rawLatencyAvailable: result?.state === 'completed',
           sampleCount: values.length,
           warmupSamples: lookupWarmupSamples,
-          lookupsPerBatch: lookupBatchSize,
+          lookupsPerBatch: batchSize,
           counts: { ...batch.counts },
-          rawLatencyMsPerBatch: values,
+          rawLatencyMsPerBatch: batchSize === 1 ? null : values,
+          rawLatencyMsPerLookup: batchSize === 1 ? values : null,
           latency: null,
           taskThroughputBatchesPerSecond:
             result?.state === 'completed' ? result.throughput.mean : null,
@@ -108,7 +112,7 @@ export async function runRoutingLookupWorker(input) {
           Number.isFinite(row.taskThroughputBatchesPerSecond) &&
             row.taskThroughputBatchesPerSecond > 0,
         );
-        row.latency = lookupDistribution(values, batch.counts);
+        row.latency = lookupDistribution(values, batch.counts, batchSize);
         row.accepted = true;
       }
     observations = service.observations();

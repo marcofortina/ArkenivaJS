@@ -18,8 +18,8 @@ dispatch, private capability discovery and actual parented technical usage.
 
 The [authenticated routing lookup comparison](routing-lookup.md) checks native
 Map and public metadata resolution against the same live tenant authority.
-Its bounded sampler retains actual 256-lookup batch distributions and complete
-result checks; it establishes no individual lookup percentile or release budget.
+Its bounded sampler retains direct individual or 256-lookup batch distributions
+with explicit units and complete result checks; release budgets require calibration.
 
 The [HTTPS GraphQL verification](graphql.md) checks native and public authenticated
 queries, guarded properties, tenant-bound idempotency and actual technical usage.
