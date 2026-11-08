@@ -23,6 +23,7 @@
     "lint": "eslint src test",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "coverage": "node ../../scripts/test-security-coverage.mjs",
     "test": "node ../../scripts/test.mjs all",
     "test:unit": "node --test dist-test/test/unit/*.test.js",
     "test:contract": "node --test dist-test/test/contract/*.test.js"
