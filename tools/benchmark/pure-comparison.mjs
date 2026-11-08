@@ -198,7 +198,7 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
           child.send({ mode, fixture, measure: args[0] === '--smoke', endpoint });
         });
       assert.equal(result.mode, mode);
-      if (result.accepted === false) {
+      if (resourceProfile === 'sustained' || result.accepted === false) {
         const encoded =
           JSON.stringify(
             {
@@ -214,7 +214,8 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
           mode: 0o600,
           flag: 'wx',
         });
-        assert.fail('The sustained comparison retained an unqualified load window');
+        if (result.accepted === false)
+          assert.fail('The sustained comparison retained an unqualified load window');
       }
       records.push({
         ...result,

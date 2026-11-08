@@ -281,3 +281,12 @@ trial; confidence intervals, calibrated policy-equivalent overhead, capacity,
 five repetitions, one-hour soak and release acceptance remain unestablished.
 Reports retain the existing `FUNCTIONAL_PROBE` / `measured: false`
 qualification while exposing the actual phase durations and raw timings.
+
+Every completed sustained worker also receives its own private, exclusive
+`<mode>-observations.json` checkpoint after process-tree retirement and before
+the next profile begins. Successful earlier profile observations therefore
+survive a later worker or infrastructure failure. Checkpoints always remain
+`UNVERIFIED` with `releaseGate: false`; only the complete four-profile result can
+produce `report.json`. Checkpoint privacy checks and file I/O occur outside the
+completed worker's latency and resource windows. Original smoke/verify modes
+retain their existing artifact layout.

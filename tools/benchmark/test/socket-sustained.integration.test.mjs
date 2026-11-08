@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { runPureComparison } from '../pure-comparison.mjs';
+import { runOrder } from '../http-analysis.mjs';
 import { socketEchoCounts, measureSocketEcho } from '../socket-sustained.mjs';
 import {
   nativeSocket,
@@ -63,6 +64,18 @@ for (const [transport, bytes] of [
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 280000);
         assert.equal(report.records.length, 4);
+        const checkpoints = (await readdir(output)).filter((name) =>
+          name.endsWith('-observations.json'),
+        );
+        assert.equal(checkpoints.length, 4);
+        for (const name of checkpoints) {
+          const checkpoint = JSON.parse(await readFile(join(output, name), 'utf8'));
+          assert.equal(checkpoint.validation, 'UNVERIFIED');
+          assert.equal(checkpoint.releaseGate, false);
+          assert.equal(checkpoint.accepted, true);
+          assert.equal(checkpoint.processTreeResource.remainingOwnedProcesses, 0);
+          assert.equal(checkpoint.records[0].sampleCount, 4);
+        }
         assert.equal(report.collector.inputOccurrences, 0);
         assert.doesNotMatch(
           encoded,
@@ -186,6 +199,49 @@ test(
       assert.equal(raw.records[0].loadWindows.warmup.errors, 1);
       assert.equal(raw.records[0].loadWindows.measured, null);
       assert.equal(raw.processTreeResource.remainingOwnedProcesses, 0);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  'A later synthetic profile failure preserves the earlier completed profile checkpoint',
+  { timeout: 15000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-partial-window-test-'));
+    try {
+      const output = join(directory, 'out'),
+        firstMode = runOrder(1, 137)[0].mode;
+      await assert.rejects(
+        runPureComparison(
+          {
+            scenarioId: 'synthetic-partial-window-control',
+            superviseProcessTree: true,
+            resourceProfile: 'sustained',
+            profileTimeoutMs: 30000,
+            worker: new URL('./fixtures/pure-window-rejected-worker.mjs', import.meta.url),
+            fixture: { acceptMode: firstMode },
+            privacyValues: ['owned-private-socket-input'],
+            privacyField: 'inputOccurrences',
+          },
+          ['--smoke', output],
+        ),
+        /unqualified load window/,
+      );
+      const files = await readdir(output);
+      assert.equal(files.length, 2);
+      assert.ok(files.every((name) => name.endsWith('-observations.json')));
+      const checkpoints = await Promise.all(
+        files.map(async (name) => JSON.parse(await readFile(join(output, name), 'utf8'))),
+      );
+      assert.equal(checkpoints.find((row) => row.mode === firstMode).accepted, true);
+      assert.equal(checkpoints.filter((row) => row.accepted === false).length, 1);
+      for (const row of checkpoints) {
+        assert.equal(row.validation, 'UNVERIFIED');
+        assert.equal(row.releaseGate, false);
+        assert.equal(row.processTreeResource.remainingOwnedProcesses, 0);
+      }
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
