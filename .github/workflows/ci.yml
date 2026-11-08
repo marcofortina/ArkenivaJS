@@ -103,6 +103,10 @@ jobs:
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:proxy
         env:
           ARKENIVA_PROXY_BENCHMARK_DISPOSABLE: '1'
+      - name: Verify large XLSX rows, consumer pause and reader retirement
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:xlsx-large
+        env:
+          ARKENIVA_XLSX_LARGE_DISPOSABLE: '1'
       - name: Verify measured XLSX rows and isolated native reader resources
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:xlsx
         env:

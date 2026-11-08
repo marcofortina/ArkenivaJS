@@ -63,3 +63,32 @@ unknown, and the independent native object model has different isolation costs.
 Reports retain `releaseGate: false`. Write timing, large-file heap/peak-buffer and
 backpressure acceptance, calibrated policy-equivalent budgets, five paired
 repetitions and a one-hour soak remain separate work.
+
+## Finite large-worksheet regression
+
+An additional disposable functional case exercises 16,384 ordered rows and
+98,304 cells through the public reader. Its native ExcelJS streaming fixture
+collects only an explicitly bounded compressed archive in memory; no worksheet
+row model or extracted files are retained. The input is supplied once in
+4096-byte chunks. Every number, leading-zero string, boolean and Unicode value
+must match, and an incremental digest reconciles the complete row sequence.
+
+```sh
+ARKENIVA_XLSX_LARGE_DISPOSABLE=1 node --test tools/benchmark/test/xlsx-large.integration.test.mjs
+```
+
+The application permits one workbook at a time, a ten-second operation deadline
+and at most 8 MiB of compressed input/output. Default worksheet/cell/expansion
+limits remain active. A harness-owned object-mode Readable, with a one-row high
+water mark, observes only its output boundary. After 256 consumed rows it waits
+for a stable unfinished producer and holds for at least 50 monotonic
+milliseconds. Known queue length and row pulls are recorded. These observations
+cannot establish the size or behavior of opaque child/parser/ZIP buffers.
+
+The test verifies complete consumption and closes the reader. A separate
+explicit abort after the first row is followed by an awaited reader close;
+a healthy two-row read must then succeed on the same single workbook lane. Safe numeric diagnostics include the actual
+archive size, first-row duration, plateau and row/cell totals. This finite case
+makes no calibrated throughput, exact peak-memory, streaming compressed-input,
+production-readiness or release-budget claim; its execution status must come
+from the actual test result.
