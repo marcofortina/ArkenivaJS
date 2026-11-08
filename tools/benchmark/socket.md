@@ -355,3 +355,25 @@ If the native preflight reports an unsupported IPv6 loopback, the case is
 explicitly skipped and IPv6 pressure remains unverified. Any failure after a
 successful preflight fails the case. Controlled-runner acceptance requires an
 actual passed execution, with no skips.
+
+## UDP deadline and late-callback isolation
+
+The UDP4/UDP6 shutdown case holds one application callback and one queued
+datagram. Stopping must discard the queued work and return `EK_TIMEOUT` at
+the selected 50-millisecond deadline. Native `UDPWrap` resource observations
+must show the original server owner has retired while the callback remains
+held. A new listener must bind the exact original endpoint and serve fresh
+traffic before that original callback is released.
+
+```sh
+ARKENIVA_SOCKET_UDP_SHUTDOWN_DISPOSABLE=1 node --test tools/benchmark/test/socket-udp-shutdown.integration.test.mjs
+```
+
+The old listener must reject late replies, and the replacement must reject
+datagrams owned by the old listener. After releasing the old callback, its
+queued work must never run. Original counters remain eight received bytes,
+zero sent bytes and one discarded datagram; the replacement independently
+receives and replies with eight bytes. Every native owner is awaited and
+retired. IPv6 unavailability is reported as a skip, without an acceptance claim.
+This finite case establishes no packet-delivery guarantee, JavaScript
+preemption or performance budget.

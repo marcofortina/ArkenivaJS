@@ -143,7 +143,8 @@
     "test:integration:pdf-multipage": "node --test test/pdf-multipage.integration.test.mjs",
     "test:integration:xlsx-large-write": "node --test test/xlsx-large-write.integration.test.mjs",
     "test:integration:socket-burst": "node --test test/socket-burst.integration.test.mjs",
-    "test:integration:socket-udp6-pressure": "node --test test/socket-udp6-pressure.integration.test.mjs"
+    "test:integration:socket-udp6-pressure": "node --test test/socket-udp6-pressure.integration.test.mjs",
+    "test:integration:socket-udp-shutdown": "node --test test/socket-udp-shutdown.integration.test.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",

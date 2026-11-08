@@ -111,6 +111,10 @@ jobs:
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:socket-udp6-pressure
         env:
           ARKENIVA_SOCKET_UDP6_DISPOSABLE: '1'
+      - name: Verify UDP4 and UDP6 forced shutdown and stale callback isolation
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:socket-udp-shutdown
+        env:
+          ARKENIVA_SOCKET_UDP_SHUTDOWN_DISPOSABLE: '1'
       - name: Verify measured HTTPS proxy receipts and independent upstream counts
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:proxy
         env:
