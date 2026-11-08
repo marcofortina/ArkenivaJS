@@ -135,7 +135,9 @@ export function createHealthRegistry(options: HealthOptions = {}): ManagedHealth
   const lifecycleReady = () => {
     if (!started || closed) return false;
     try {
-      return policy.isReady === undefined || policy.isReady() === true;
+      // Application-owned lifecycle policy may synchronously close this registry.
+      const ready = policy.isReady === undefined || policy.isReady() === true;
+      return started && !closed && ready;
     } catch {
       observerFailures++;
       return false;

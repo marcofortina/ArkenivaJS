@@ -40,6 +40,48 @@ test('Health liveness stays local while lifecycle readiness requires successful 
   assert.deepEqual(registry.live(), { status: 'live' });
 });
 
+for (const [boundary, closeAt] of [
+  ['initial', 1],
+  ['final', 2],
+] as const)
+  test(`Health readiness refuses a registry closed reentrantly during its ${boundary} lifecycle check`, async () => {
+    let lifecycleCalls = 0,
+      probeCalls = 0,
+      closing: Promise<void> | undefined;
+    const registry = createHealthRegistry({
+      isReady(): boolean {
+        if (++lifecycleCalls === closeAt) closing = registry.close();
+        return true;
+      },
+      checks: [
+        {
+          name: 'healthy',
+          check() {
+            probeCalls++;
+            return true;
+          },
+        },
+      ],
+    });
+    await registry.start();
+    assert.equal(lifecycleCalls, 0);
+    assert.equal(probeCalls, 1);
+    try {
+      const result = await registry.ready();
+      assert.deepEqual(result, { status: 'not_ready', failing: ['application'] });
+      assert.equal(lifecycleCalls, closeAt);
+      assert.equal(probeCalls, closeAt === 1 ? 1 : 2);
+      assert.ok(closing);
+      await closing;
+      assert.deepEqual(await registry.ready(), { status: 'not_ready', failing: ['application'] });
+      await assert.rejects(registry.start(), { code: 'EK_RESOURCE_CLOSED' });
+      assert.equal(registry.stats().pendingChecks, 0);
+      assert.deepEqual(registry.live(), { status: 'live' });
+    } finally {
+      await registry.close();
+    }
+  });
+
 test('Health captures callback metadata and exposes deterministic bounded dependency names without raw error text', async () => {
   let available = true;
   const failure = new Error('private-backend-credential');
