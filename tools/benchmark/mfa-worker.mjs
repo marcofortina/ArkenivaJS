@@ -327,7 +327,9 @@ try {
     records.push({
       scenarioId: scenario.id,
       mode: options.mode,
-      measured: true,
+      classification: options.full ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+      measured: Boolean(options.full),
+      timed: samples.length > 0 || elapsedMs > 0,
       releaseGate: false,
       startedAt: new Date(performance.timeOrigin + start).toISOString(),
       sampleCount: completed,
@@ -423,6 +425,10 @@ try {
     JSON.stringify(
       {
         mode: options.mode,
+        classification: options.full ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+        measured: Boolean(options.full),
+        timed: records.some((record) => record.timed),
+        releaseGate: false,
         records,
         environment: {
           postgres: serverVersion.server_version,

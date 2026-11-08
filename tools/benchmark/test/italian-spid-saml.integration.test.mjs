@@ -50,6 +50,44 @@ test(
   },
 );
 
+/** Bootstrap denial needs real trusted-fixture activity, never a generic setup failure. */
+function assertBootstrapDenial(control, message, observed) {
+  const expected = {
+    rpActive: { metadataRequests: 1, statusRequests: 1, providerFailures: 0 },
+    idpActive: { metadataRequests: 2, statusRequests: 2, providerFailures: 0 },
+    storage: { metadataRequests: 0, statusRequests: 0, providerFailures: 1 },
+  }[control];
+  assert.ok(expected);
+  assert.equal(message.ok, false);
+  assert.equal(message.report.stage, 'setup');
+  assert.equal(message.report.diagnostic.stage, 'unknown');
+  assert.equal(message.report.diagnostic.errorCode, 'other');
+  assert.deepEqual(message.report.diagnostic.counters, {});
+  for (const [name, value] of Object.entries(expected)) assert.equal(observed[name], value);
+  for (const name of ['signedRedirects', 'issuedResponses', 'canonicalTokens', 'activeRequests'])
+    assert.equal(observed[name], 0);
+}
+
+test('Bootstrap denial assertions reject missing-module setup failures with zero fixture activity', () => {
+  const missingModule = {
+    ok: false,
+    report: { stage: 'setup', diagnostic: { stage: 'unknown', errorCode: 'other', counters: {} } },
+  };
+  const zeroActivity = {
+    metadataRequests: 0,
+    statusRequests: 0,
+    providerFailures: 0,
+    signedRedirects: 0,
+    issuedResponses: 0,
+    canonicalTokens: 0,
+    activeRequests: 0,
+  };
+  for (const control of ['rpActive', 'idpActive', 'storage'])
+    assert.throws(() => assertBootstrapDenial(control, missingModule, zeroActivity), {
+      code: 'ERR_ASSERTION',
+    });
+});
+
 for (const control of [
   'rpActive',
   'idpActive',
@@ -81,6 +119,30 @@ for (const control of [
           { timeoutMs: 25000, trustAnchorFile: authority.fixture.caFile },
         );
         assert.equal(message.ok, false);
+        if (['rpActive', 'idpActive', 'storage'].includes(control)) {
+          assertBootstrapDenial(control, message, authority.observations());
+        } else {
+          assert.equal(
+            message.report.stage,
+            'controls',
+            'An unrelated setup failure is not an authentication denial',
+          );
+          assert.equal(
+            message.report.diagnostic.stage,
+            ['tamper', 'wrongAudience', 'wrongAssurance'].includes(control)
+              ? 'protocol-consume'
+              : 'begin',
+          );
+          assert.ok(
+            message.report.diagnostic.counters.authorizations >= 1,
+            'The actual application authority must execute before the rejected control',
+          );
+          if (['rpActive', 'idpActive'].includes(control))
+            assert.ok(
+              message.report.diagnostic.counters.statusRequests > 0,
+              'The actual federation status must be consulted',
+            );
+        }
         assert.equal(authority.observations().canonicalTokens, 0);
         assert.equal(
           authority.observations().issuedResponses,
@@ -180,7 +242,25 @@ for (const operation of ['--verify', '--smoke'])
         const encoded = await readFile(join(output, 'report.json'), 'utf8'),
           report = JSON.parse(encoded),
           expectedPerMode = operation === '--verify' ? 1 : 4;
-        assert.equal(report.measured, operation === '--smoke');
+        assert.equal(report.measured, false);
+        assert.equal(report.classification, 'FUNCTIONAL_PROBE');
+        assert.equal(
+          report.timed,
+          report.profiles.some((profile) => profile.timed),
+        );
+        for (const profile of report.profiles) {
+          assert.equal(profile.measured, false);
+          assert.equal(profile.classification, 'FUNCTIONAL_PROBE');
+          assert.equal(
+            profile.timed,
+            Boolean(
+              profile.record.rawLatencyMs.length ||
+              profile.measuredResource?.elapsedMs > 0 ||
+              profile.parentResource?.elapsedMs > 0,
+            ),
+          );
+          assert.equal(profile.releaseGate, false);
+        }
         assert.equal(report.normativeProfileDuration, false);
         assert.equal(report.policyEquivalentBaseline, false);
         assert.equal(report.releaseGate, false);

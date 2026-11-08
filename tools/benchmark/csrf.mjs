@@ -18,6 +18,7 @@ import { observeSessionsParent } from './sessions-workload.mjs';
 import {
   assertCsrfPrivacy,
   csrfPlan,
+  csrfReportQualification,
   csrfRejections,
   qualifyingCsrfLoad,
   readCsrfEnvironment,
@@ -221,6 +222,14 @@ export async function runCsrfComparison(args = process.argv.slice(2)) {
           values = record?.rawLatencyMs ?? [];
         return {
           ...common,
+          ...csrfReportQualification(
+            phase === 'calibration' ? 'smoke' : plan.kind,
+            Boolean(
+              values.length ||
+              report?.measuredResource?.elapsedMs > 0 ||
+              parentResource?.elapsedMs > 0,
+            ),
+          ),
           mode,
           phase,
           startedAt: record?.startedAt ?? profileStartedAt,
@@ -433,7 +442,10 @@ export async function runCsrfComparison(args = process.argv.slice(2)) {
       approvedOverheadBudgets: false,
       releaseGate: false,
       normativeProfileDuration: plan.kind === 'measure',
-      measured: plan.kind !== 'verify',
+      ...csrfReportQualification(
+        plan.kind,
+        profiles.some((row) => row.timed),
+      ),
       comparisons: profiles
         .filter((row) => row.mode !== 'BASELINE')
         .map((row) => {
@@ -481,7 +493,10 @@ export async function runCsrfComparison(args = process.argv.slice(2)) {
       JSON.stringify({
         ...common,
         validation: 'REJECTED',
-        releaseGate: false,
+        ...csrfReportQualification(
+          plan.kind,
+          profiles.some((row) => row.timed),
+        ),
         stage,
         mode: null,
         loadProfile: plan.profile,

@@ -4,6 +4,19 @@
 import assert from 'node:assert/strict';
 import { pairedComparison, runOrder } from './http-analysis.mjs';
 
+/** Report qualification never changes the declared execution budget or trusts resource presence. */
+export function httpReportQualification(policy, timed = false) {
+  assert.ok(['campaign', 'smoke', 'soak', 'pilot'].includes(policy));
+  assert.equal(typeof timed, 'boolean');
+  const measured = policy !== 'smoke';
+  return {
+    classification: measured ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+    measured,
+    timed,
+    releaseGate: false,
+  };
+}
+
 /** Keep a single sustained observation separate from repeated campaigns and soak. */
 export function httpBenchmarkPolicy(policy, seed = 137) {
   assert.ok(

@@ -309,7 +309,9 @@ try {
             'Direct upstream positive-path MFA verification with identical durable backing providers; not a bare SQL-driver comparison',
           quotaClock: 'trusted test clock',
         },
-        measured: true,
+        classification: full ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+        measured: full,
+        timed: results.some((result) => result.records.some((record) => record.timed)),
         releaseGate: false,
         calibration:
           'Not established; dedicated matched-load repeated campaigns and soak remain separate',
@@ -331,6 +333,9 @@ try {
   console.log(
     JSON.stringify({
       status: 'PASS',
+      classification: full ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+      measured: full,
+      timed: results.some((result) => result.records.some((record) => record.timed)),
       modes: results.length,
       records: results.reduce((sum, value) => sum + value.records.length, 0),
       releaseGate: false,

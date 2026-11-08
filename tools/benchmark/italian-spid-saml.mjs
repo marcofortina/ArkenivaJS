@@ -15,6 +15,7 @@ import { observeSessionsParent } from './sessions-workload.mjs';
 import { createItalianSpidSamlFixture } from './italian-spid-saml-fixture.mjs';
 import {
   italianSpidSamlPlan,
+  spidSamlReportQualification,
   qualifyingSpidSamlLoad,
   selectSpidSamlRate,
   readSpidSamlEnvironment,
@@ -226,6 +227,14 @@ export async function runItalianSpidSaml(args = process.argv.slice(2)) {
         const samples = record.rawLatencyMs;
         return {
           mode,
+          ...spidSamlReportQualification(
+            phase === 'calibration' ? 'smoke' : plan.kind,
+            Boolean(
+              samples.length ||
+              result.report.measuredResource?.elapsedMs > 0 ||
+              parentResource?.elapsedMs > 0,
+            ),
+          ),
           rate,
           startedAt,
           record,
@@ -280,7 +289,14 @@ export async function runItalianSpidSaml(args = process.argv.slice(2)) {
           collector: { bytes: capture.bytes, errors: capture.errors },
           profileChecksPassed: accepted,
           validation: 'UNVERIFIED',
-          releaseGate: false,
+          ...spidSamlReportQualification(
+            phase === 'calibration' ? 'smoke' : plan.kind,
+            Boolean(
+              result?.report?.measured?.rawLatencyMs?.length ||
+              result?.report?.measuredResource?.elapsedMs > 0 ||
+              parentResource?.elapsedMs > 0,
+            ),
+          ),
         };
         assertItalianEidEvidence(observation, authority.privacyValues);
         await writeFile(
@@ -369,7 +385,10 @@ export async function runItalianSpidSaml(args = process.argv.slice(2)) {
         reason:
           'The direct registered SPID adapter emits approved metrics without per-operation spans; no synthetic trace is added',
       },
-      measured: plan.kind !== 'verify',
+      ...spidSamlReportQualification(
+        plan.kind,
+        profiles.some((row) => row.timed),
+      ),
       normativeProfileDuration: plan.kind === 'measure',
       repetitions: 1,
       sufficientlyRepeated: false,
@@ -398,7 +417,10 @@ export async function runItalianSpidSaml(args = process.argv.slice(2)) {
         ...source,
         stage,
         validation: 'REJECTED',
-        releaseGate: false,
+        ...spidSamlReportQualification(
+          plan.kind,
+          profiles.some((row) => row.timed),
+        ),
         diagnostics: authority?.diagnostics() ?? [],
         counters: authority?.observations() ?? null,
       }) + '\n',

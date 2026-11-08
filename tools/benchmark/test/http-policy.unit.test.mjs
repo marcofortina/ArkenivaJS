@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { pairedComparison, runOrder } from '../http-analysis.mjs';
 import {
   httpBenchmarkPolicy,
+  httpReportQualification,
   compareHttpMetric,
   parseHttpBenchmarkArguments,
 } from '../http-policy.mjs';
@@ -115,4 +116,21 @@ test('A pilot refuses missing disposable fixtures before creating report artifac
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('HTTP qualification preserves controlled pilot, repeated campaign and soak while smoke stays functional', () => {
+  for (const policy of ['smoke', 'pilot', 'campaign', 'soak']) {
+    for (const timed of [false, true]) {
+      const value = httpReportQualification(policy, timed);
+      assert.equal(value.measured, policy !== 'smoke');
+      assert.equal(
+        value.classification,
+        policy === 'smoke' ? 'FUNCTIONAL_PROBE' : 'CONTROLLED_MEASUREMENT',
+      );
+      assert.equal(value.timed, timed);
+      assert.equal(value.releaseGate, false);
+    }
+  }
+  assert.throws(() => httpReportQualification('unknown'));
+  assert.throws(() => httpReportQualification('smoke', { resource: true }));
 });

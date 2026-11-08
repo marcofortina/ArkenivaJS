@@ -13,6 +13,7 @@ import { once } from 'node:events';
 import { createIssuer } from './http-issuer.mjs';
 import {
   httpBenchmarkPolicy,
+  httpReportQualification,
   compareHttpMetric,
   parseHttpBenchmarkArguments,
 } from './http-policy.mjs';
@@ -314,8 +315,7 @@ export async function runHttpBenchmark(path, policy = 'campaign', transport = 'h
   try {
     if (https) tlsFixture = await createHttpTlsFixture();
     const metadata = {
-      measured: true,
-      releaseGate: false,
+      ...httpReportQualification(policy),
       policy,
       ...(https
         ? {
@@ -588,6 +588,7 @@ export async function runHttpBenchmark(path, policy = 'campaign', transport = 'h
         }
         const result = {
           ...item,
+          ...httpReportQualification(policy, observation.counts.completed > 0),
           startupMs: server.startupMs,
           versions: server.versions,
           server: observation,
@@ -634,7 +635,11 @@ export async function runHttpBenchmark(path, policy = 'campaign', transport = 'h
     const report = {
       ...metadata,
       finishedAt: new Date().toISOString(),
-      status: 'MEASURED',
+      ...httpReportQualification(
+        policy,
+        runs.some((run) => run.timed),
+      ),
+      status: policy === 'smoke' ? 'FUNCTIONAL_PROBE' : 'MEASURED',
       runs,
       comparisons: comparisons(runs, seed, policy, selectedRoutes),
     };
@@ -663,10 +668,22 @@ export async function runHttpBenchmark(path, policy = 'campaign', transport = 'h
       flag: 'wx',
       mode: 0o600,
     });
-    return { policy, completedRuns: runs.length, sha, releaseGate: false };
+    return {
+      policy,
+      completedRuns: runs.length,
+      sha,
+      ...httpReportQualification(
+        policy,
+        runs.some((run) => run.timed),
+      ),
+    };
   } catch (cause) {
     await jsonFile(join(directory, 'failure.json'), {
       status: 'FAILED',
+      ...httpReportQualification(
+        policy,
+        runs.some((run) => run.timed),
+      ),
       completedRuns: runs.length,
       message:
         'A required benchmark check failed; protected per-run artifacts contain diagnostic evidence',

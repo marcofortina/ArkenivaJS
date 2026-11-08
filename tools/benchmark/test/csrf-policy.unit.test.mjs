@@ -11,6 +11,7 @@ import { fingerprint } from '../mfa-privacy.mjs';
 import {
   csrfModes,
   csrfPlan,
+  csrfReportQualification,
   csrfOffers,
   csrfRejections,
   selectCsrfRate,
@@ -223,4 +224,21 @@ test('External environment metadata is whitelisted, bounded, exact and hash-boun
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('CSRF report qualification cannot promote short probes or calibration from resource presence', () => {
+  for (const kind of ['verify', 'smoke', 'measure']) {
+    for (const timed of [false, true]) {
+      const value = csrfReportQualification(kind, timed);
+      assert.equal(value.measured, kind === 'measure');
+      assert.equal(
+        value.classification,
+        kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+      );
+      assert.equal(value.timed, timed);
+      assert.equal(value.releaseGate, false);
+    }
+  }
+  assert.throws(() => csrfReportQualification('other'));
+  assert.throws(() => csrfReportQualification('smoke', { elapsedMs: 1 }));
 });

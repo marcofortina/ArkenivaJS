@@ -11,6 +11,19 @@ export {
   readItalianEidEnvironment as readSpidSamlEnvironment,
 } from './italian-eid-policy.mjs';
 
+/** Report qualification never changes the declared execution budget or trusts resource presence. */
+export function spidSamlReportQualification(policy, timed = false) {
+  assert.ok(['verify', 'smoke', 'measure'].includes(policy));
+  assert.equal(typeof timed, 'boolean');
+  const measured = policy === 'measure';
+  return {
+    classification: measured ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+    measured,
+    timed,
+    releaseGate: false,
+  };
+}
+
 /** Bounds never change the selected native SAML provider's capacity or replay policy. */
 export function italianSpidSamlPlan(args) {
   assert.ok(['--verify', '--smoke', '--measure'].includes(args[0]));

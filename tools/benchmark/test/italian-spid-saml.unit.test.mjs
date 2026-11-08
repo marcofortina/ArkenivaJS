@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { access } from 'node:fs/promises';
-import { italianSpidSamlPlan } from '../italian-spid-saml-policy.mjs';
+import { italianSpidSamlPlan, spidSamlReportQualification } from '../italian-spid-saml-policy.mjs';
 import { createItalianSpidSamlFixture } from '../italian-spid-saml-fixture.mjs';
 import { italianEidPorts } from '../italian-eid-workload.mjs';
 import {
@@ -137,3 +137,20 @@ test(
     }
   },
 );
+
+test('SAML qualification preserves declared long measurement without promoting verify, smoke or calibration', () => {
+  for (const kind of ['verify', 'smoke', 'measure']) {
+    for (const timed of [false, true]) {
+      const value = spidSamlReportQualification(kind, timed);
+      assert.equal(value.measured, kind === 'measure');
+      assert.equal(
+        value.classification,
+        kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+      );
+      assert.equal(value.timed, timed);
+      assert.equal(value.releaseGate, false);
+    }
+  }
+  assert.throws(() => spidSamlReportQualification('other'));
+  assert.throws(() => spidSamlReportQualification('smoke', { resource: true }));
+});

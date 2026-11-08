@@ -12,6 +12,19 @@ import { countSensitiveValues, fingerprint } from './mfa-privacy.mjs';
 
 export const csrfModes = Object.freeze(['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED']);
 
+/** Report qualification never changes the declared execution budget or trusts resource presence. */
+export function csrfReportQualification(policy, timed = false) {
+  assert.ok(['verify', 'smoke', 'measure'].includes(policy));
+  assert.equal(typeof timed, 'boolean');
+  const measured = policy === 'measure';
+  return {
+    classification: measured ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+    measured,
+    timed,
+    releaseGate: false,
+  };
+}
+
 /** Admission bounds constrain benchmark artifacts, never application CSRF policy. */
 export function csrfPlan(args) {
   assert.ok(['--verify', '--smoke', '--measure'].includes(args[0]), 'Select a CSRF run mode');

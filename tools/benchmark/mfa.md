@@ -82,3 +82,21 @@ before a release comparison. The one-hour soak remains independent. Run long
 campaigns only when scheduled/authorized; the smoke command performs neither.
 Single-run changes have no confidence interval and cannot establish the proposed
 five-percent budgets. Raw results belong outside product Git.
+
+## Report qualification
+
+New short HTTP smoke, MFA smoke, CSRF verify/smoke and SPID SAML verify/smoke
+reports declare `FUNCTIONAL_PROBE`, `measured: false` and `releaseGate: false`.
+Their actual raw samples, resource windows, telemetry and security/provider
+checks remain unchanged. `timed` records actual observations within each
+artifact's stated scope; resource presence alone never establishes measurement
+eligibility.
+
+Genuine declared long modes retain `CONTROLLED_MEASUREMENT` and `measured: true`:
+HTTP pilot/campaign use 60/180-second windows, HTTP soak uses 60/3600 seconds,
+MFA full uses 60/180 seconds per scenario, and CSRF/SPID SAML measure uses
+60/180 seconds per profile. Their short calibration probes remain functional,
+even within a longer campaign. Every release gate remains false; these fields
+do not establish calibration, repeat sufficiency, capacity or approved overhead.
+No full campaign is executed by implementing or testing qualification branches.
+Historical pilot and other retained artifacts keep their original bytes.
