@@ -171,6 +171,67 @@ test('Absent, split and duplicate active rows fail closed without consulting ano
   }
 });
 
+test('SQL prefix catalogs accept their exact bound and reject excess entries before pool access', async () => {
+  const { state, options } = fixture(),
+    storagePrefixes = Object.fromEntries(
+      Array.from({ length: 128 }, (_, index) => ['entry-' + index, 'approved_' + index]),
+    );
+  const provider = tenantRegistrySqlProvider({
+    ...options,
+    storageKey: 'entry-0',
+    storagePrefixes,
+  });
+  assert.equal((await provider.loadSnapshot()).revision, 'blue');
+  assert.equal(state.statements.length, 1);
+  assert.match(state.statements[0]!.text, /FROM approved_0_active a/);
+  assert.throws(
+    () =>
+      tenantRegistrySqlProvider({
+        ...options,
+        storageKey: 'entry-0',
+        storagePrefixes: { ...storagePrefixes, overflow: 'approved_overflow' },
+      }),
+    safe,
+  );
+  assert.deepEqual(state.names, ['control']);
+  assert.equal(state.checkpointCalls, 1);
+});
+
+test('SQL result arrays and rows reject executable properties without advancing activation', async () => {
+  let effects = 0;
+  const fail = () => {
+    effects++;
+    throw new Error('SQL row inspection must not execute application properties');
+  };
+  const traps: ProxyHandler<object> = {
+    get: fail,
+    ownKeys: fail,
+    getOwnPropertyDescriptor: fail,
+    getPrototypeOf: fail,
+  };
+  const array = Object.defineProperty([], '0', { enumerable: true, get: fail });
+  for (const rows of [
+    new Proxy([row()], traps),
+    array,
+    [new Proxy(row(), traps)],
+    [Object.defineProperty(row(), 'activation_generation', { enumerable: true, get: fail })],
+    [Object.defineProperty(row(), 'body', { enumerable: false })],
+    [{ ...row(), [Symbol('unexpected')]: true }],
+  ]) {
+    const { state, options } = fixture(),
+      provider = tenantRegistrySqlProvider(options);
+    state.rows = rows;
+    await assert.rejects(provider.loadSnapshot(), safe);
+    assert.equal(state.checkpointCalls, 0);
+    assert.equal(effects, 0);
+    state.rows = [row()];
+    assert.equal((await provider.loadSnapshot()).revision, 'blue');
+    assert.equal(state.checkpointCalls, 1);
+    assert.deepEqual(state.names, ['control', 'control']);
+  }
+  assert.equal(effects, 0);
+});
+
 test('SQL content preserves duplicate-key detection and rejects truncated, tampered or already parsed bodies', async () => {
   for (const patch of [
     {
@@ -182,8 +243,13 @@ test('SQL content preserves duplicate-key detection and rejects truncated, tampe
     { body: '{"private":"secret"}' },
     { content_checksum: 'sha256:' + '0'.repeat(64) },
     { content_checksum: 'unexpected' },
+    { content_checksum: null },
     { revision_key: '' },
+    { revision_key: 'x'.repeat(129) },
+    { revision_key: null },
     { activated_at: 'invalid' },
+    { activated_at: null },
+    { activated_at: 'x'.repeat(65) },
     { activated_at: new Date(NaN) },
   ]) {
     const { state, options } = fixture();
@@ -242,6 +308,45 @@ test('Read-transaction commit errors cannot advance the external activation chec
   assert.equal((await provider.loadSnapshot()).revision, 'blue');
 });
 
+test('A rejected durable checkpoint cannot publish or pin a newer SQL activation', async () => {
+  const { state, options } = fixture();
+  let rejectNew = true,
+    replacementCalls = 0;
+  const accepted: string[] = [],
+    attempts: string[] = [];
+  const checkpoint = {
+    async accept(value: { revision: string }, operation?: OperationOptions) {
+      assert.equal(this, checkpoint);
+      assert.equal(operation?.signal?.aborted, false);
+      attempts.push(value.revision);
+      if (rejectNew && value.revision === 'green')
+        throw new Error('Private activation authority failure');
+      accepted.push(value.revision);
+    },
+  };
+  const provider = tenantRegistrySqlProvider({ ...options, activationCheckpoint: checkpoint }),
+    original = await provider.loadSnapshot();
+  checkpoint.accept = async () => {
+    replacementCalls++;
+  };
+  state.rows = [row('2', 'green', true)];
+  await assert.rejects(provider.loadSnapshot(), safe);
+  assert.deepEqual(accepted, ['blue']);
+  state.rows = [row()];
+  assert.equal((await provider.loadSnapshot()).activationGeneration, 1);
+  rejectNew = false;
+  state.rows = [row('2', 'green', true)];
+  assert.equal((await provider.loadSnapshot()).activationGeneration, 2);
+  state.rows = [row()];
+  await assert.rejects(provider.loadSnapshot(), safe);
+  assert.deepEqual(attempts, ['blue', 'green', 'blue', 'green']);
+  assert.deepEqual(accepted, ['blue', 'blue', 'green']);
+  assert.equal(replacementCalls, 0);
+  assert.equal(original.revision, 'blue');
+  assert.equal(original.activationGeneration, 1);
+  assert.equal(original.implementations.length, 0);
+});
+
 test('Native UTC timestamp text retains submillisecond precision and rejects ambiguous or normalized dates', async () => {
   for (const input of [
     '2026-01-01 00:00:00.123456+00',
@@ -253,6 +358,14 @@ test('Native UTC timestamp text retains submillisecond precision and rejects amb
     assert.equal(
       (await tenantRegistrySqlProvider(options).loadSnapshot()).activatedAt,
       '2026-01-01T00:00:00.123456Z',
+    );
+  }
+  for (const input of ['2026-01-01T00:00:00Z', '2026-01-01 00:00:00+0000']) {
+    const { state, options } = fixture();
+    state.rows = [{ ...row(), activated_at: input }];
+    assert.equal(
+      (await tenantRegistrySqlProvider(options).loadSnapshot()).activatedAt,
+      '2026-01-01T00:00:00Z',
     );
   }
   for (const input of [
