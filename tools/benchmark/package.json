@@ -141,7 +141,8 @@
     "apikey-calibration": "node apikey-calibration.mjs",
     "test:integration:apikey-calibration": "node --test test/apikey-calibration.integration.test.mjs",
     "test:integration:pdf-multipage": "node --test test/pdf-multipage.integration.test.mjs",
-    "test:integration:xlsx-large-write": "node --test test/xlsx-large-write.integration.test.mjs"
+    "test:integration:xlsx-large-write": "node --test test/xlsx-large-write.integration.test.mjs",
+    "test:integration:socket-burst": "node --test test/socket-burst.integration.test.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",
