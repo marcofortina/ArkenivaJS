@@ -4,8 +4,9 @@
 # Capability discovery comparison foundation
 
 This finite functional corpus prepares the capability-count scenario required
-by `07-quality-ci/15-r9-tenant-routing-performance.md`. It does not yet provide
-a sustained measurement CLI or instrumented STANDARD/DETAILED profiles.
+by `07-quality-ci/15-r9-tenant-routing-performance.md`. These tests exercise
+BASELINE and FRAMEWORK. The separate [fixed-offer driver](routing-capabilities-sustained.md)
+provides the CLI, STANDARD/DETAILED profiles and declared long-duration selector.
 
 Run the targeted integration file with a supported Node version and the
 installed, compiled workspace:
@@ -53,6 +54,9 @@ Each diagnostic is a single functional observation. It includes response bytes
 and elapsed client-side time around the response and assertions; it is not a
 retained latency corpus, percentile, throughput, capacity or overhead result.
 No export, telemetry, resource, private-artifact, variance, calibrated budget or
-release acceptance follows from these tests. Sustained traffic with source-bound
-raw observations and the ordinary SDK profiles remains separate work. Five
-complete repetitions and the one-hour soak remain owner-deferred.
+release acceptance follows from these tests. The separate driver retains
+source-bound traffic observations and ordinary SDK exports; its functional
+verify/smoke probes do not establish sustained performance acceptance. Declared
+long-duration measurements, calibrated budgets and release acceptance require
+their own evidence. Five complete repetitions and the one-hour soak remain
+owner-deferred.
