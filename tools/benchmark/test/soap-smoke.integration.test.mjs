@@ -75,6 +75,9 @@ test(
         calls += observed.totalCalls;
         assert.equal(row.quality !== null, ['STANDARD', 'DETAILED'].includes(row.mode));
       }
+      assert.equal(protocol.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(protocol.measured, false);
+      assert.equal(protocol.timed, false);
       assert.equal(protocol.actualNativeRequests, calls);
       assert.equal(protocol.decodedResponseCount, calls);
       assert.equal(protocol.independentReceiptIntegrity, true);

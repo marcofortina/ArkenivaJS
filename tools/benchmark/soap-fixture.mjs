@@ -292,10 +292,12 @@ export async function startSoapFixture() {
         return {
           actualNativeRequests: records.length,
           distinctInputsVerified: true,
+          classification: 'FUNCTIONAL_PROBE',
+          measured: false,
+          timed: false,
           releaseGate: false,
           ...(measured
             ? {
-                measured: true,
                 independentReceiptIntegrity: true,
                 decodedResponseCount: state.completedReplies,
                 observedRequestXmlBytes: state.observedRequestXmlBytes,

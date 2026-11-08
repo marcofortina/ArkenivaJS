@@ -80,6 +80,9 @@ test(
         streamedMessages += observed.verificationStreamMessages;
         assert.equal(row.quality !== null, ['STANDARD', 'DETAILED'].includes(row.mode));
       }
+      assert.equal(protocol.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(protocol.measured, false);
+      assert.equal(protocol.timed, false);
       assert.equal(protocol.actualUnaryCalls, unary);
       assert.equal(protocol.actualStreamCalls, streams);
       assert.equal(protocol.actualStreamedMessages, streamedMessages);

@@ -122,3 +122,17 @@ budgets or confidence intervals. Normative long warmup/steady trials, five
 paired repetitions and one-hour soak remain separate and deferred. Dedicated
 measured integration requires the explicit marker; normal CPU/unit checks make
 no performance measurement.
+
+## Independent protocol observation qualification
+
+The gRPC and SOAP `protocol-observation.json` artifacts are functional fixture
+observations: `classification: "FUNCTIONAL_PROBE"`, `measured: false` and
+`releaseGate: false`. They always emit `timed: false`: their native call,
+receipt and byte counts are real, but these independent observers capture no
+elapsed time or duration. Worker and coordinator artifacts retain their own
+actual latency/resource timing flags; neither independent timing nor server
+resource attribution is inferred from these counters. Smoke still validates
+all original callback counts, decoded
+responses, byte counters and independent receipt digests. The internal choice
+to include these integrity details is unchanged. Existing artifacts retain
+their original source identity and qualification.

@@ -286,10 +286,12 @@ export async function startGrpcFixture() {
           actualStreamCalls: counts.streams,
           actualStreamedMessages: counts.streamedMessages,
           nativeChainAndCrlChecks: pki.verifications(),
+          classification: 'FUNCTIONAL_PROBE',
+          measured: false,
+          timed: false,
           releaseGate: false,
           ...(measured
             ? {
-                measured: true,
                 independentReceiptIntegrity: true,
                 distinctFixtureReceipts: seen.size,
                 activeHandlers: counts.activeHandlers,

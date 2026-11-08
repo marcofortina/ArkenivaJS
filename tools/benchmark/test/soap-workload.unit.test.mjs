@@ -76,6 +76,9 @@ test(
       }
       assert.equal(authority.verify(4).actualNativeRequests, 4);
       assert.equal(untrusted.verify(0).actualNativeRequests, 0);
+      assert.equal(untrusted.verify(0).timed, false);
+      assert.equal(untrusted.verify(0).measured, false);
+      assert.equal(untrusted.verify(0).classification, 'FUNCTIONAL_PROBE');
     } finally {
       try {
         const cleanup = await Promise.allSettled([
@@ -121,7 +124,14 @@ test(
       );
       assert.deepEqual(
         JSON.parse(await readFile(join(output, 'protocol-observation.json'), 'utf8')),
-        { actualNativeRequests: 8, distinctInputsVerified: true, releaseGate: false },
+        {
+          actualNativeRequests: 8,
+          distinctInputsVerified: true,
+          classification: 'FUNCTIONAL_PROBE',
+          measured: false,
+          timed: false,
+          releaseGate: false,
+        },
       );
       for (const row of report.records) {
         assert.deepEqual(row.verification, {

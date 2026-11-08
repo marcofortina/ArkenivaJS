@@ -48,6 +48,10 @@ test(
   { timeout: 30000 },
   async () => {
     const authority = await startGrpcFixture();
+    const empty = authority.verify(0);
+    assert.equal(empty.measured, false);
+    assert.equal(empty.timed, false);
+    assert.equal(empty.classification, 'FUNCTIONAL_PROBE');
     const apps = [],
       baselines = [];
     const application = async (fixture) => {
@@ -144,6 +148,9 @@ test(
       const protocol = JSON.parse(
         await readFile(join(output, 'protocol-observation.json'), 'utf8'),
       );
+      assert.equal(protocol.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(protocol.measured, false);
+      assert.equal(protocol.timed, false);
       assert.equal(protocol.actualUnaryCalls, 4);
       assert.equal(protocol.actualStreamCalls, 4);
       assert.equal(protocol.actualStreamedMessages, 12);
