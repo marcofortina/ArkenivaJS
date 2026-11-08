@@ -82,7 +82,9 @@ export function csrfPlan(args) {
 }
 
 /** Fixed offers are never queued or replayed after a late or saturated interval. */
-export async function csrfOffers(work, rate, seconds, concurrency) {
+export async function csrfOffers(work, rate, seconds, concurrency, dependencies = {}) {
+  const now = dependencies.now ?? (() => performance.now()),
+    wait = dependencies.wait ?? delay;
   assert.ok(Number.isSafeInteger(rate) && rate >= 1 && rate <= 50);
   assert.ok(Number.isSafeInteger(seconds) && seconds >= 0 && seconds <= 180);
   assert.ok(Number.isSafeInteger(concurrency) && concurrency >= 1 && concurrency <= 16);
@@ -95,12 +97,20 @@ export async function csrfOffers(work, rate, seconds, concurrency) {
     saturationDrops = 0,
     errors = 0,
     maximumOfferLagMs = 0;
-  const start = performance.now(),
+  const start = now(),
     interval = 1000 / rate;
+  // Recheck timer wakes so offers and complete windows retain their deadlines.
+  const waitUntil = async (deadline) => {
+    let remaining = deadline - now();
+    while (remaining > 0) {
+      await wait(Math.ceil(remaining));
+      remaining = deadline - now();
+    }
+  };
   for (let offer = 0; offer < offered; offer++) {
     const target = start + offer * interval;
-    if (target > performance.now()) await delay(target - performance.now());
-    const lag = Math.max(0, performance.now() - target);
+    await waitUntil(target);
+    const lag = Math.max(0, now() - target);
     maximumOfferLagMs = Math.max(maximumOfferLagMs, lag);
     if (lag > interval) {
       schedulingDrops++;
@@ -110,11 +120,11 @@ export async function csrfOffers(work, rate, seconds, concurrency) {
       saturationDrops++;
       continue;
     }
-    const at = performance.now();
+    const at = now();
     const task = Promise.resolve()
       .then(work)
       .then(() => {
-        samples.push(performance.now() - at);
+        samples.push(now() - at);
       })
       .catch((error) => {
         errors++;
@@ -126,8 +136,7 @@ export async function csrfOffers(work, rate, seconds, concurrency) {
       .finally(() => pending.delete(task));
     pending.add(task);
   }
-  if (start + seconds * 1000 > performance.now())
-    await delay(start + seconds * 1000 - performance.now());
+  await waitUntil(start + seconds * 1000);
   await Promise.all(pending);
   return {
     offered,
@@ -138,7 +147,7 @@ export async function csrfOffers(work, rate, seconds, concurrency) {
     saturationDrops,
     pending: pending.size,
     maximumOfferLagMs,
-    elapsedMs: performance.now() - start,
+    elapsedMs: now() - start,
     offeredRatePerSecond: rate,
     concurrency,
     rawLatencyMs: samples,

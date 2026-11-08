@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { mkdtemp, readFile, readdir, rm, stat, writeFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import { setTimeout as delay, setImmediate } from 'node:timers/promises';
 import { fingerprint } from '../mfa-privacy.mjs';
 import {
   csrfModes,
@@ -241,4 +241,36 @@ test('CSRF report qualification cannot promote short probes or calibration from 
   }
   assert.throws(() => csrfReportQualification('other'));
   assert.throws(() => csrfReportQualification('smoke', { elapsedMs: 1 }));
+});
+
+test('Early timer wakes cannot advance CSRF offers or shorten the complete window', async () => {
+  let now = 0,
+    waits = 0;
+  const calls = [];
+  const result = await csrfOffers(
+    () => {
+      calls.push(now);
+    },
+    10,
+    1,
+    1,
+    {
+      now: () => now,
+      async wait(milliseconds) {
+        assert.ok(++waits < 50, 'Deadline waiting must remain bounded for this progressing clock');
+        await setImmediate();
+        now += Math.max(0, milliseconds - 0.25);
+        await setImmediate();
+      },
+    },
+  );
+  assert.equal(result.completed, 10);
+  assert.equal(calls.length, 10);
+  for (const name of ['errors', 'schedulingDrops', 'saturationDrops', 'pending'])
+    assert.equal(result[name], 0);
+  assert.ok(
+    calls.every((at, index) => at >= index * 100),
+    'No operation may precede its fixed offered slot',
+  );
+  assert.ok(result.elapsedMs >= 1000, 'The complete nominal window must elapse');
 });

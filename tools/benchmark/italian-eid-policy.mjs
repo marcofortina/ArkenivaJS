@@ -89,12 +89,14 @@ export async function readItalianEidEnvironment(path) {
 }
 
 /** Offers are independent of completion; late and saturated work is counted, never queued. */
-export async function italianEidOffers(work, rate, seconds, concurrency) {
+export async function italianEidOffers(work, rate, seconds, concurrency, dependencies = {}) {
+  const now = dependencies.now ?? (() => performance.now()),
+    wait = dependencies.wait ?? delay;
   assert.ok(Number.isSafeInteger(rate) && rate >= 1 && rate <= 40);
   assert.ok(Number.isSafeInteger(seconds) && seconds >= 0 && seconds <= 180);
   assert.ok(Number.isSafeInteger(concurrency) && concurrency >= 1 && concurrency <= 8);
   const offered = rate * seconds,
-    start = performance.now(),
+    start = now(),
     interval = 1000 / rate,
     pending = new Set(),
     rawLatencyMs = [],
@@ -103,10 +105,18 @@ export async function italianEidOffers(work, rate, seconds, concurrency) {
     schedulingDrops = 0,
     saturationDrops = 0,
     maximumOfferLagMs = 0;
+  // Recheck timer wakes so offers and complete windows retain their deadlines.
+  const waitUntil = async (deadline) => {
+    let remaining = deadline - now();
+    while (remaining > 0) {
+      await wait(Math.ceil(remaining));
+      remaining = deadline - now();
+    }
+  };
   for (let offer = 0; offer < offered; offer++) {
     const target = start + offer * interval;
-    if (target > performance.now()) await delay(target - performance.now());
-    const lag = Math.max(0, performance.now() - target);
+    await waitUntil(target);
+    const lag = Math.max(0, now() - target);
     maximumOfferLagMs = Math.max(maximumOfferLagMs, lag);
     if (lag > interval) {
       schedulingDrops++;
@@ -116,10 +126,10 @@ export async function italianEidOffers(work, rate, seconds, concurrency) {
       saturationDrops++;
       continue;
     }
-    const began = performance.now();
+    const began = now();
     const task = Promise.resolve()
       .then(work)
-      .then(() => rawLatencyMs.push(performance.now() - began))
+      .then(() => rawLatencyMs.push(now() - began))
       .catch((error) => {
         errors++;
         const name = ['ETIMEDOUT', 'ERR_ASSERTION', 'EK_TIMEOUT'].includes(error?.code)
@@ -130,8 +140,7 @@ export async function italianEidOffers(work, rate, seconds, concurrency) {
       .finally(() => pending.delete(task));
     pending.add(task);
   }
-  if (start + seconds * 1000 > performance.now())
-    await delay(start + seconds * 1000 - performance.now());
+  await waitUntil(start + seconds * 1000);
   await Promise.all(pending);
   return {
     offered,
@@ -142,7 +151,7 @@ export async function italianEidOffers(work, rate, seconds, concurrency) {
     saturationDrops,
     pending: pending.size,
     maximumOfferLagMs,
-    elapsedMs: performance.now() - start,
+    elapsedMs: now() - start,
     offeredRatePerSecond: rate,
     concurrency,
     rawLatencyMs,

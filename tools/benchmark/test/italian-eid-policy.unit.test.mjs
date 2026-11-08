@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { mkdtemp, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import { setTimeout as delay, setImmediate } from 'node:timers/promises';
 import {
   italianEidModes,
   italianEidSustainedPlan,
@@ -209,4 +209,36 @@ test('Runner metadata accepts only bounded actual fields and refuses symlink, ov
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('Early timer wakes cannot advance eID offers or shorten the complete window', async () => {
+  let now = 0,
+    waits = 0;
+  const calls = [];
+  const result = await italianEidOffers(
+    () => {
+      calls.push(now);
+    },
+    10,
+    1,
+    1,
+    {
+      now: () => now,
+      async wait(milliseconds) {
+        assert.ok(++waits < 50, 'Deadline waiting must remain bounded for this progressing clock');
+        await setImmediate();
+        now += Math.max(0, milliseconds - 0.25);
+        await setImmediate();
+      },
+    },
+  );
+  assert.equal(result.completed, 10);
+  assert.equal(calls.length, 10);
+  for (const name of ['errors', 'schedulingDrops', 'saturationDrops', 'pending'])
+    assert.equal(result[name], 0);
+  assert.ok(
+    calls.every((at, index) => at >= index * 100),
+    'No operation may precede its fixed offered slot',
+  );
+  assert.ok(result.elapsedMs >= 1000, 'The complete nominal window must elapse');
 });
