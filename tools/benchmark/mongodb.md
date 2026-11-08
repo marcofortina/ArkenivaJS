@@ -89,7 +89,7 @@ whole-pipeline/server resource budget. TLS CA material is captured explicitly
 from the owned file by both adapters; no ambient trust override is introduced.
 STANDARD and DETAILED both force diagnostic trace sampling to one.
 
-This valid-corpus read component smoke sets `measured: true` and
-`releaseGate: false`. Full hostile-input policy equivalence, multi-member
+This valid-corpus read component smoke sets `FUNCTIONAL_PROBE`,
+`timed: true`, `measured: false` and `releaseGate: false`. Full hostile-input policy equivalence, multi-member
 failover, calibrated latency/throughput/memory budgets, five paired repetitions
 and one-hour soak acceptance remain separate work.

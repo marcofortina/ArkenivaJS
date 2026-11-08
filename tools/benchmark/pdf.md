@@ -73,7 +73,8 @@ diagnostic samplingRatio=1, which establishes no normal production sampling budg
 The native corpus baseline does not duplicate the complete framework signature,
 active-content, resource, permission, cancellation or lifecycle policies. This is
 not a hostile-PDF, Unicode embedding, signature-preservation, OCR, rendering or font
-fidelity test. It uses `measured:true` and `releaseGate:false`, establishing no
+fidelity test. It uses `FUNCTIONAL_PROBE`, `timed:true`, `measured:false` and
+`releaseGate:false`, establishing no
 calibrated observer cost, matched open-loop load, confidence intervals, performance
 budget, five repetitions, one-hour soak or complete PDF performance acceptance.
 No PDF, font or cryptographic parser is implemented by the tool.

@@ -62,7 +62,8 @@ worker process. Whole-worker CPU, sampled RSS/heap, event-loop and GC observatio
 include warmup, the native client, server, sampling and asynchronous SDK work.
 Trace sampling is explicitly one in both instrumented profiles.
 
-The controller reports `measured:true` and `releaseGate:false`. Each benchmark
+The controller reports `FUNCTIONAL_PROBE`, `timed:true`, `measured:false`
+and `releaseGate:false`. Each benchmark
 record includes Tinybench's actual measured `rawLatency.values` with
 `rawLatency.unit:'milliseconds'`; its length equals `sampleCount` and excludes
 warmup. Samples are copied without a second timer or truncation, with a finite

@@ -75,7 +75,8 @@ Short samples can miss transient resource peaks.
 
 The shared diagnostic helper intentionally uses trace sampling **1** for both
 STANDARD and DETAILED. STANDARD here is not a normal production sampling/budget
-claim. Smoke reports use `measured:true`, one repetition and `releaseGate:false`.
+claim. Smoke reports use `FUNCTIONAL_PROBE`, `timed:true`, `measured:false`,
+one repetition and `releaseGate:false`.
 They provide no confidence interval or policy-equivalent overhead result: the
 native reference still omits complete framework admission and security policy.
 SQL loaders, subscriptions, fresh writes, sustained/open-loop concurrency,

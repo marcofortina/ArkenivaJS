@@ -68,7 +68,8 @@ drop/export checks remain active. Both modes force diagnostic samplingRatio=1,
 which establishes no normal production sampling budget. Generation and detection
 use pinned qrcode 1.5.4, bwip-js 4.11.4, Sharp 0.35.5 and ZXing 0.21.3; no decoder
 algorithm is implemented by this tool. Smoke is a short closed-loop measurement,
-with `measured:true` and `releaseGate:false`. It proves no calibrated observer/IPC
+with `FUNCTIONAL_PROBE`, `timed:true`, `measured:false` and
+`releaseGate:false`. It proves no calibrated observer/IPC
 overhead, open-loop load equivalence, confidence intervals, performance budget,
 five-run campaign, one-hour soak, release readiness or production policy equivalence.
 

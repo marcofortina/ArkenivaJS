@@ -117,8 +117,8 @@ server/container CPU/RSS are excluded; a configured server quota is not a measur
 server resource cost. STANDARD and DETAILED both force trace sampling to one for
 this diagnostic comparison, rather than normal production sampling.
 
-This is a short valid-corpus component smoke with `measured: true` and
-`releaseGate: false`. It does not establish full framework policy equivalence,
+This is a short valid-corpus component smoke with `FUNCTIONAL_PROBE`,
+`timed: true`, `measured: false` and `releaseGate: false`. It does not establish full framework policy equivalence,
 calibrated throughput/memory or instrumentation budgets, remote durability,
 atomic publication or exactly-once transfer. Performance budgets, five repeated
 trials and a one-hour soak remain separate.

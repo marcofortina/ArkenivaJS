@@ -17,6 +17,10 @@ native and public writers are independently parsed on both paths. Verification
 keeps its original direct fork, `measured:false`, null resources and no timing
 samples. It requires no native XSD installation and makes no XSD validity claim.
 
+The separate [ordered document comparison](xml-document.md) samples parsing and
+serialization with ordinary STANDARD trace sampling. Its result validation does
+not require XSD tooling or change this command's isolated XSD measurement scope.
+
 Real smoke requires the existing owned disposable XML fixture, reviewed libxml2
 and libxml2-utils version `2.9.14+dfsg-1.3ubuntu3.10`, and the unchanged network
 namespace launcher. Installations belong only in the previously approved disposable
@@ -82,8 +86,8 @@ Worker-thread isolation, timeout, cancellation and lifecycle policies. The fixed
 native baseline does not claim equivalent adversarial-input policy. Actual SDK
 exports preserve privacy and zero-drop/export-error checks. Standard/detailed force
 diagnostic samplingRatio=1, which establishes no normal production budget. Smoke
-uses `measured:true` and `releaseGate:false`; it establishes no calibrated observer
-cost, matched open-loop load, confidence intervals, release budget, five repetitions,
+uses `FUNCTIONAL_PROBE`, `timed:true`, `measured:false` and
+`releaseGate:false`; it establishes no calibrated observer cost, matched open-loop load, confidence intervals, release budget, five repetitions,
 one-hour soak, production readiness or complete XML/XSD performance acceptance.
 
 The dedicated integration must use the same isolated fixture:
