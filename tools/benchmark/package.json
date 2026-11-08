@@ -145,7 +145,8 @@
     "test:integration:socket-burst": "node --test test/socket-burst.integration.test.mjs",
     "test:integration:socket-udp6-pressure": "node --test test/socket-udp6-pressure.integration.test.mjs",
     "test:integration:socket-udp-shutdown": "node --test test/socket-udp-shutdown.integration.test.mjs",
-    "test:integration:socket-tls-incomplete": "node --test test/socket-tls-incomplete.integration.test.mjs"
+    "test:integration:socket-tls-incomplete": "node --test test/socket-tls-incomplete.integration.test.mjs",
+    "test:integration:socket-slow-reader": "node --test test/socket-slow-reader.integration.test.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",

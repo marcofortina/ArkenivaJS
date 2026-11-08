@@ -401,3 +401,24 @@ handlers or waiting for an application idle timeout. The fixture
 awaits all 58 native client closures and removes its temporary TLS
 identity. These finite functional checks do not establish handshake
 capacity, calibrated resource budgets or a performance release gate.
+
+## Native slow readers and bounded pending writes
+
+```sh
+ARKENIVA_SOCKET_SLOW_READER_DISPOSABLE=1 node --test tools/benchmark/test/socket-slow-reader.integration.test.mjs
+```
+
+For TCP, Unix streams and trusted TLS 1.3, pause an actual native client
+while its handler attempts an 8 MiB response under an 8 MiB pending-write
+limit. An additional write must fail explicitly with
+`EK_SOCKET_CAPACITY`. After at least 50 ms, the original write must still
+be pending and a second native client must complete its small exchange
+through the same listener. Release the first reader with pauses between
+received chunks, verify every response byte with a SHA-256 digest, and
+await both native client close events and zero active connections.
+
+The fixture counts application bytes independently of stream chunking.
+Unix path ownership and mode remain private and the owned path must be
+removed; TLS clients verify the hostname and temporary CA without session
+resumption. This is a finite backpressure and isolation check, with no
+claim about kernel buffer size, PSS, peak memory or calibrated throughput.
