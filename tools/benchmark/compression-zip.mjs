@@ -33,6 +33,7 @@ const root = await realpath(fileURLToPath(new URL('../../', import.meta.url))),
       'compression-zip-worker',
       'compression-zip-native',
       'compression-zip-workload',
+      'compression-zip-pressure',
       'compression-workload',
     ].map((name) => 'tools/benchmark/' + name + '.mjs'),
     ...['index', 'contracts', 'settings', 'runtime', 'zip', 'gzip'].map(
@@ -76,13 +77,15 @@ const report = await runPureComparison(
       warmupCallbacksPerOperation: measured ? 20 : null,
       traceSamplingRatio: { BASELINE: 0, FRAMEWORK: 0, STANDARD: 0.1, DETAILED: 1 },
       concurrency: 1,
-      largePressureSupported: false,
+      largePressureSupported: true,
+      pressureProbeUncompressedBytesPerOperation: measured ? 8388608 : null,
+      pressureConsumerHoldMs: measured ? 50 : null,
       sourceFilesSha256,
     },
     observationCoverage:
       'Completed ZIP creation and extraction with actual first byte, first entry, exact bytes, content digests and input retirement. Independent yauzl content checks follow creation stream timing; outer samples include validation. Real SDK STANDARD0.1 and DETAILED1 profiles, supervised lifecycle resources and private-corpus checks.',
     limitations:
-      'Fixed approved corpus only; the native reference omits complete facade safety/admission policy. ZIP iteration buffers a bounded compressed archive before its first entry. Boundary chunks and native harness callback queues do not reveal opaque codec buffers or exact RSS peaks. Large pressure is not enabled by this command. No calibrated overhead, five repetitions or one-hour soak claim.',
+      'Fixed approved corpus only; the native reference omits complete facade safety/admission policy. Separate8MiB pressure probes include fixture encoding, bounded compressed-archive validation buffers and consumer holds in lifecycle resources. ZIP iteration buffers a bounded archive before its first entry; its pressure observation covers the facade-output boundary and owned Readable queue. Opaque codec buffers and exact RSS peaks remain unknown. No calibrated overhead, five repetitions or one-hour soak claim.',
   },
   [args[0], directory],
 );

@@ -18,7 +18,14 @@ async function* bytes(input) {
 }
 
 /** Direct streaming fflate and buffer-backed yauzl for the fixed approved corpus. */
-export function nativeStreamingZip() {
+export function nativeStreamingZip({ fixedTimestamp } = {}) {
+  if (fixedTimestamp !== undefined) {
+    assert.equal(typeof fixedTimestamp, 'string');
+    const timestamp = new Date(fixedTimestamp);
+    assert.ok(Number.isFinite(timestamp.getTime()));
+    assert.equal(timestamp.toISOString(), fixedTimestamp);
+    assert.ok(timestamp.getUTCFullYear() >= 1980 && timestamp.getUTCFullYear() <= 2099);
+  }
   const observations = { maximumCallbackQueueBytes: 0 };
   const service = Object.freeze({
     async *createZip(entries) {
@@ -55,6 +62,7 @@ export function nativeStreamingZip() {
           assert.ok(++entryCount <= 2);
           assert.ok([compressionFixture.first, compressionFixture.second].includes(entry.path));
           const file = new ZipDeflate(entry.path, { level: 6 });
+          if (fixedTimestamp !== undefined) file.mtime = new Date(fixedTimestamp);
           file.os = 3;
           file.attrs = (0o100600 << 16) >>> 0;
           zip.add(file);

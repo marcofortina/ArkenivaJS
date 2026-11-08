@@ -107,3 +107,14 @@ test('The native reference rejects foreign names, oversized chunks and invalid a
       await collect(entry.data);
   });
 });
+
+test('Fixed native ZIP timestamps reproduce fixture bytes without changing process clocks', async () => {
+  const originalZone = process.env.TZ;
+  const native = nativeStreamingZip({ fixedTimestamp: '2026-01-01T00:00:00.000Z' });
+  const first = await collect(native.createZip(entries()));
+  const second = await collect(native.createZip(entries()));
+  assert.deepEqual(first, second);
+  assert.equal(process.env.TZ, originalZone);
+  for (const fixedTimestamp of ['invalid', '2026-01-01', '1970-01-01T00:00:00.000Z', null])
+    assert.throws(() => nativeStreamingZip({ fixedTimestamp }));
+});

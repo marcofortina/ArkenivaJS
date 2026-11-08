@@ -225,7 +225,7 @@ export function compressionWorkload(service) {
   );
 }
 
-function pressureCorpus() {
+export function pressureCorpus() {
   // Deterministic fixture bytes have no claimed entropy or cryptographic-key purpose.
   const block = Buffer.alloc(65536);
   for (let offset = 0; offset < block.length; offset += 32)
@@ -239,7 +239,7 @@ function pressureCorpus() {
   return { block, bytes, digest: digest.digest('hex') };
 }
 
-async function producerPlateau(producer, total) {
+export async function producerPlateau(producer, total) {
   let previous = -1,
     stable = 0;
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -255,7 +255,10 @@ async function producerPlateau(producer, total) {
     if (stable < 3) continue;
     const before = producer.pulls,
       began = performance.now();
-    await delay(50);
+    // Timer scheduling can resume before the requested monotonic duration elapses.
+    do {
+      await delay(Math.max(1, 50 - (performance.now() - began)));
+    } while (performance.now() - began < 50);
     assert.equal(producer.retired, false);
     if (producer.pulls !== before) {
       stable = 0;

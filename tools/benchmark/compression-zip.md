@@ -52,8 +52,41 @@ exact allocation peak.
 
 The report captures exact input and source hashes. A separate
 `source-integrity.json` confirms those definitions remained unchanged through
-execution. Check both artifacts and the command exit status. The current command
-has no large ZIP pressure probe; its observations establish neither large-archive
-backpressure nor calibrated overhead, five independent repetitions or a one-hour
-soak. Reports remain `FUNCTIONAL_PROBE`, `measured:false` and `releaseGate:false`.
+execution. Check both artifacts and the command exit status. Reports remain
+`FUNCTIONAL_PROBE`, `measured:false` and `releaseGate:false`; a short sample does
+not establish calibrated overhead, five repetitions or a one-hour soak.
+
+## Separate 8 MiB pressure probes
+
+After micro timing ends, each profile runs creation and extraction probes. A
+shared deterministic 64 KiB fixture block is repeated lazily in 4096-byte pieces;
+the plaintext is never collected. The existing default byte, expansion and
+five-second operation limits remain unchanged. No archive or entry is written
+to disk.
+
+Creation consumes the real ZIP stream until at least 64 KiB of compressed output
+has arrived. The consumer then holds while the actual input producer remains
+unfinished. Several stable observations precede a hold of at least 50 ms; any
+producer progress restarts settling. After resuming, all input bytes and the
+source's finalization must reconcile. The bounded compressed archive is retained
+in harness memory for independent streaming yauzl content validation. Its actual
+size is reported explicitly. This validation buffer is additional harness work,
+not a claim that ZIP creation itself requires whole-archive buffering.
+
+The extraction probe prepares a separate fixed-timestamp native archive lazily.
+Its bytes are identical across the four profiles. ZIP central-directory access
+buffers the bounded compressed input before the first entry. A harness-owned
+Readable observes the facade's output boundary and pauses the consumer before
+all entry bytes have arrived. That output-boundary plateau cannot establish the
+size or behavior of opaque upstream codec buffers. Both stream completeness and
+the full plaintext digest must pass after resumption.
+
+Known input/output Readable queues and resident validation/fixture archive bytes
+are reported separately. These are boundary observations, not exact total memory
+peaks. Probe byte throughput includes the consumer hold. Separate lifecycle CPU
+and RSS include fixture encoding, validation, copies, probes, export and cleanup;
+the micro timing resource window excludes the probes. Neither resource window
+isolates standalone codec cost. Tiny healthy public operations after each probe
+verify that the existing single-operation lane was released.
+
 The existing GZIP/GUNZIP command retains its separate corpus and pressure probes.

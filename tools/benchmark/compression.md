@@ -38,6 +38,9 @@ samples in all four profiles. The original ZIP entry/CRC/cross-library
 verification remains unchanged and outside sampling. ZIP timing is explicitly
 unsupported, rather than implied by a general measured report.
 
+Use the separate [ZIP stream comparison](compression-zip.md) for ZIP sampling and
+its bounded creation/extraction pressure probes.
+
 Every callback records actual first input/output byte, complete stream duration,
 compressed and uncompressed byte counts, actual ratio, source/consumer pulls,
 maximum observed boundary chunks, digest and producer retirement. Stream bytes/s

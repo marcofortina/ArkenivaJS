@@ -78,6 +78,10 @@ jobs:
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:pdf
         env:
           ARKENIVA_PDF_BENCHMARK_DISPOSABLE: '1'
+      - name: Verify ZIP stream observations and bounded archive pressure
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:compression-zip
+        env:
+          ARKENIVA_COMPRESSION_BENCHMARK_DISPOSABLE: '1'
       - name: Verify fresh mTLS sessions and independent peer revocation policy
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:mtls
         env:
