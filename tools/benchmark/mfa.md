@@ -123,7 +123,16 @@ offers/second it declares twenty slots, with the existing two warmups and
 preflight security/replay checks. It reuses the fixed-offer scheduler used
 by the CSRF comparison. Input preparation and verification share one
 admission slot; saturated or late slots are counted and discarded without
-queueing, retries or catch-up work. The same rate applies to all modes.
+queueing, retries or catch-up work. The same rate applies to all modes. Each offered-mode coordinator
+binds an OS-assigned loopback frontend port and passes that exact origin
+through the browser and WebAuthn service settings. Independent offered
+coordinators can therefore use separate listeners without weakening
+origin verification. Run each concurrent coordinator with its own disposable
+Chromium process and CDP endpoint to keep virtual authenticators physically
+separate. Legacy serial modes retain port 19377. Concurrent
+probes still require an operator-owned resource budget, isolated SQL
+fixtures, separate evidence directories and explicit shared-resource
+qualification; they do not establish dedicated-runner performance.
 
 Verification-only latency excludes input preparation; the load profile
 also retains end-to-end preparation/verification samples, offered/completed

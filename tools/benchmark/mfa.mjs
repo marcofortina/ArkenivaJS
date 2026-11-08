@@ -27,10 +27,10 @@ assert.ok(
 );
 await assert.rejects(stat(output), { code: 'ENOENT' });
 await mkdir(output, { mode: 0o700 });
-const origin = 'http://localhost:19377',
-  client = await readFile(
-    new URL('../dist/bundle/index.umd.min.js', import.meta.resolve('@simplewebauthn/browser')),
-  );
+let origin;
+const client = await readFile(
+  new URL('../dist/bundle/index.umd.min.js', import.meta.resolve('@simplewebauthn/browser')),
+);
 const frontend = createServer((request, response) => {
   response.setHeader('cache-control', 'no-store');
   response.setHeader('x-content-type-options', 'nosniff');
@@ -126,7 +126,8 @@ const gitSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding:
 const workingTreeDirty =
   execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim().length > 0;
 try {
-  await listen(frontend, 19377);
+  await listen(frontend, plan.offeredRate === undefined ? 19377 : 0);
+  origin = 'http://localhost:' + frontend.address().port;
   await listen(collector, 0);
   const collectorUrl = 'http://127.0.0.1:' + collector.address().port;
   for (const { mode } of runOrder(1, 137)) {
