@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it> -->
 
-# Direct HTTPS HTTP/1.1 JSON128B smoke
+# Direct HTTPS HTTP/1.1 JSON128B comparisons
 
 This explicit, bounded R6 selection reuses the existing HTTP comparison worker,
 Go k6 load generator, exact JSON response, four profiles, resource observations
@@ -15,13 +15,27 @@ ARKENIVA_HTTP_TLS_BENCHMARK_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-fou
 ```
 
 Existing plain HTTP campaign, pilot, smoke and soak defaults and report fields
-remain unchanged. This new selection supports only one smoke: each profile has
+remain unchanged. The smoke selection gives each profile
 one second of warmup and three measured seconds, offering 50 JSON requests per
 second with at most 25 virtual users. Actual completed counts are reconciled
 rather than inferred from the offered rate. Authentication and database routes
 receive no measured requests. Server process CPU/RSS include the existing idle
 security/database fixture machinery; they are not attributed to a tenant or to
 an empty HTTP-only process. Anonymous requests must not produce tenant meters.
+
+A separate explicit pilot uses the same TLS, response, trust controls and
+four-mode workload with 60 seconds of warmup and 180 measured seconds per profile:
+
+```sh
+ARKENIVA_HTTP_TLS_BENCHMARK_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation http /private/https-pilot --pilot-https
+```
+
+The pilot additionally requires the existing clean committed checkout, pinned
+Node 24 runner, disposable VM marker, fixture metadata, disk-space and affinity
+policy used by the plain HTTP pilot. It performs exactly one paired trial,
+retains raw JSON/CSV and reports `NOT_CALIBRATED`, no confidence interval and no
+release verdict. It does not start five repetitions or a one-hour soak; those
+TLS selections remain rejected, including through the programmatic entry point.
 
 Native Fastify HTTPS and framework direct HTTPS share one temporary EC P-256
 certificate, its exact localhost identity and minimum TLS 1.3 policy. The private
@@ -77,8 +91,9 @@ The handshake trend includes zero-valued observations for reused connections;
 positive-duration observations are not a handshake count. Actual server
 handshake counters remain separate. Resource observations cover the server
 process, not Go load CPU/RSS, the collector or database server. No HTTP/2/fallback,
-sustained HTTPS pilot, calibrated overhead, repeated release acceptance or
-one-hour soak is claimed; `releaseGate` remains `false`.
+calibrated overhead, repeated release acceptance or one-hour soak is claimed.
+A pilot remains one sustained observation, with no production-capacity or
+regression verdict; `releaseGate` remains `false`.
 
 With those fixture variables set, the permanent integration test is explicit:
 

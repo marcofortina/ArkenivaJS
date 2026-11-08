@@ -62,13 +62,14 @@ export function parseHttpBenchmarkArguments(args) {
         '--smoke-https',
         '--smoke-http2',
         '--smoke-http1-fallback',
+        '--pilot-https',
+        '--pilot-http2',
+        '--pilot-http1-fallback',
       ].includes(args[1]),
     );
-  if (args[1] === '--smoke-https')
-    return { directory: args[0], policy: 'smoke', transport: 'https' };
-  if (args[1] === '--smoke-http2')
-    return { directory: args[0], policy: 'smoke', transport: 'http2' };
-  if (args[1] === '--smoke-http1-fallback')
-    return { directory: args[0], policy: 'smoke', transport: 'http1-fallback' };
+  for (const transport of ['https', 'http2', 'http1-fallback'])
+    for (const policy of ['smoke', 'pilot'])
+      if (args[1] === '--' + policy + '-' + transport)
+        return { directory: args[0], policy, transport };
   return { directory: args[0], policy: args[1]?.slice(2) ?? 'campaign' };
 }

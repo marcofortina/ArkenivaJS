@@ -8,6 +8,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runHttpBenchmark } from '../http.mjs';
 import { pairedComparison, runOrder } from '../http-analysis.mjs';
 import {
   httpBenchmarkPolicy,
@@ -92,27 +93,55 @@ test('The CLI requires an explicit pilot option and rejects ambiguous policy arg
     assert.throws(() => parseHttpBenchmarkArguments(args));
 });
 
+test('Explicit TLS pilot selections keep one four-mode sustained trial and reject deferred TLS policies', async () => {
+  for (const transport of ['https', 'http2', 'http1-fallback']) {
+    const selected = parseHttpBenchmarkArguments(['/owned/evidence', '--pilot-' + transport]);
+    assert.deepEqual(selected, { directory: '/owned/evidence', policy: 'pilot', transport });
+    const plan = httpBenchmarkPolicy(selected.policy);
+    assert.equal(plan.warmupSeconds, 60);
+    assert.equal(plan.measuredSeconds, 180);
+    assert.equal(plan.repeats, 1);
+    assert.equal(plan.order.length, 4);
+    for (const policy of ['campaign', 'soak']) {
+      assert.throws(() =>
+        parseHttpBenchmarkArguments(['/owned/evidence', '--' + policy + '-' + transport]),
+      );
+      await assert.rejects(
+        runHttpBenchmark('/owned/evidence', policy, transport),
+        /Direct HTTPS supports only bounded smoke or single pilot policies/,
+      );
+    }
+  }
+});
+
 test('A pilot refuses missing disposable fixtures before creating report artifacts', () => {
   const directory = mkdtempSync(join(tmpdir(), 'arkenivajs-http-pilot-'));
   try {
     const output = join(directory, 'uncreated-report');
-    const result = spawnSync(
-      process.execPath,
-      [fileURLToPath(new URL('../http.mjs', import.meta.url)), output, '--pilot'],
-      {
-        env: { PATH: process.env.PATH },
-        encoding: 'utf8',
-        timeout: 10000,
-      },
-    );
-    assert.equal(result.error, undefined);
-    assert.equal(result.status, 1);
-    assert.equal(result.stdout, '');
-    assert.match(
-      result.stderr,
-      /^The HTTP benchmark failed; inspect the protected external artifacts\n$/,
-    );
-    assert.equal(existsSync(output), false);
+    for (const selector of [
+      '--pilot',
+      '--pilot-https',
+      '--pilot-http2',
+      '--pilot-http1-fallback',
+    ]) {
+      const result = spawnSync(
+        process.execPath,
+        [fileURLToPath(new URL('../http.mjs', import.meta.url)), output, selector],
+        {
+          env: { PATH: process.env.PATH },
+          encoding: 'utf8',
+          timeout: 10000,
+        },
+      );
+      assert.equal(result.error, undefined);
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, '');
+      assert.match(
+        result.stderr,
+        /^The HTTP benchmark failed; inspect the protected external artifacts\n$/,
+      );
+      assert.equal(existsSync(output), false);
+    }
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

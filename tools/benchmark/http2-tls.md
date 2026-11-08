@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it> -->
 
-# Secure HTTP/2 and HTTP/1.1 fallback JSON128B smoke
+# Secure HTTP/2 and HTTP/1.1 fallback comparisons
 
 These two explicit R6 selections reuse the [direct HTTPS fixture and safety
 policy](http-tls.md), existing Fastify/framework server worker, exact response,
@@ -20,6 +20,21 @@ The fallback selection changes the load client's requested protocol, while the
 server remains HTTP/2 capable. Each profile has one second of warmup and three
 measured seconds of public JSON128B load at 50 offered requests/second. Existing
 plain HTTP and HTTPS/H1 selections, defaults and report fields are preserved.
+
+The explicit single-trial pilot selections keep the same secure listeners and
+all protocol/trust controls, with 60 seconds of warmup and 180 measured seconds
+per profile:
+
+```sh
+ARKENIVA_HTTP_TLS_BENCHMARK_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation http /private/http2-pilot --pilot-http2
+ARKENIVA_HTTP_TLS_BENCHMARK_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation http /private/http1-fallback-pilot --pilot-http1-fallback
+```
+
+They require the [same pinned clean VM and fixture policy](http-tls.md) as the
+HTTPS pilot. Each protocol has one independent four-profile trial; results from
+the two protocols must not be combined into paired repetitions. Raw JSON/CSV,
+`NOT_CALIBRATED`, absent confidence intervals and `releaseGate:false` remain
+explicit. Five-repeat TLS campaigns and one-hour TLS soak selections are rejected.
 
 Every listener first receives independent native Node controls for **both**
 protocols against that same listener instance and certificate. The HTTP/2

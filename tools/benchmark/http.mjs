@@ -274,11 +274,14 @@ export async function runHttpBenchmark(path, policy = 'campaign', transport = 'h
     expectedHttpVersion = expectedHttp2 ? '2.0' : '1.1',
     selectedRoutes = https ? ['json'] : routes;
   if (https) {
-    assert.equal(policy, 'smoke', 'Direct HTTPS currently supports only the bounded smoke policy');
+    assert.ok(
+      ['smoke', 'pilot'].includes(policy),
+      'Direct HTTPS supports only bounded smoke or single pilot policies',
+    );
     assert.equal(
       process.env.ARKENIVA_HTTP_TLS_BENCHMARK_DISPOSABLE,
       '1',
-      'HTTPS smoke requires an explicitly disposable measurement environment',
+      'HTTPS requires an explicitly disposable measurement environment',
     );
   }
   assert.equal(process.env.ARKENIVA_POSTGRES_DISPOSABLE, '1');
