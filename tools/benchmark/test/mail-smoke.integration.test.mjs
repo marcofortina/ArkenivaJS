@@ -26,7 +26,9 @@ test(
       const encoded = await readFile(join(output, 'report.json'), 'utf8'),
         report = JSON.parse(encoded),
         protocol = JSON.parse(await readFile(join(output, 'protocol-observation.json'), 'utf8'));
-      assert.equal(report.measured, true);
+      assert.equal(report.measured, false);
+      assert.equal(report.timed, true);
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
       assert.equal(report.collector.inputOccurrences, 0);
@@ -35,7 +37,9 @@ test(
       let accepted = 0,
         attachmentTotal = 0;
       for (const row of report.records) {
-        assert.equal(row.measured, true);
+        assert.equal(row.measured, false);
+        assert.equal(row.timed, true);
+        assert.equal(row.classification, 'FUNCTIONAL_PROBE');
         assert.ok(row.resource.elapsedMs > 0);
         assert.equal(row.records.length, 1);
         const measured = row.records[0],

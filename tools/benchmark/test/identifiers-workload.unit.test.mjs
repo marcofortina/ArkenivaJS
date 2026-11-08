@@ -65,7 +65,9 @@ test(
         maxBuffer: 1048576,
       });
       const sample = JSON.parse(await readFile(join(measured, 'report.json'), 'utf8'));
-      assert.equal(sample.measured, true);
+      assert.equal(sample.measured, false);
+      assert.equal(sample.timed, true);
+      assert.equal(sample.classification, 'FUNCTIONAL_PROBE');
       assert.equal(sample.releaseGate, false);
       for (const row of sample.records) {
         assert.equal(row.records.length, 7);

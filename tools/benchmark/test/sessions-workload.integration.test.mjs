@@ -102,7 +102,9 @@ test(
         });
         const encoded = await readFile(join(output, 'report.json'), 'utf8'),
           report = JSON.parse(encoded);
-        assert.equal(report.measured, measured);
+        assert.equal(report.measured, false);
+        assert.equal(report.timed, measured);
+        assert.equal(report.classification, 'FUNCTIONAL_PROBE');
         assert.equal(report.releaseGate, false);
         assert.equal(report.records.length, 4);
         assert.ok(report.collector.receivedBodies >= 2);

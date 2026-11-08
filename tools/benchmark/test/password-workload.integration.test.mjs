@@ -76,7 +76,9 @@ test(
             completedStoreCalls: 30,
             releaseGate: false,
           });
-        assert.equal(report.measured, measured);
+        assert.equal(report.measured, false);
+        assert.equal(report.timed, measured);
+        assert.equal(report.classification, 'FUNCTIONAL_PROBE');
         assert.equal(report.releaseGate, false);
         assert.equal(report.records.length, 4);
         assert.equal(report.collector.inputOccurrences, 0);

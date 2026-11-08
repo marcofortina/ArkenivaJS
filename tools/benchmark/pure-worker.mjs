@@ -217,7 +217,10 @@ async function run({ mode, fixture, measure, endpoint }, adapter) {
     return {
       mode,
       nodeVersion: process.version,
-      measured: measure,
+      // Qualification does not control workload execution or its mandatory checks.
+      classification: 'FUNCTIONAL_PROBE',
+      measured: false,
+      timed: measure && records.some((record) => record.sampleCount > 0),
       releaseGate: false,
       verification,
       ...(completion === undefined ? {} : { completion }),

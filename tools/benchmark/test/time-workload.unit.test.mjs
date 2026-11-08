@@ -44,7 +44,9 @@ test(
         });
         const encoded = await readFile(join(output, 'report.json'), 'utf8'),
           report = JSON.parse(encoded);
-        assert.equal(report.measured, mode === '--smoke');
+        assert.equal(report.measured, false);
+        assert.equal(report.timed, mode === '--smoke');
+        assert.equal(report.classification, 'FUNCTIONAL_PROBE');
         assert.equal(report.releaseGate, false);
         assert.deepEqual(report.records.map((row) => row.mode).sort(), [
           'BASELINE',

@@ -48,7 +48,9 @@ test(
         });
         const report = JSON.parse(await readFile(join(output, 'report.json'), 'utf8')),
           wire = JSON.parse(await readFile(join(output, 'protocol-observation.json'), 'utf8'));
-        assert.equal(report.measured, mode === '--smoke');
+        assert.equal(report.measured, false);
+        assert.equal(report.timed, mode === '--smoke');
+        assert.equal(report.classification, 'FUNCTIONAL_PROBE');
         assert.equal(report.releaseGate, false);
         assert.equal(report.records.length, 4);
         assert.equal(report.collector.inputOccurrences, 0);

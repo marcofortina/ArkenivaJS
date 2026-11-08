@@ -24,7 +24,9 @@ test(
       );
       const encoded = await readFile(join(output, 'report.json'), 'utf8'),
         report = JSON.parse(encoded);
-      assert.equal(report.measured, true);
+      assert.equal(report.measured, false);
+      assert.equal(report.timed, true);
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
       assert.equal(report.collector.inputOccurrences, 0);
@@ -86,7 +88,9 @@ test(
       const encoded = await readFile(join(output, 'report.json'), 'utf8'),
         report = JSON.parse(encoded);
       assert.equal(report.scenarioId, 'socket-unix-independent-client-lifecycle');
-      assert.equal(report.measured, true);
+      assert.equal(report.measured, false);
+      assert.equal(report.timed, true);
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
       assert.equal(report.releaseGate, false);
       assert.equal(report.inputs.sampledTransport, 'unix');
       assert.equal(report.inputs.sampledPayloadBytes, 4096);
@@ -174,7 +178,9 @@ test(
       const encoded = await readFile(join(output, 'report.json'), 'utf8'),
         report = JSON.parse(encoded);
       assert.equal(report.scenarioId, 'socket-tls-independent-client-lifecycle');
-      assert.equal(report.measured, true);
+      assert.equal(report.measured, false);
+      assert.equal(report.timed, true);
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
       assert.equal(report.releaseGate, false);
       assert.equal(report.inputs.sampledTransport, 'tls');
       assert.equal(report.inputs.sampledPayloadBytes, 64);
@@ -293,7 +299,9 @@ test(
       const encoded = await readFile(join(output, 'report.json'), 'utf8'),
         report = JSON.parse(encoded);
       assert.equal(report.scenarioId, 'socket-tcp64k-independent-client-lifecycle');
-      assert.equal(report.measured, true);
+      assert.equal(report.measured, false);
+      assert.equal(report.timed, true);
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
       assert.equal(report.releaseGate, false);
       assert.equal(report.inputs.sampledTransport, 'tcp');
       assert.equal(report.inputs.sampledPayloadBytes, 65536);
@@ -377,7 +385,9 @@ test(
       const encoded = await readFile(join(output, 'report.json'), 'utf8'),
         report = JSON.parse(encoded);
       assert.equal(report.scenarioId, 'socket-udp-independent-client-lifecycle');
-      assert.equal(report.measured, true);
+      assert.equal(report.measured, false);
+      assert.equal(report.timed, true);
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
       assert.equal(report.releaseGate, false);
       assert.equal(report.inputs.sampledTransport, 'udp');
       assert.equal(report.inputs.sampledPayloadBytes, 256);

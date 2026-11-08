@@ -93,7 +93,9 @@ test(
         report = JSON.parse(encoded);
       assert.equal((await stat(reportFile)).mode & 0o777, 0o600);
       assert.equal(report.scenarioId, 'upload-large-file-streaming-probe');
-      assert.equal(report.measured, true);
+      assert.equal(report.measured, false);
+      assert.equal(report.timed, true);
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
       assert.equal(report.releaseGate, false);
       assert.equal(report.profileTimeoutMs, 120000);
       assert.equal(report.inputs.fileBytes, fileBytes);

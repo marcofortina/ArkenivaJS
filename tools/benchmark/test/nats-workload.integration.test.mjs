@@ -99,14 +99,18 @@ test(
       );
       const encoded = await readFile(join(output, 'report.json'), 'utf8'),
         report = JSON.parse(encoded);
-      assert.equal(report.measured, true);
+      assert.equal(report.measured, false);
+      assert.equal(report.timed, true);
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
       assert.equal(report.collector.inputOccurrences, 0);
       assert.ok(report.collector.receivedBodies >= 2);
       assert.doesNotMatch(encoded, /owned-nats-private-|127\.0\.0\.1|localhost/);
       for (const row of report.records) {
-        assert.equal(row.measured, true);
+        assert.equal(row.measured, false);
+        assert.equal(row.timed, true);
+        assert.equal(row.classification, 'FUNCTIONAL_PROBE');
         assert.ok(row.resource.elapsedMs > 0);
         assert.equal(row.records.length, 1);
         const measured = row.records[0],

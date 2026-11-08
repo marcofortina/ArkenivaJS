@@ -188,7 +188,12 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
           child.send({ mode, fixture, measure: args[0] === '--smoke', endpoint });
         });
       assert.equal(result.mode, mode);
-      records.push(result);
+      records.push({
+        ...result,
+        classification: 'FUNCTIONAL_PROBE',
+        measured: false,
+        timed: args[0] === '--smoke' && result.records.some((record) => record.sampleCount > 0),
+      });
     }
     const sourceFilesSha256 = {};
     const sourceDigest = async (name) => {
@@ -231,7 +236,9 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
           .length > 0,
       sourceFilesSha256,
       nodeVersion: process.version,
-      measured: args[0] === '--smoke',
+      classification: 'FUNCTIONAL_PROBE',
+      measured: false,
+      timed: records.some((record) => record.timed),
       releaseGate: false,
       repetitions: 1,
       hardware: {
@@ -264,7 +271,9 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
     console.log(
       JSON.stringify({
         status: 'PASS',
+        classification: report.classification,
         measured: report.measured,
+        timed: report.timed,
         releaseGate: false,
         profiles: records.length,
         report: resolve(directory, 'report.json'),
