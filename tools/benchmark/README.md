@@ -16,6 +16,11 @@ iteration counts and timing boundaries remain unchanged; each local report keeps
 The [HTTPS tenant-routing verification](routing.md) checks authenticated local
 dispatch, private capability discovery and actual parented technical usage.
 
+The [authenticated routing lookup comparison](routing-lookup.md) checks native
+Map and public metadata resolution against the same live tenant authority.
+Its bounded sampler retains actual 256-lookup batch distributions and complete
+result checks; it establishes no individual lookup percentile or release budget.
+
 The [HTTPS GraphQL verification](graphql.md) checks native and public authenticated
 queries, guarded properties, tenant-bound idempotency and actual technical usage.
 
