@@ -7,7 +7,7 @@ import { mkdtemp, readFile, stat, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
+import { setTimeout as delay, setImmediate } from 'node:timers/promises';
 import { createServer } from 'node:https';
 import { createHttpTlsFixture } from '../http-tls.mjs';
 import {
@@ -154,6 +154,36 @@ test('GraphQL offers retain actual successes and failures without retrying work'
   );
   assert.equal(result.pending, 0);
   assert.equal(result.schedulingDrops + result.saturationDrops, 0);
+});
+
+test('Early timer wakes cannot advance GraphQL offers or shorten the complete measurement window', async () => {
+  let now = 0,
+    waits = 0;
+  const calls = [];
+  const result = await graphqlSustainedOffers(
+    (index) => {
+      calls.push({ index, at: now });
+    },
+    { rate: 10, seconds: 1, concurrency: 1 },
+    undefined,
+    {
+      now: () => now,
+      async wait(milliseconds) {
+        assert.ok(++waits < 50, 'Deadline waiting must remain bounded for this progressing clock');
+        await setImmediate();
+        now += Math.max(0, milliseconds - 0.25);
+        await setImmediate();
+      },
+    },
+  );
+  assert.equal(result.completed, 10);
+  for (const name of ['errors', 'schedulingDrops', 'saturationDrops', 'pending'])
+    assert.equal(result[name], 0);
+  assert.ok(
+    calls.every((call) => call.at >= call.index * 100),
+    'No callback may precede its fixed offered slot',
+  );
+  assert.ok(result.elapsedMs >= 1000, 'The complete nominal window must elapse');
 });
 
 test('GraphQL concurrency saturation is visible and cannot become a hidden work queue', async () => {

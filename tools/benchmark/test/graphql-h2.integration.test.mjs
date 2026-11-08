@@ -241,6 +241,7 @@ for (const transport of ['http2', 'http1-fallback'])
         assert.equal(report.timed, true);
         assert.equal(report.releaseGate, false);
         assert.equal(report.measurement.completed, 2);
+        assert.ok(report.measurement.elapsedMs >= 1000);
         assert.equal(report.measurement.client.requestsClosed, 2);
         assert.equal(report.measurement.client.socketsClosed, 2);
         assert.equal(report.measurement.serverWire.successfulHandshakes, 2);

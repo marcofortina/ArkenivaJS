@@ -149,7 +149,10 @@ export async function graphqlSustainedOffers(
   work,
   { rate, seconds, concurrency, load = 'open', maxObservations = 200000 },
   raw,
+  dependencies = {},
 ) {
+  const now = dependencies.now ?? (() => performance.now()),
+    wait = dependencies.wait ?? delay;
   assert.ok(validConcurrency(concurrency));
   assert.ok(Number.isSafeInteger(seconds) && seconds >= 0 && seconds <= 180);
   assert.ok(['open', 'closed'].includes(load));
@@ -170,8 +173,16 @@ export async function graphqlSustainedOffers(
     startedOperations = 0,
     peakInFlight = 0,
     completedAfterWindow = 0;
-  const started = performance.now(),
+  const started = now(),
     deadline = started + seconds * 1000;
+  // Native timers may wake early; preserve offered slots and the complete window.
+  const waitUntil = async (due) => {
+    let remaining = due - now();
+    while (remaining > 0) {
+      await wait(Math.ceil(remaining));
+      remaining = due - now();
+    }
+  };
   const run = (index, clientIndex) => {
     if (startedOperations >= maximumOperations) {
       fatal ??= Object.assign(new Error('The GraphQL observation capacity is exhausted'), {
@@ -181,13 +192,13 @@ export async function graphqlSustainedOffers(
     }
     startedOperations++;
     if (clientOperations) clientOperations[clientIndex]++;
-    const began = performance.now(),
+    const began = now(),
       tenantIndex = index % 2;
     const task = Promise.resolve()
       .then(() => work(index, tenantIndex))
       .then(
         () => {
-          const ended = performance.now(),
+          const ended = now(),
             elapsedMs = ended - began;
           latencies.push(elapsedMs);
           if (ended > deadline) completedAfterWindow++;
@@ -195,11 +206,11 @@ export async function graphqlSustainedOffers(
         },
         () => {
           errors++;
-          if (performance.now() > deadline) completedAfterWindow++;
+          if (now() > deadline) completedAfterWindow++;
           raw?.append({
             index,
             tenantIndex,
-            elapsedMs: performance.now() - began,
+            elapsedMs: now() - began,
             error: 'operation',
           });
         },
@@ -218,8 +229,8 @@ export async function graphqlSustainedOffers(
     for (let index = 0; index < offered; index++) {
       if (fatal) break;
       const due = started + (index * 1000) / rate;
-      if (due > performance.now()) await delay(due - performance.now());
-      if (performance.now() - due > 1000 / rate) {
+      await waitUntil(due);
+      if (now() - due > 1000 / rate) {
         schedulingDrops++;
         continue;
       }
@@ -229,20 +240,19 @@ export async function graphqlSustainedOffers(
       }
       void run(index);
     }
-    const remaining = deadline - performance.now();
-    if (!fatal && remaining > 0) await delay(remaining);
+    if (!fatal) await waitUntil(deadline);
   } else {
     let index = 0;
     await Promise.all(
       Array.from({ length: concurrency }, async (_value, clientIndex) => {
-        while (!fatal && performance.now() < deadline) await run(index++, clientIndex);
+        while (!fatal && now() < deadline) await run(index++, clientIndex);
       }),
     );
     offered = startedOperations;
   }
   await Promise.all(pending);
   if (fatal) throw fatal;
-  const ended = performance.now(),
+  const ended = now(),
     elapsedMs = ended - started;
   assert.equal(startedOperations, latencies.length + errors);
   return {
