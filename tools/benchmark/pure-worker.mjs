@@ -45,6 +45,12 @@ export function runPureWorker(adapter) {
 async function run({ mode, fixture, measure, endpoint }, adapter) {
   assert.ok(['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED'].includes(mode));
   assert.equal(typeof measure, 'boolean');
+  const standardSamplingRatio =
+    adapter.standardSamplingRatio === undefined ? 1 : adapter.standardSamplingRatio;
+  assert.ok(
+    standardSamplingRatio === 0.1 || standardSamplingRatio === 1,
+    'Standard sampling must be 0.1 or the existing diagnostic ratio of 1',
+  );
   let app, telemetry, service, disposeFramework;
   const sink = new Writable({
     write(_chunk, _encoding, done) {
@@ -95,7 +101,12 @@ async function run({ mode, fixture, measure, endpoint }, adapter) {
         ...(security ? { security } : {}),
         ...(metering ? { metering } : {}),
         ...(mode === 'STANDARD' || mode === 'DETAILED'
-          ? { telemetry: { mode: mode.toLowerCase(), samplingRatio: 1 } }
+          ? {
+              telemetry: {
+                mode: mode.toLowerCase(),
+                samplingRatio: mode === 'DETAILED' ? 1 : standardSamplingRatio,
+              },
+            }
           : {}),
         plugins,
       });
