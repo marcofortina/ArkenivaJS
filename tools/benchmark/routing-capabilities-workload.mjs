@@ -6,6 +6,8 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { request } from 'node:https';
 import { Writable } from 'node:stream';
+import { isAbsolute } from 'node:path';
+import { TextDecoder } from 'node:util';
 import Fastify from 'fastify';
 import canonicalize from 'canonicalize';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -127,7 +129,12 @@ async function nativeCapabilities(fixture, corpus) {
   });
   try {
     const address = await server.listen({ host: '127.0.0.1', port: 0 });
-    return { api: { address: () => address }, providerLoads: () => 0, close: () => server.close() };
+    return {
+      api: { address: () => address },
+      httpServer: server.server,
+      providerLoads: () => 0,
+      close: () => server.close(),
+    };
   } catch (error) {
     await server.close();
     throw error;
@@ -135,12 +142,51 @@ async function nativeCapabilities(fixture, corpus) {
 }
 
 /** Execute the stock reference or public plugin, without copying the framework resolver. */
-export async function createRoutingCapabilitiesServer(fixture, mode, visible) {
-  assert.ok(['BASELINE', 'FRAMEWORK'].includes(mode));
+export function createCapabilityLogSink(privateValues) {
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let tail = '',
+    violations = 0;
+  const check = (text) => {
+    const combined = tail + text;
+    assertRoutingPrivacy(combined, privateValues);
+    tail = combined.slice(-Math.max(...privateValues.map((value) => value.length)));
+  };
+  const destination = new Writable({
+    write(chunk, _encoding, done) {
+      try {
+        assert.ok(chunk.length <= 65536);
+        check(decoder.decode(chunk, { stream: true }));
+      } catch {
+        violations++;
+      }
+      done();
+    },
+  });
+  return {
+    destination,
+    finish() {
+      try {
+        check(decoder.decode());
+      } catch {
+        violations++;
+      }
+      tail = '';
+      assert.equal(violations, 0, 'Private input or invalid UTF8 reached discovery logs');
+    },
+  };
+}
+
+export async function createRoutingCapabilitiesServer(fixture, mode, visible, options = {}) {
+  assert.ok(['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED'].includes(mode));
+  const instrumented = ['STANDARD', 'DETAILED'].includes(mode);
+  if (instrumented) {
+    assert.ok(isAbsolute(options.workspace));
+    assert.equal(typeof options.endpoint, 'string');
+  }
   const corpus = routingCapabilitiesCorpus(fixture, visible);
   if (mode === 'BASELINE') return { ...(await nativeCapabilities(fixture, corpus)), ...corpus };
   const [
-    { createApplication },
+    { createApplication, COMPONENTS },
     { apiPlugin },
     { securityPlugin },
     { loggingPlugin },
@@ -152,24 +198,14 @@ export async function createRoutingCapabilitiesServer(fixture, mode, visible) {
     import('@arkenivajs/logging'),
     import('@arkenivajs/tenant-routing'),
   ]);
+  const observers = instrumented
+    ? await Promise.all([import('@arkenivajs/telemetry'), import('@arkenivajs/metering')])
+    : [];
   let app,
-    loads = 0,
-    violations = 0,
-    tail = '';
+    loads = 0;
   const privateValues = routingSustainedPrivateValues(fixture),
-    sink = new Writable({
-      write(chunk, _encoding, done) {
-        try {
-          assert.ok(chunk.length <= 65536);
-          const text = tail + chunk.toString('utf8');
-          assertRoutingPrivacy(text, privateValues);
-          tail = text.slice(-Math.max(...privateValues.map((value) => value.length)));
-        } catch {
-          violations++;
-        }
-        done();
-      },
-    });
+    logs = createCapabilityLogSink(privateValues),
+    sink = logs.destination;
   try {
     app = await createApplication({
       service: { name: 'routing-capabilities-comparison', version: '1.0.0', environment: 'test' },
@@ -180,6 +216,12 @@ export async function createRoutingCapabilitiesServer(fixture, mode, visible) {
         tls: { privateKeyFile: fixture.privateKeyFile, certificateFile: fixture.certificateFile },
       },
       security: { issuer: fixture.issuer, audience: fixture.audience, algorithms: ['RS256'] },
+      ...(instrumented
+        ? {
+            telemetry: { mode: mode.toLowerCase(), samplingRatio: mode === 'STANDARD' ? 0.1 : 1 },
+            metering: { enabled: true, exporter: 'jsonl', path: 'usage.jsonl' },
+          }
+        : {}),
       plugins: [
         loggingPlugin({ destination: sink }),
         securityPlugin({
@@ -188,7 +230,24 @@ export async function createRoutingCapabilitiesServer(fixture, mode, visible) {
           authorizeTenant: (_identity, tenant) =>
             [fixture.tenant, fixture.otherTenant, fixture.emptyTenant].includes(tenant),
         }),
-        apiPlugin({ dependencies: ['security'] }),
+        ...(instrumented
+          ? [
+              observers[0].telemetryPlugin({
+                endpoint: options.endpoint,
+                allowInsecureLoopback: true,
+                exportIntervalMs: 60000,
+                exportTimeoutMs: 3000,
+                labelValues: { route: [capabilitiesPath, 'unmatched'] },
+              }),
+              observers[1].meteringPlugin({
+                workspace: options.workspace,
+                dependencies: ['telemetry'],
+              }),
+            ]
+          : []),
+        apiPlugin({
+          dependencies: ['security', ...(instrumented ? ['telemetry', 'metering'] : [])],
+        }),
         tenantRoutingPlugin({
           registry: {
             loadSnapshot: async () => {
@@ -206,11 +265,33 @@ export async function createRoutingCapabilitiesServer(fixture, mode, visible) {
     return {
       ...corpus,
       api: app.api,
+      httpServer: app.resolve(COMPONENTS.api).native().server,
       providerLoads: () => loads,
+      async instrumentation() {
+        if (!instrumented) return null;
+        const meter = app.resolve(COMPONENTS.meter);
+        await meter.flush();
+        await app.telemetry.flush();
+        const sdk = app.telemetry.stats(),
+          quality = meter.stats();
+        assert.equal(
+          sdk.droppedSpans +
+            sdk.droppedMetrics +
+            sdk.exportFailures +
+            sdk.activeSpans +
+            sdk.pendingSpans,
+          0,
+        );
+        assert.equal(sdk.spansStarted, sdk.spansEnded);
+        assert.ok(sdk.metricSeries > 0);
+        assert.deepEqual(meter.snapshot(), { activeSessions: 0, queueDepth: 0, dropped: 0 });
+        for (const key of ['dropped', 'failedExports', 'queueDepth']) assert.equal(quality[key], 0);
+        return { samplingRatio: mode === 'STANDARD' ? 0.1 : 1, sdk, meter: quality };
+      },
       async close() {
         try {
           await app.stop();
-          assert.equal(violations, 0, 'Private input reached discovery logs');
+          logs.finish();
         } finally {
           sink.destroy();
         }

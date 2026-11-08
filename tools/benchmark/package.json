@@ -127,7 +127,9 @@
     "routing-rollout": "node routing-rollout.mjs",
     "test:integration:routing-rollout": "node --test --test-concurrency=1 test/routing-rollout.integration.test.mjs",
     "graphql-subscription-shared": "node graphql-subscription-shared.mjs",
-    "test:integration:graphql-subscription-shared": "node --test --test-concurrency=1 test/graphql-subscription-shared.integration.test.mjs"
+    "test:integration:graphql-subscription-shared": "node --test --test-concurrency=1 test/graphql-subscription-shared.integration.test.mjs",
+    "routing-capabilities-sustained": "node routing-capabilities-sustained.mjs",
+    "test:integration:routing-capabilities-sustained": "node --test --test-concurrency=1 test/routing-capabilities-sustained.integration.test.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",
