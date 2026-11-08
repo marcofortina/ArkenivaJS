@@ -16,9 +16,11 @@ node scripts/check-packed-examples.mjs --example graphql
 ```
 
 The last command installs real framework archives in a private temporary
-consumer, recompiles the example and executes all example tests through public exports.
-No database, container engine, external identity provider or environment values
-are required. Temporary keys, files and listeners close in `finally`; bearer
+consumer, recompiles the example and executes its ordinary `test` suite through
+public exports. The [shared NATS integration suite](#shared-counter-delivery-with-core-nats)
+is selected separately with `--integration graphql`.
+The ordinary suite requires no database, container engine, external identity
+provider or environment values. Temporary keys, files and listeners close in `finally`; bearer
 assertions and private keys are never printed.
 
 An authenticated query with variable `id: "1"` selects a customer through an
