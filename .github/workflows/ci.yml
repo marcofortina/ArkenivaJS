@@ -42,6 +42,8 @@ jobs:
           ARKENIVA_TENANT_FILE_DISPOSABLE: '1'
       - name: Verify benchmark statistics and the synthetic identity fixture
         run: pnpm --filter @arkenivajs/benchmark-foundation test
+      - name: Verify authenticated native and public routing metadata lookups
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:routing-lookup
       - name: Verify opt-in native descendant resource accounting
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:supervised
       - name: Verify measured JSON operations and complete result accounting
