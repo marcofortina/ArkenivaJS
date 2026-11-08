@@ -375,6 +375,82 @@ test(
   },
 );
 
+for (const type of ['ping', 'pong'] as const) {
+  test(
+    `UTF8 heartbeat ${type} frames accept the byte boundary and reject one additional byte`,
+    { timeout: 10000 },
+    async () => {
+      const r = await runtime();
+      try {
+        const socket = await r.connect(),
+          envelope = Buffer.byteLength(JSON.stringify({ type, payload: { text: '' } })),
+          available = 1024 - envelope,
+          text = 'π'.repeat(Math.floor(available / 2)) + 'x'.repeat(available % 2),
+          accepted = JSON.stringify({ type, payload: { text } }),
+          oversized = JSON.stringify({ type, payload: { text: text + 'x' } });
+        assert.equal(Buffer.byteLength(accepted), 1024);
+        assert.equal(Buffer.byteLength(oversized), 1025);
+        assert.ok(oversized.length < 1024);
+        const acknowledged = once(socket, 'message');
+        r.sendTogether(socket, type === 'ping' ? [accepted] : [accepted, '{"type":"ping"}']);
+        assert.equal(JSON.parse(String((await acknowledged)[0])).type, 'pong');
+        await until(() => r.owners[0]!.stats().pendingFrames === 0);
+        assert.equal(r.allocated(), 0);
+
+        const rejected = once(socket, 'close');
+        socket.send(oversized);
+        const [code, reason] = await rejected;
+        assert.equal(code, 4400);
+        assert.equal(String(reason), 'EK_GQL_INPUT_LIMIT');
+        await r.owners[0]!.completion;
+        assert.equal(r.allocated(), 0);
+        assert.equal(r.active.size, 0);
+        assert.equal(r.owners[0]!.stats().pendingFrames, 0);
+        assert.equal(r.owners[0]!.stats().pendingWrites, 0);
+        assert.equal(r.owners[0]!.stats().wireOpen, false);
+        const response = await send(
+          r.f.origin,
+          { query: '{ ping }' },
+          { ca: r.ca, headers: { authorization: await r.f.token() } },
+        );
+        assert.deepEqual(response.json(), { data: { ping: 'pong' } });
+      } finally {
+        await r.close();
+      }
+    },
+  );
+}
+
+test(
+  'Native binary subscription frames cannot turn valid JSON into an admitted heartbeat',
+  { timeout: 10000 },
+  async () => {
+    const r = await runtime();
+    try {
+      const socket = await r.connect('tenant-a', false),
+        rejected = once(socket, 'close');
+      socket.send(Buffer.from('{"type":"ping"}'), { binary: true });
+      const [code, reason] = await rejected;
+      assert.equal(code, 4400);
+      assert.equal(String(reason), 'EK_GQL_SUBSCRIPTION');
+      await r.owners[0]!.completion;
+      assert.equal(r.allocated(), 0);
+      assert.equal(r.active.size, 0);
+      assert.equal(r.owners[0]!.stats().pendingFrames, 0);
+      assert.equal(r.owners[0]!.stats().pendingWrites, 0);
+      assert.equal(r.owners[0]!.stats().wireOpen, false);
+      const healthy = await r.connect();
+      start(healthy);
+      await until(() => r.allocated() === 1);
+      healthy.terminate();
+      await r.owners[1]!.completion;
+      assert.equal(r.closed(), 1);
+    } finally {
+      await r.close();
+    }
+  },
+);
+
 test(
   'An actual WSS owner abort retires the live source and preserves the unrelated HTTP listener',
   { timeout: 10000 },
