@@ -11,20 +11,18 @@ import { cpus, totalmem, release, platform, arch } from 'node:os';
 import { connectBrowser } from '../../examples/postgres/dist-test/browser/cdp.js';
 import { runOrder, pairedComparison } from './http-analysis.mjs';
 import { countSensitiveValues } from './mfa-privacy.mjs';
+import { mfaPlan } from './mfa-load-policy.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const args = process.argv.slice(2);
-assert.ok(
-  args.length === 2 && ['--smoke', '--full'].includes(args[0]),
-  'Use --smoke ABSOLUTE_OUTPUT or --full ABSOLUTE_OUTPUT',
-);
+const plan = mfaPlan(args);
 assert.equal(process.env.ARKENIVA_POSTGRES_DISPOSABLE, '1');
 assert.equal(process.env.ARKENIVA_WEBAUTHN_BROWSER_DISPOSABLE, '1');
 assert.ok(process.env.ARKENIVA_WEBAUTHN_BROWSER_URL);
-const output = join(await realpath(dirname(resolve(args[1]))), basename(args[1]));
+const output = join(await realpath(dirname(resolve(plan.output))), basename(plan.output));
 const outputRelative = relative(root, output);
 assert.ok(
-  isAbsolute(args[1]) && (outputRelative === '..' || outputRelative.startsWith('..' + sep)),
+  isAbsolute(plan.output) && (outputRelative === '..' || outputRelative.startsWith('..' + sep)),
   'Benchmark evidence must remain outside the product repository',
 );
 await assert.rejects(stat(output), { code: 'ENOENT' });
@@ -123,7 +121,7 @@ const readPrivacy = async (directory, fingerprints) => {
 };
 const results = [],
   startedAt = new Date().toISOString(),
-  full = args[0] === '--full';
+  full = plan.full;
 const gitSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
 const workingTreeDirty =
   execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim().length > 0;
@@ -167,6 +165,7 @@ try {
           ARKENIVA_MFA_WORKER_SETTINGS: JSON.stringify({
             mode,
             full,
+            offeredRate: plan.offeredRate,
             directory,
             origin,
             collector: collectorUrl,
@@ -300,9 +299,15 @@ try {
           randomSeed: 137,
           samplingRatioStandard: 0.1,
           samplingRatioDetailed: 1,
-          pacingTargetOpsPerSecond: 20,
-          schedulingModel: 'serial-preparation-and-verification',
-          fixedOfferedLoadValidated: false,
+          pacingTargetOpsPerSecond: plan.offeredRate ?? 20,
+          schedulingModel:
+            plan.offeredRate === undefined
+              ? 'serial-preparation-and-verification'
+              : 'fixed-offers-no-queue-preparation-and-verification',
+          fixedOfferedLoadValidated: plan.offeredRate !== undefined,
+          ...(plan.offeredRate === undefined
+            ? {}
+            : { offeredRatePerSecond: plan.offeredRate, offeredWindowSeconds: 4 }),
           browserImage:
             'mcr.microsoft.com/playwright:v1.64.0-noble@sha256:06a9939e57531807f8d5fd76ce44b53165ffb7d7501d87ab10e285c20b1e971f',
           databaseTls: 'verified disposable fixture',

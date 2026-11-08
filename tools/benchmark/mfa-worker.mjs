@@ -18,10 +18,18 @@ import { quantile } from './http-analysis.mjs';
 import { fingerprint, countSensitiveValues } from './mfa-privacy.mjs';
 import { observeMfaWindow } from './mfa-resources.mjs';
 import { createChallengeStoreScenario } from './mfa-challenge.mjs';
+import { mfaOffers, qualifyMfaOffers } from './mfa-load-policy.mjs';
 
 const options = JSON.parse(process.env.ARKENIVA_MFA_WORKER_SETTINGS ?? '{}');
 assert.ok(process.send && ['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED'].includes(options.mode));
 assert.equal(process.env.ARKENIVA_POSTGRES_DISPOSABLE, '1');
+assert.ok(
+  options.offeredRate === undefined ||
+    (!options.full &&
+      Number.isSafeInteger(options.offeredRate) &&
+      options.offeredRate >= 1 &&
+      options.offeredRate <= 20),
+);
 const active = new Map();
 let sequence = 0;
 function request(kind, body) {
@@ -292,24 +300,40 @@ try {
       errors = 0,
       resource;
     enqueueSamples = enqueue;
-    let completed = 0;
+    let completed = 0,
+      offeredLoad;
+    const warmupCount = index;
     try {
-      do {
-        const due = start + (completed * 1000) / 20;
-        const input = await scenario.prepare(index++);
-        const wait = due - performance.now();
-        if (wait > 0) await waitForBenchmarkDeadline(due);
-        else if (-wait > 50) late++;
-        const began = performance.now();
-        try {
-          await observe(scenario.id, input.owner, input.call);
-        } catch {
-          errors++;
-        }
-        samples.push(performance.now() - began);
-        bytes += input.bytes;
-        completed++;
-      } while (options.full ? performance.now() - start < 180000 : completed < 20);
+      if (options.offeredRate !== undefined) {
+        offeredLoad = await mfaOffers(async () => {
+          const input = await scenario.prepare(index++);
+          const began = performance.now();
+          try {
+            await observe(scenario.id, input.owner, input.call);
+          } finally {
+            samples.push(performance.now() - began);
+            bytes += input.bytes;
+            completed++;
+          }
+        }, options.offeredRate);
+        errors = offeredLoad.errors;
+      } else
+        do {
+          const due = start + (completed * 1000) / 20;
+          const input = await scenario.prepare(index++);
+          const wait = due - performance.now();
+          if (wait > 0) await waitForBenchmarkDeadline(due);
+          else if (-wait > 50) late++;
+          const began = performance.now();
+          try {
+            await observe(scenario.id, input.owner, input.call);
+          } catch {
+            errors++;
+          }
+          samples.push(performance.now() - began);
+          bytes += input.bytes;
+          completed++;
+        } while (options.full ? performance.now() - start < 180000 : completed < 20);
     } finally {
       enqueueSamples = undefined;
       resource = await resourceWindow.finishAsync();
@@ -333,33 +357,45 @@ try {
       releaseGate: false,
       startedAt: new Date(performance.timeOrigin + start).toISOString(),
       sampleCount: completed,
-      warmupCount: index - completed,
+      warmupCount: options.offeredRate === undefined ? index - completed : warmupCount,
       warmupElapsedMs,
       runIterationCount: 1,
       latencyMs: {
-        p50: quantile(samples, 0.5),
-        p95: quantile(samples, 0.95),
-        p99: quantile(samples, 0.99),
-        max: Math.max(...samples),
+        p50: samples.length ? quantile(samples, 0.5) : null,
+        p95: samples.length ? quantile(samples, 0.95) : null,
+        p99: samples.length ? quantile(samples, 0.99) : null,
+        max: samples.length ? Math.max(...samples) : null,
       },
       rawLatencyMs: samples,
       throughputOpsPerSecond: completed / (elapsedMs / 1000),
       elapsedMs,
-      loadProfile: {
-        offeredOpsPerSecond: null,
-        pacingTargetOpsPerSecond: 20,
-        schedulingModel: 'serial-preparation-and-verification',
-        overduePolicy: 'Retain overdue operations and await each verification serially',
-        schedulingDrops: null,
-        saturationDrops: null,
-        concurrency: 1,
-        latePreparations: late,
-        applicationInputBytes: bytes,
-      },
+      loadProfile: offeredLoad
+        ? {
+            offeredOpsPerSecond: options.offeredRate,
+            pacingTargetOpsPerSecond: options.offeredRate,
+            schedulingModel: 'fixed-offers-no-queue-preparation-and-verification',
+            overduePolicy: 'Discard late or saturated slots without queueing or replay',
+            concurrency: 1,
+            applicationInputBytes: bytes,
+            ...offeredLoad,
+          }
+        : {
+            offeredOpsPerSecond: null,
+            pacingTargetOpsPerSecond: 20,
+            schedulingModel: 'serial-preparation-and-verification',
+            overduePolicy: 'Retain overdue operations and await each verification serially',
+            schedulingDrops: null,
+            saturationDrops: null,
+            concurrency: 1,
+            latePreparations: late,
+            applicationInputBytes: bytes,
+          },
       errors,
-      errorRate: errors / completed,
+      errorRate: completed ? errors / completed : null,
       cpuDeltaMicros: cpuDelta,
-      cpuSecondsPer1000Operations: (cpuDelta.user + cpuDelta.system) / 1000 / completed,
+      cpuSecondsPer1000Operations: completed
+        ? (cpuDelta.user + cpuDelta.system) / 1000 / completed
+        : null,
       rssBytes: {
         mean: rss.reduce((a, b) => a + b) / rss.length,
         max: Math.max(...rss),
@@ -385,8 +421,9 @@ try {
       measurementCoverage: {
         verificationLatencyExcludesInputPreparation: true,
         processCpuIncludesPreparationAndAsyncExport: true,
-        fixedOfferCapacity:
-          'Unavailable; input preparation and verification are awaited serially and overdue operations are retained',
+        fixedOfferCapacity: offeredLoad
+          ? 'Independent monotonic four-second offered window; input preparation and verification share concurrency one; late and saturated slots are discarded and counted'
+          : 'Unavailable; input preparation and verification are awaited serially and overdue operations are retained',
         gcDeliveryDrainExcludedFromResources: true,
         quotaClock:
           'Trusted test clock advances between proofs/batches; throughput is not a production per-account quota',
@@ -401,6 +438,16 @@ try {
         dedicatedRunner: false,
       },
     });
+    if (offeredLoad) {
+      const observation = { ...records.at(-1), validation: 'UNVERIFIED', releaseGate: false };
+      assert.equal(countSensitiveValues(observation, sensitive), 0);
+      await writeFile(
+        join(options.directory, scenario.id + '-offered-observations.json'),
+        JSON.stringify(observation, null, 2) + '\n',
+        { mode: 0o600, flag: 'wx' },
+      );
+      qualifyMfaOffers(offeredLoad, options.offeredRate);
+    }
     assert.equal(errors, 0, 'MFA benchmark operations must succeed');
     assert.equal(afterMeter.dropped, 0);
     assert.equal(afterMeter.failedExports, 0);

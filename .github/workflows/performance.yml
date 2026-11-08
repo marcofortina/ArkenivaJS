@@ -76,11 +76,21 @@ jobs:
           ARKENIVA_WEBAUTHN_BROWSER_DISPOSABLE: '1'
           ARKENIVA_WEBAUTHN_BROWSER_URL: http://127.0.0.1:19222
           ARKENIVA_BENCHMARK_RUNNER: github-hosted-disposable-runner
+      - name: Verify bounded fixed-offer MFA with durable state and a native authenticator
+        env:
+          ARKENIVA_MFA_OFFERED_DISPOSABLE: '1'
+          ARKENIVA_MFA_OFFERED_TEST_DIRECTORY: ${{ runner.temp }}/mfa-offered-benchmark
+          ARKENIVA_WEBAUTHN_BROWSER_DISPOSABLE: '1'
+          ARKENIVA_WEBAUTHN_BROWSER_URL: http://127.0.0.1:19222
+          ARKENIVA_BENCHMARK_RUNNER: github-hosted-disposable-runner
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:mfa-offered
       - name: Retain the measured summary without raw credentials
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: durable-identity-performance-node-${{ matrix.node }}-postgres-${{ matrix.postgres }}
-          path: ${{ runner.temp }}/mfa-benchmark/report.json
+          path: |
+            ${{ runner.temp }}/mfa-benchmark/report.json
+            ${{ runner.temp }}/mfa-offered-benchmark/report.json
           if-no-files-found: error
       - if: always()
         run: docker compose -p arkenivajs-webauthn-browser -f examples/postgres/test/fixtures/browser/compose.yaml down

@@ -110,3 +110,41 @@ even within a longer campaign. Every release gate remains false; these fields
 do not establish calibration, repeat sufficiency, capacity or approved overhead.
 No full campaign is executed by implementing or testing qualification branches.
 Historical pilot and other retained artifacts keep their original bytes.
+
+## Explicit fixed-offer functional probe
+
+```sh
+pnpm --filter @arkenivajs/benchmark-foundation mfa --offered-smoke --rate 5 --output /private/mfa-offered
+```
+
+This separate opt-in mode accepts an integer rate from 1 through 20 and
+runs a complete four-second offered window per scenario/profile. At five
+offers/second it declares twenty slots, with the existing two warmups and
+preflight security/replay checks. It reuses the fixed-offer scheduler used
+by the CSRF comparison. Input preparation and verification share one
+admission slot; saturated or late slots are counted and discarded without
+queueing, retries or catch-up work. The same rate applies to all modes.
+
+Verification-only latency excludes input preparation; the load profile
+also retains end-to-end preparation/verification samples, offered/completed
+counts, operation errors, scheduling and saturation drops. Qualification
+requires complete slot accounting, zero drops/errors, no pending work and
+at least four elapsed seconds. Each scenario saves a private numeric
+`*-offered-observations.json` checkpoint with `validation: UNVERIFIED`
+before these gates, so a rejected load does not erase its observations.
+Existing privacy, runtime authority, OTP replay, atomic challenge, browser,
+SQL-provider and actual SDK/export checks remain in force. No factor or
+provider failure can qualify as a scheduling drop.
+
+The reports remain `FUNCTIONAL_PROBE`, `measured: false` and
+`releaseGate: false`. A successful short probe validates the declared load
+only in its observed finite window; it does not select maximum capacity,
+calibrate overhead, establish production account quotas, or run the
+owner-deferred five repetitions and one-hour soak. The original `--smoke`
+and `--full` commands retain their serial pacing and qualifications.
+
+The native integration command is `test:integration:mfa-offered`, enabled
+with `ARKENIVA_MFA_OFFERED_DISPOSABLE=1` in the same PostgreSQL/browser
+environment. An optional fresh absolute external
+`ARKENIVA_MFA_OFFERED_TEST_DIRECTORY` preserves private output after success
+or failure; otherwise its temporary output is removed.
