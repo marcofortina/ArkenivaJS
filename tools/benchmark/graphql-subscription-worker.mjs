@@ -63,13 +63,29 @@ function observeWindow() {
 }
 
 /** One finite rate is measured without claiming it is the maximum sustainable capacity. */
-export async function subscriptionDeliveryPhase(server, clients, rounds, options = {}) {
+export async function subscriptionDeliveryPhase(
+  server,
+  clients,
+  rounds,
+  options = {},
+  dependencies = {},
+) {
+  const now = dependencies.now ?? (() => performance.now()),
+    wait = dependencies.wait ?? delay;
   assert.ok(Number.isSafeInteger(rounds) && rounds >= 1 && rounds <= 180);
   assert.ok(clients.length === 100);
   const rows = [],
-    start = performance.now();
+    start = now();
+  // Preserve each publication slot and the full window after early timer wakes.
+  const waitUntil = async (deadline) => {
+    let remaining = deadline - now();
+    while (remaining > 0) {
+      await wait(Math.ceil(remaining));
+      remaining = deadline - now();
+    }
+  };
   for (let index = 0; index < rounds; index++) {
-    if (options.paced) await delay(Math.max(0, start + index * 1000 - performance.now()));
+    if (options.paced) await waitUntil(start + index * 1000);
     const sequence = (options.sequenceBase ?? 0) + index,
       pending = clients.map((client, connection) => client.expect(sequence * 2 + (connection % 2)));
     let publicationFailed = false;
@@ -96,8 +112,8 @@ export async function subscriptionDeliveryPhase(server, clients, rounds, options
     );
     await server.flush();
   }
-  if (options.paced) await delay(Math.max(0, start + rounds * 1000 - performance.now()));
-  const elapsedMs = performance.now() - start;
+  if (options.paced) await waitUntil(start + rounds * 1000);
+  const elapsedMs = now() - start;
   assert.equal(server.source.stats().dropped, 0);
   assert.ok(clients.every((client) => client.stats().errors === 0));
   return {
