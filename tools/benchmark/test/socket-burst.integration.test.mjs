@@ -9,7 +9,7 @@ import { mkdtemp, lstat, rm, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createApplication } from '@arkenivajs/core';
+import { KitError, createApplication } from '@arkenivajs/core';
 import { socketPlugin, SOCKET_CAPABILITY } from '@arkenivajs/socket';
 import { createHttpTlsFixture } from '../http-tls.mjs';
 
@@ -21,7 +21,7 @@ async function waitForState(check, failures) {
   const deadline = performance.now() + 5000;
   do {
     if (failures.length) throw failures[0];
-    if (check()) return;
+    if (await check()) return;
     await delay(5);
   } while (performance.now() < deadline);
   throw new Error('The owned socket burst did not reach its expected state before the deadline');
@@ -47,7 +47,9 @@ for (const kind of ['tcp', 'unix', 'tls'])
         listener,
         activeHandlers = 0,
         peakHandlers = 0,
-        enteredHandlers = 0;
+        enteredHandlers = 0,
+        shutdownPhase = false,
+        shutdownHandlersReleased = 0;
       const gate = new Promise((resolve) => {
         release = resolve;
       });
@@ -113,9 +115,17 @@ for (const kind of ['tcp', 'unix', 'tls'])
               const payload = Buffer.concat(chunks);
               assert.equal(payload.length, 4);
               const id = payload.readUInt32BE();
-              assert.ok(id <= attempts && !ids.has(id));
+              assert.ok(id < attempts + capacity + 1 && !ids.has(id));
               ids.add(id);
               await gate;
+              if (shutdownPhase) {
+                if (!peer.signal.aborted)
+                  await new Promise((resolve) =>
+                    peer.signal.addEventListener('abort', resolve, { once: true }),
+                  );
+                shutdownHandlersReleased++;
+                return;
+              }
               await peer.send(payload);
               await peer.end();
             } catch (error) {
@@ -214,6 +224,8 @@ for (const kind of ['tcp', 'unix', 'tls'])
           failures,
         );
         await recovery.done;
+        assert.equal(recovery.bytes, 4);
+        assert.equal(recovery.invalid, undefined);
         assert.deepEqual(Buffer.concat(recovery.chunks), recovery.payload);
         assert.deepEqual(recovery.errors, []);
         if (kind === 'tls') {
@@ -223,12 +235,130 @@ for (const kind of ['tcp', 'unix', 'tls'])
         assert.equal(enteredHandlers, capacity + 1);
         assert.equal(activeHandlers, 0);
         assert.equal(ids.size, capacity + 1);
-        const final = listener.stats();
+        const final = listener.stats(),
+          retiredBinding = listener.boundAddress;
         assert.equal(final.acceptedConnections, capacity + 1);
         assert.equal(final.rejectedConnections, attempts - capacity);
         assert.equal(final.receivedApplicationBytes, (capacity + 1) * 4);
         assert.equal(final.sentApplicationBytes, (capacity + 1) * 4);
         assert.equal(final.errors, kind === 'tls' ? attempts - capacity : 0);
+
+        // Keep a second set of peers active until the real shutdown deadline forces native closure.
+        shutdownPhase = true;
+        const shutdownClients = Array.from({ length: capacity }, (_value, index) =>
+          connect(attempts + 1 + index),
+        );
+        await waitForState(
+          () =>
+            activeHandlers === capacity &&
+            ids.size === capacity * 2 + 1 &&
+            listener.stats().activeConnections === capacity,
+          failures,
+        );
+        const stopBegan = performance.now(),
+          stopping = listener.stop({ timeoutMs: 50 });
+        void stopping.catch(() => undefined);
+        assert.equal(listener.state, 'DRAINING');
+        assert.equal(listener.stop({ timeoutMs: 50 }), stopping);
+        await assert.rejects(
+          listener.start(),
+          (error) => error instanceof KitError && error.code === 'EK_SOCKET_STATE',
+        );
+        await assert.rejects(
+          stopping,
+          (error) => error instanceof KitError && error.code === 'EK_TIMEOUT',
+        );
+        const shutdownElapsedMs = performance.now() - stopBegan;
+        assert.ok(shutdownElapsedMs > 0 && shutdownElapsedMs < 5000);
+        await waitForState(
+          () =>
+            shutdownClients.every((record) => record.closed) &&
+            shutdownHandlersReleased === capacity &&
+            activeHandlers === 0 &&
+            listener.stats().activeConnections === 0,
+          failures,
+        );
+        for (const record of shutdownClients) {
+          await record.done;
+          assert.equal(record.bytes, 0);
+          assert.ok(
+            record.errors.every((code) =>
+              ['ECONNRESET', 'EPIPE', 'ERR_STREAM_DESTROYED'].includes(code),
+            ),
+          );
+          if (kind === 'tls') {
+            assert.equal(record.verifiedTls, true);
+            assert.equal(record.resumed, false);
+          }
+        }
+        const afterShutdown = listener.stats();
+        assert.equal(afterShutdown.state, 'CLOSED');
+        assert.equal(afterShutdown.acceptedConnections, capacity * 2 + 1);
+        assert.equal(afterShutdown.receivedApplicationBytes, (capacity * 2 + 1) * 4);
+        assert.equal(afterShutdown.sentApplicationBytes, final.sentApplicationBytes);
+        assert.equal(afterShutdown.rejectedConnections, final.rejectedConnections);
+        assert.equal(afterShutdown.errors, final.errors);
+        await listener.stop();
+        if (kind === 'unix')
+          await waitForState(async () => {
+            try {
+              await lstat(path);
+              return false;
+            } catch (error) {
+              if (error.code === 'ENOENT') return true;
+              throw error;
+            }
+          }, failures);
+
+        const replacementHandler = async (peer) => {
+            for await (const chunk of peer.chunks()) await peer.send(chunk);
+            await peer.end();
+          },
+          replacementOptions = { ...limits, name: 'owned-replacement' };
+        if (kind === 'unix') {
+          listener = service.createUnixServer(
+            { ...replacementOptions, path, mode: 0o600 },
+            replacementHandler,
+          );
+        } else if (kind === 'tls')
+          listener = service.createTlsServer(
+            {
+              ...replacementOptions,
+              port: retiredBinding.network.port,
+              tls: {
+                certificateFile: identity.certificateFile,
+                privateKeyFile: identity.privateKeyFile,
+                minVersion: 'TLSv1.3',
+              },
+            },
+            replacementHandler,
+          );
+        else
+          listener = service.createTcpServer(
+            { ...replacementOptions, port: retiredBinding.network.port },
+            replacementHandler,
+          );
+        await listener.start();
+        assert.deepEqual(listener.boundAddress, retiredBinding);
+        const replacement = connect(attempts + capacity + 1);
+        await waitForState(
+          () => replacement.closed && listener.stats().activeConnections === 0,
+          failures,
+        );
+        await replacement.done;
+        assert.equal(replacement.bytes, 4);
+        assert.equal(replacement.invalid, undefined);
+        assert.deepEqual(Buffer.concat(replacement.chunks), replacement.payload);
+        assert.deepEqual(replacement.errors, []);
+        if (kind === 'tls') {
+          assert.equal(replacement.verifiedTls, true);
+          assert.equal(replacement.resumed, false);
+        }
+        const replacementStats = listener.stats();
+        assert.equal(replacementStats.acceptedConnections, 1);
+        assert.equal(replacementStats.receivedApplicationBytes, 4);
+        assert.equal(replacementStats.sentApplicationBytes, 4);
+        assert.equal(replacementStats.errors, 0);
         await listener.stop();
         assert.equal(listener.state, 'CLOSED');
         if (kind === 'unix') await assert.rejects(lstat(path), { code: 'ENOENT' });
@@ -245,12 +375,26 @@ for (const kind of ['tcp', 'unix', 'tls'])
             nativeClientClosures: clients.length,
             ...(kind === 'tls'
               ? {
-                  verifiedTls13Handshakes: capacity + 1,
+                  verifiedTls13Handshakes: clients.filter((record) => record.verifiedTls).length,
                   expectedRefusedHandshakeErrors: final.errors,
                   resumedHandshakes: 0,
                 }
               : {}),
             recoveredListener: true,
+            forcedShutdown: {
+              activePeersBeforeStop: capacity,
+              releasedHandlers: shutdownHandlersReleased,
+              expectedTimeoutCode: 'EK_TIMEOUT',
+              shutdownElapsedMs,
+              state: afterShutdown.state,
+              acceptedOriginalPeers: afterShutdown.acceptedConnections,
+              receivedOriginalBytes: afterShutdown.receivedApplicationBytes,
+              sentOriginalBytes: afterShutdown.sentApplicationBytes,
+              replacementAcceptedPeers: replacementStats.acceptedConnections,
+              replacementInputBytes: replacementStats.receivedApplicationBytes,
+              replacementOutputBytes: replacementStats.sentApplicationBytes,
+              reusedOriginalBinding: true,
+            },
             releaseGate: false,
           }),
         );

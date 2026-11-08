@@ -318,6 +318,17 @@ The 64 sockets refused before handshake completion produce 64 expected native
 refused handshakes never reach the handler. The recovery handshake must also
 be verified, and temporary certificate/key files are removed after shutdown.
 
+A second set of 64 admitted peers remains active while the listener stops.
+The case requires `DRAINING`, rejects an attempted restart and checks that
+concurrent stop calls share one result. A selected 50-millisecond shutdown
+deadline must return the explicit `EK_TIMEOUT`; the test then awaits every
+physical client close, all cooperative handler aborts and zero active peers.
+The original listener must be closed with reconciled counters and its owned
+Unix path removed. A new listener on the same application must bind the exact
+original TCP/TLS port or Unix path, serve fresh traffic and close normally.
+These handlers cooperate with their
+actual peer-abort signals; the case makes no JavaScript preemption guarantee.
+
 This finite burst checks application admission and recovery. It establishes no
 maximum kernel backlog, network-wide capacity, throughput or release budget.
 
