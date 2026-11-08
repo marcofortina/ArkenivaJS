@@ -33,6 +33,160 @@ async function events(directory: string): Promise<MeteringEvent[]> {
     .map((line) => parseMeteringEvent(JSON.parse(line)));
 }
 
+test('Capability HTTP usage owns one verified parent for success, empty discovery and projection failures without execution children', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-capability-usage-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  let effects = 0;
+  const base = settings(),
+    f = await fixture(
+      {
+        ...base,
+        maxCapabilities: 1,
+        handlers: Object.fromEntries(
+          Object.entries(base.handlers).map(([key, handler]) => [
+            key,
+            (context: Parameters<typeof handler>[0]) => {
+              effects++;
+              return handler(context);
+            },
+          ]),
+        ),
+      },
+      {
+        metering: { enabled: true, exporter: 'jsonl', path: 'usage.jsonl' },
+        plugins: [meteringPlugin({ workspace: directory })],
+      },
+    );
+  try {
+    assert.equal((await send(f.origin, '/api/tenant/capabilities')).status, 401);
+    const expected = [];
+    for (const input of [
+      { tenant: 'north', scopes: 'orders:read', status: 200, operations: ['orders.read'] },
+      { tenant: 'south', scopes: 'orders:write', status: 200, operations: ['orders.create'] },
+      { tenant: 'unmapped', scopes: 'orders:read', status: 200, operations: [] },
+      { tenant: 'north', scopes: 'orders:read', status: 400, query: '?tenant_id=south' },
+      { tenant: 'north', scopes: 'orders:read orders:write', status: 503 },
+    ]) {
+      const response = await send(f.origin, '/api/tenant/capabilities' + (input.query ?? ''), {
+        headers: { authorization: await f.token(input.tenant, input.scopes) },
+      });
+      assert.equal(response.status, input.status, response.body);
+      if (input.operations)
+        assert.deepEqual(
+          (response.json().capabilities as { operationId: string }[]).map(
+            (capability) => capability.operationId,
+          ),
+          input.operations,
+        );
+      else {
+        assert.equal(response.json().capabilities, undefined);
+        assert.equal(
+          (response.json().error as { code: string }).code,
+          input.status === 400 ? 'EK_TROUTE_CONTRACT' : 'EK_TCAP_LIMIT_EXCEEDED',
+        );
+      }
+      expected.push({
+        tenantId: input.tenant,
+        status: input.status >= 400 ? 'error' : 'ok',
+        responseBytes: Buffer.byteLength(response.body),
+      });
+    }
+    await f.app.meter.flush();
+    const recorded = await events(directory);
+    assert.equal(recorded.length, expected.length);
+    assert.deepEqual(
+      recorded.map((event) => ({
+        tenantId: event.tenantId,
+        status: event.status,
+        responseBytes: event.counters['http.response.bytes']?.value,
+      })),
+      expected,
+    );
+    for (const parent of recorded) {
+      assert.equal(parent.operation, 'http.request');
+      assert.equal(parent.parentOperationId, undefined);
+      assert.equal(parent.counters['http.requests']?.value, 1);
+      assert.equal(parent.counters['http.request.bytes']?.value, 0);
+      assert.equal(parent.counters['tenant.routing.operations'], undefined);
+      assert.equal(parent.quality.complete, true);
+      assert.ok(parent.requestId);
+    }
+    assert.equal(new Set(recorded.map((event) => event.requestId)).size, expected.length);
+    assert.equal(effects, 0);
+    assert.equal(f.app.meter.snapshot().activeSessions, 0);
+    assert.doesNotMatch(
+      JSON.stringify(recorded),
+      /Bearer |implementationId|registryRevision|north-orders|south-orders|tenant_id/,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test('Capability accounting is optional while observer capacity cannot grant discovery or hide a provenance rejection', async () => {
+  for (const mode of ['disabled', 'capacity', 'provenance'] as const) {
+    let attempts = 0,
+      authorizations = 0;
+    const meter: UsageMeter & {
+      run<T>(session: MeterSession, work: () => T): T;
+      markMissing(): void;
+    } = {
+      start() {
+        attempts++;
+        throw new KitError({
+          code: mode === 'provenance' ? 'EK_TENANT_UNVERIFIED' : 'EK_METER_CAPACITY',
+          message: 'Private capability observer failure',
+        });
+      },
+      measure: async (_input, work) => work(),
+      current: () => undefined,
+      flush: async () => {},
+      stats: () => ({ enqueued: 0, exported: 0, dropped: 1, failedExports: 0, queueDepth: 0 }),
+      snapshot: () => ({ activeSessions: 0, queueDepth: 0, dropped: 1 }),
+      run: (_session, work) => work(),
+      markMissing() {},
+    };
+    const provider: Plugin = {
+      id: 'metering',
+      version: '1.0.0',
+      capabilities: new Set(['meter']),
+      init(context) {
+        context.provide(COMPONENTS.meter, meter);
+      },
+      close() {},
+    };
+    const f = await fixture(
+      {
+        ...settings(),
+        authorize() {
+          authorizations++;
+          return false;
+        },
+      },
+      { metering: { enabled: mode !== 'disabled' }, plugins: [provider] },
+    );
+    try {
+      const authorization = await f.token(),
+        response = await send(f.origin, '/api/tenant/capabilities', {
+          headers: { authorization },
+        });
+      assert.equal(response.status, mode === 'provenance' ? 401 : 200, response.body);
+      if (mode !== 'provenance') assert.deepEqual(response.json().capabilities, []);
+      assert.equal(authorizations, mode === 'provenance' ? 0 : 2);
+      const invalid = await send(f.origin, '/api/tenant/capabilities?tenant_id=south', {
+        headers: { authorization },
+      });
+      assert.equal(invalid.status, mode === 'provenance' ? 401 : 400, invalid.body);
+      assert.equal((await send(f.origin, '/api/tenant/capabilities')).status, 401);
+      assert.equal(attempts, mode === 'disabled' ? 0 : 2);
+      assert.equal(authorizations, mode === 'provenance' ? 0 : 2);
+      assert.doesNotMatch(response.body + invalid.body + f.logs(), /Private capability observer/);
+    } finally {
+      await f.close();
+    }
+  }
+});
+
 test('An interrupted real HTTPS response reports only observed partner bytes and isolates incomplete usage from healthy work', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-routing-partial-usage-')),
     material = await tlsFiles(),

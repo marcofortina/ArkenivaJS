@@ -665,11 +665,21 @@ export function tenantRoutingPlugin(input: TenantRoutingPluginSettings): Plugin 
             async (request, reply) => {
               const entry = scopes.get(request);
               if (!entry) throw routingFailure('EK_AUTH_REQUIRED');
-              if (Object.keys(request.query as object).length)
-                throw routingFailure('EK_TROUTE_CONTRACT');
-              return reply
-                .type('application/json')
-                .send(await entry.operation.run(() => project(entry.tenant, entry.operation)));
+              const usage = new RequestUsage(
+                observers,
+                entry.operation,
+                entry.tenant,
+                request.id,
+                requestBytes.get(request) ?? 0,
+              );
+              metered.set(request, usage);
+              return usage.http(async () => {
+                if (Object.keys(request.query as object).length)
+                  throw routingFailure('EK_TROUTE_CONTRACT');
+                return reply
+                  .type('application/json')
+                  .send(await entry.operation.run(() => project(entry.tenant, entry.operation)));
+              });
             },
           );
         });
