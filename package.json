@@ -52,7 +52,8 @@
     "coverage:messaging": "pnpm --filter @arkenivajs/messaging coverage",
     "test:package:messaging": "node scripts/check-messaging-package.mjs",
     "test:packed:examples": "node scripts/check-packed-examples.mjs",
-    "coverage:graphql": "pnpm --filter @arkenivajs/graphql coverage"
+    "coverage:graphql": "pnpm --filter @arkenivajs/graphql coverage",
+    "coverage:tenant-routing": "pnpm --filter @arkenivajs/tenant-routing coverage"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

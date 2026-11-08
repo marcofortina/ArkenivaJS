@@ -319,3 +319,19 @@ tests run before allocation. The wrapper rejects execution without
 `ARKENIVA_TENANT_FILE_DISPOSABLE=1`; use it only on that disposable runner. It
 installs no packages and starts no daemon. Normal developer HTTP tests need no
 privileged operations or external service.
+
+The inclusive security coverage gate requires both disposable fixtures. From the
+workspace root, after preparing the verified PostgreSQL environment, run:
+
+```sh
+ARKENIVA_TENANT_FILE_DISPOSABLE=1 python3 -B packages/tenant-routing/test/fixtures/file.py -- pnpm coverage:tenant-routing
+```
+
+This runs unit, contract and all integration tests, the public HTTPS example and
+the production registry executable in one native Node.js coverage campaign.
+Only this package's compiled runtime contributes to the 95% line/branch target;
+coverage is never combined across separate executions. Set
+`ARKENIVA_TEST_REPORT_DIRECTORY` to retain JUnit and LCOV output. CI enforces this
+gate with PostgreSQL 18 on every supported Node.js line and separately retains
+the PostgreSQL 17 activation test. Run the command as an unprivileged user on the
+disposable Linux runner with passwordless sudo for the owned file fixture.
