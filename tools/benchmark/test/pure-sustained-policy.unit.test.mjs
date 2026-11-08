@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  pureSustainedPlan,
+  pureBatchOffers,
+  qualifyPureBatchOffers,
+} from '../pure-sustained-policy.mjs';
+
+function clock() {
+  let time = 0;
+  return {
+    now: () => time,
+    advance: (ms) => {
+      time += ms;
+    },
+    async wait(ms) {
+      time += ms;
+      for (let turn = 0; turn < 16; turn++) await Promise.resolve();
+    },
+  };
+}
+const args = (mode = '--sustained-smoke') => [
+  mode,
+  '--operation',
+  'uuidV4',
+  '--rate',
+  '5',
+  '--batch',
+  '8',
+  '--output',
+  '/private/pure-duration',
+];
+
+test('Pure helper duration modes require a declared single operation and explicit bounded load', () => {
+  const short = pureSustainedPlan(args(), ['uuidV4', 'parseV4']);
+  assert.equal(short.warmupSeconds, 1);
+  assert.equal(short.steadySeconds, 2);
+  assert.equal(short.measured, false);
+  assert.equal(Object.isFrozen(short), true);
+  const long = pureSustainedPlan(args('--sustained-measure'), ['uuidV4']);
+  assert.equal(long.warmupSeconds, 60);
+  assert.equal(long.steadySeconds, 180);
+  assert.equal(long.measured, true);
+  assert.equal(long.operation, 'uuidV4');
+  assert.throws(() => pureSustainedPlan(args(), ['parseV4']));
+  assert.throws(() => pureSustainedPlan(args(), ['uuidV4', 'uuidV4']));
+});
+
+for (const [option, values] of [
+  ['--rate', ['0', '21', '1.5', '05', 'NaN']],
+  ['--batch', ['0', '257', '1.5', '08', 'NaN']],
+  ['--output', ['relative', '/private/../other']],
+])
+  for (const value of values)
+    test(`Pure helper plans refuse invalid ${option} ${JSON.stringify(value)}`, () => {
+      const invalid = args();
+      invalid[invalid.indexOf(option) + 1] = value;
+      assert.throws(() => pureSustainedPlan(invalid, ['uuidV4']));
+    });
+
+test('Pure helper batches validate every returned value and retain only numeric observations', async () => {
+  const c = clock(),
+    seen = [];
+  let calls = 0;
+  const plan = { rate: 5, batchSize: 8, seconds: 2 };
+  const record = await pureBatchOffers(
+    () => {
+      calls++;
+      c.advance(0.001);
+      return 'private-result-' + calls;
+    },
+    (value) => {
+      seen.push(value);
+      c.advance(0.002);
+    },
+    plan,
+    c,
+  );
+  qualifyPureBatchOffers(record, plan);
+  assert.equal(calls, 80);
+  assert.equal(seen.length, 80);
+  assert.ok(record.elapsedMs >= 2000 && record.elapsedMs < 2001);
+  assert.equal(record.individualOperationTailLatencyObserved, false);
+  assert.equal(JSON.stringify(record).includes('private-result-'), false);
+  assert.ok(
+    record.innerBatchObservations.every(
+      (entry) => entry.innerElapsedMs > 0 && entry.innerElapsedMs < 0.009,
+    ),
+  );
+});
+
+test('Pure helper result-check failures remain operation errors without retaining result or error text', async () => {
+  const record = await pureBatchOffers(
+    () => 'private-result',
+    () => {
+      throw new Error('private failure detail');
+    },
+    { rate: 5, batchSize: 8, seconds: 2 },
+    clock(),
+  );
+  assert.equal(record.errors, 10);
+  assert.equal(record.completed, 0);
+  assert.equal(record.callsCompleted, 80);
+  assert.equal(record.resultsValidated, 0);
+  assert.equal(JSON.stringify(record).includes('private'), false);
+  assert.ok(record.innerBatchObservations.every((row) => row.error));
+  assert.throws(() => qualifyPureBatchOffers(record, { rate: 5, batchSize: 8, seconds: 2 }));
+});
+
+test('Pure helper async work holds the single slot and saturated offers never create queued batches', async () => {
+  let release,
+    calls = 0;
+  const gate = new Promise((resolve) => {
+      release = resolve;
+    }),
+    c = clock();
+  const plan = { rate: 5, batchSize: 1, seconds: 2, asynchronous: true };
+  const record = await pureBatchOffers(
+    async () => {
+      calls++;
+      await gate;
+      return 7;
+    },
+    (value) => assert.equal(value, 7),
+    plan,
+    {
+      now: c.now,
+      async wait(ms) {
+        await c.wait(ms);
+        if (c.now() >= 2000) release();
+      },
+    },
+  );
+  assert.equal(calls, 1);
+  assert.equal(record.completed, 1);
+  assert.equal(record.saturationDrops, 9);
+  assert.equal(record.errors, 0);
+  assert.equal(record.pending, 0);
+  assert.throws(() => qualifyPureBatchOffers(record, plan));
+});
+
+test('Pure helper batches refuse unresolved work and asynchronous result checks', async () => {
+  for (const [work, validate] of [
+    [() => Promise.resolve(7), () => undefined],
+    [() => 7, () => Promise.resolve()],
+    [() => 7, () => false],
+    [() => Promise.reject(new Error('private failure')), () => undefined],
+  ]) {
+    const record = await pureBatchOffers(
+      work,
+      validate,
+      { rate: 5, batchSize: 1, seconds: 2 },
+      clock(),
+    );
+    assert.equal(record.errors, 10);
+    assert.equal(record.completed, 0);
+    assert.throws(() => qualifyPureBatchOffers(record, { rate: 5, batchSize: 1, seconds: 2 }));
+  }
+});
+
+for (const seconds of [60, 180])
+  test(`Pure helper batches preserve the complete ${seconds}-second window`, async () => {
+    const plan = { rate: 2, batchSize: 8, seconds },
+      record = await pureBatchOffers(
+        () => 7,
+        (value) => assert.equal(value, 7),
+        plan,
+        clock(),
+      );
+    qualifyPureBatchOffers(record, plan);
+    assert.equal(record.elapsedMs, seconds * 1000);
+    assert.equal(record.callsCompleted, seconds * 16);
+    assert.throws(() => qualifyPureBatchOffers({ ...record, elapsedMs: seconds * 1000 - 1 }, plan));
+  });
