@@ -54,6 +54,53 @@ test('Plugin options reject invalid capability limits, executable catalogs and c
     assert.equal(tenantRoutingPlugin({ ...source, maxCapabilities }).id, 'tenant-routing');
 });
 
+test('Startup catalogs bound installed callbacks and reject invalid names or callable proxies without execution', () => {
+  let effects = 0,
+    loads = 0;
+  const callback = () => {
+      effects++;
+      return true;
+    },
+    catalog = Object.fromEntries(
+      Array.from({ length: 20000 }, (_, index) => ['installed-' + index, callback]),
+    ),
+    source = {
+      ...settings(),
+      registry: {
+        async loadSnapshot() {
+          loads++;
+          return registry();
+        },
+      },
+    };
+  const fail = () => {
+    effects++;
+    throw new Error('Untrusted callable inspection must not execute');
+  };
+  const proxy = new Proxy(callback, {
+    apply: fail,
+    get: fail,
+    getOwnPropertyDescriptor: fail,
+    getPrototypeOf: fail,
+  });
+  for (const key of ['handlers', 'requestTransformers', 'responseTransformers'] as const) {
+    assert.equal(tenantRoutingPlugin({ ...source, [key]: catalog }).id, 'tenant-routing');
+    for (const invalid of [
+      { ...catalog, overflow: callback },
+      { 'Invalid-Name': callback },
+      { installed: proxy },
+    ])
+      assert.throws(() => tenantRoutingPlugin({ ...source, [key]: invalid }), {
+        code: 'EK_TROUTE_CONFIG',
+      });
+  }
+  assert.throws(() => tenantRoutingPlugin({ ...source, authorize: proxy }), {
+    code: 'EK_TROUTE_CONFIG',
+  });
+  assert.equal(effects, 0);
+  assert.equal(loads, 0);
+});
+
 test('Exact JSON byte preflight matches native encoding for escaped Unicode keys, strings and numeric extremes', () => {
   for (const value of [
     null,
