@@ -1,0 +1,56 @@
+# Ordered XML document comparison
+
+This bounded harness measures complete parsing and serialization through the
+existing `fast-xml-parser`/`saxes` reference and the public XML capability.
+The fixed document contains mixed content, namespace prefixes, leading-zero
+attributes, Unicode, an escaped entity, CDATA and a comment. It uses no XSD,
+network entities or temporary document files. The separate
+[offline XSD comparison](xml.md) retains its existing isolation requirements.
+
+With workspace artifacts built, run:
+
+```sh
+node tools/benchmark/xml-document.mjs --verify /absolute/new/external-directory
+ARKENIVA_XML_DISPOSABLE=1 node tools/benchmark/xml-document.mjs --smoke /absolute/new/external-directory
+```
+
+The report directory must be fresh and outside the source repository, including
+through symlinks. Sampling requires the explicit disposable-runner marker.
+Neither command implements a full campaign or soak. `--verify` checks the three
+existing interoperability documents without timing. `--smoke` additionally runs
+100 measured callbacks and 20 excluded warmups per operation and profile.
+Profiles are BASELINE, FRAMEWORK, STANDARD with ordinary 10% trace sampling and
+DETAILED with full sampling. Every enabled profile uses the actual SDK exporter.
+
+Parser callbacks normalize and compare the complete ordered tree. Writer
+callbacks check that their input was not changed. Both retain bounded private
+results in worker memory: at most 120 per operation and 128 KiB overall. The
+bound fails explicitly rather than truncating results. Completion independently
+checks every retained parse result and reparses every serialized result using
+the native parser. It reconciles actual callback counts against measured and
+warmup phases, then clears the private results. Reports expose only counts,
+byte sizes and SHA-256 summaries; the document and namespace stay private.
+
+Raw latency includes each operation's stated validation/capture work. Completion
+validation is outside micro timing but inside supervised lifecycle resources.
+Those lifecycle resources also include startup, verification, warmup, exports
+and cleanup. Node Worker threads share process accounting; sampled RSS is not
+an exact allocation peak. Input/source hashes and a separate
+`source-integrity.json` bind each report to the executed definitions.
+
+The native reference validates syntax and namespaces and rejects DTDs. It does
+not reproduce the public facade's full hostile-input policy, admission,
+cancellation or Worker-thread isolation. This small document comparison makes
+no streaming, large-file, policy-equivalent overhead or statistical budget
+claim. Reports remain `FUNCTIONAL_PROBE`, `measured:false` and
+`releaseGate:false`. Five repetitions and a one-hour soak remain separate work.
+
+The disposable CI regression runs all four profiles through:
+
+```sh
+ARKENIVA_XML_DISPOSABLE=1 node --test tools/benchmark/test/xml-document.integration.test.mjs
+```
+
+By default the test removes its temporary reports. Operators may explicitly set
+`ARKENIVA_XML_TEST_EVIDENCE_DIRECTORY` to a fresh absolute external directory to
+retain the report and source-integrity receipt after every assertion passes.

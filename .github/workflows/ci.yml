@@ -78,6 +78,10 @@ jobs:
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:pdf
         env:
           ARKENIVA_PDF_BENCHMARK_DISPOSABLE: '1'
+      - name: Verify complete XML parsing and serialization observations
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:xml-document
+        env:
+          ARKENIVA_XML_DISPOSABLE: '1'
       - name: Verify ZIP stream observations and bounded archive pressure
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:compression-zip
         env:
