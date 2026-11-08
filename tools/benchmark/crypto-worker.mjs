@@ -172,6 +172,13 @@ try {
           })
         : operations[name]();
     for (let index = 0; index < 5; index++) validate(name, await work());
+    // Complete the first real export during warmup, retaining its process cost.
+    let exporterWarmupMs = null;
+    if (enabled && records.length === 0) {
+      const exportStarted = performance.now();
+      await telemetry.flush();
+      exporterWarmupMs = performance.now() - exportStarted;
+    }
     const latencies = [],
       pending = [];
     let inFlight = 0,
@@ -222,6 +229,7 @@ try {
       mode: options.mode,
       inputBytes: fixture.input.length,
       warmupOperations: 5,
+      exporterWarmupMs,
       offeredOperations: 50,
       completedOperations: latencies.length,
       errors,

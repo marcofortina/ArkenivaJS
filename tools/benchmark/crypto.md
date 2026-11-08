@@ -45,6 +45,16 @@ queuing or catch-up bursts. The smoke requires all offers to complete without
 errors or drops. Standard/detailed profiles must deliver actual traces and
 metrics to the bounded loopback OTLP JSON receiver.
 
+Enabled profiles complete one actual telemetry flush after the first scenario's
+five warmup calls and before its first timed offer. This prepares the same
+exporter transport used by periodic exports, without extra operation calls,
+synthetic spans or relaxed load gates. The first record retains
+`exporterWarmupMs`; other records and disabled profiles use `null`. Full-process
+resource observations include this cold exporter initialization. Operation
+latencies and offered windows describe the warmed workload, so compare these
+reports only with reports using the same explicit warmup policy. Export failures
+abort preparation rather than entering the offered workload.
+
 The native baseline intentionally does not emulate framework configuration,
 lifecycle or admission checks. It measures added contract cost on valid fixture
 operations, not an equivalent independent security implementation. Every profile
