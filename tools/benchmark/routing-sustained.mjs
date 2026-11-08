@@ -111,6 +111,10 @@ const sourceFilesSha256 = await sources(),
     nodeVersion: process.version,
     sourceFilesSha256,
     environmentVersions,
+    classification: plan.kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+    measured: plan.kind === 'measure',
+    timed: false,
+    releaseGate: false,
     hardware: {
       cpuModel: cpus()[0]?.model ?? null,
       logicalCpus: cpus().length,
@@ -202,7 +206,7 @@ try {
     collectorWriter = await createRoutingPrivateWriter(join(output, collectorFile), 67108864);
     let result, processTreeResource, collectorArtifact;
     try {
-      const measured = plan.kind !== 'verify';
+      const measured = plan.kind === 'measure';
       const observed = await runSupervisedWorker(
         new URL('./routing-sustained-worker.mjs', import.meta.url),
         {
@@ -327,6 +331,7 @@ if (failure) {
   await save('failure.json', {
     ...metadata,
     status: 'PARTIAL_UNVERIFIED',
+    timed: Boolean(parentResource?.elapsedMs > 0 || profiles.some((row) => row.timed)),
     releaseGate: false,
     completedProfiles: profiles.map((row) => ({ mode: row.mode, accepted: row.accepted })),
     parentResource: parentResource ?? null,
@@ -344,7 +349,8 @@ await save('report.json', {
     steadySeconds: plan.measuredSeconds,
     seed: 137,
   },
-  measured: plan.kind !== 'verify',
+  measured: plan.kind === 'measure',
+  timed: Boolean(parentResource?.elapsedMs > 0 || profiles.some((row) => row.timed)),
   releaseGate: false,
   repetitions: 1,
   sufficientlyRepeated: false,
@@ -369,7 +375,9 @@ console.log(
   JSON.stringify({
     status: 'PASS',
     profiles: profiles.length,
-    measured: plan.kind !== 'verify',
+    classification: plan.kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+    measured: plan.kind === 'measure',
+    timed: Boolean(parentResource?.elapsedMs > 0 || profiles.some((row) => row.timed)),
     releaseGate: false,
     report: join(output, 'report.json'),
   }),

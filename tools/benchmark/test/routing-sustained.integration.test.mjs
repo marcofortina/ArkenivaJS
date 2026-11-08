@@ -37,12 +37,18 @@ test(
       );
       const report = JSON.parse(await readFile(join(output, 'report.json'), 'utf8'));
       assert.equal(report.measured, false);
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(report.timed, true);
+      assert.ok(report.parentResource.elapsedMs > 0);
       assert.equal(report.sampleCount, 0);
       assert.equal(report.profiles.length, 4);
       assert.equal(report.ownedFixtureCleanupComplete, true);
       for (const row of report.profiles) {
         assert.equal(row.verification.actualHttpsRequests, 19);
         assert.equal(row.sampleCount, 0);
+        assert.equal(row.measured, false);
+        assert.equal(row.timed, false);
+        assert.equal(row.classification, 'FUNCTIONAL_PROBE');
         assert.equal(row.warmup.offered, 0);
         assert.equal(row.steady.offered, 0);
         assert.equal(row.warmup.resource, null);
@@ -116,7 +122,9 @@ test(
       const encoded = await readFile(join(output, 'report.json'), 'utf8'),
         report = JSON.parse(encoded);
       assert.equal(report.releaseGate, false);
-      assert.equal(report.measured, true);
+      assert.equal(report.measured, false);
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(report.timed, true);
       assert.equal(report.sufficientlyRepeated, false);
       assert.equal(report.ownedFixtureCleanupComplete, true);
       assert.equal(report.profiles.length, 4);
@@ -131,11 +139,17 @@ test(
         assert.equal(row.registry.operationCount, 3);
         assert.equal(row.registry.tenantCount, 2);
         assert.equal(row.warmup.completed, 2);
+        assert.equal(row.measured, false);
+        assert.equal(row.classification, 'FUNCTIONAL_PROBE');
+        assert.equal(row.timed, true);
         assert.equal(row.steady.offered, 4);
         assert.equal(row.steady.completed, 4);
         for (const phase of [row.warmup, row.steady]) {
           for (const key of ['errors', 'schedulingDrops', 'saturationDrops', 'pending'])
             assert.equal(phase[key], 0);
+          assert.equal(phase.measured, false);
+          assert.equal(phase.timed, true);
+          assert.equal(phase.classification, 'FUNCTIONAL_PROBE');
           assert.equal(phase.resource.gcDelivery.observerDisconnected, true);
           assert.ok(phase.resource.memoryBytes.peakRss > 0);
           const raw = (await readFile(join(output, phase.rawArtifact.file), 'utf8'))

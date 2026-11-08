@@ -105,6 +105,9 @@ export async function runRoutingScaleWorker(input) {
     }
     return {
       ...result,
+      classification: input.plan.kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+      measured: input.plan.kind === 'measure',
+      timed: Boolean(result.completed || resource?.elapsedMs > 0),
       resource: resource ?? null,
       sampleCount: result.completed,
       sourceCounters: { before, after: server.stats(), successfulTenantCallbacks: successes },
@@ -184,7 +187,9 @@ export async function runRoutingScaleWorker(input) {
     status: 'UNVERIFIED',
     failureStage: failureStage ?? null,
     failureCode: failureCode ?? null,
-    measured: input.plan.kind !== 'verify',
+    classification: input.plan.kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+    measured: input.plan.kind === 'measure',
+    timed: Boolean(warmup?.timed || measured?.timed),
     releaseGate: false,
     scenario: input.plan.scenario,
     registryBindings: input.plan.bindings,

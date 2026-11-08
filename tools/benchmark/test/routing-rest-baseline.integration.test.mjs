@@ -62,6 +62,9 @@ test(
       });
       const report = JSON.parse(await readFile(join(output, 'report.json'), 'utf8'));
       assert.equal(report.measured, false);
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(report.timed, true);
+      assert.ok(report.parentResource.elapsedMs > 0);
       assert.equal(report.sampleCount, 0);
       assert.equal(report.profiles.length, 3);
       assert.equal(report.ownedFixtureCleanupComplete, true);
@@ -79,6 +82,9 @@ test(
         assert.equal(row.registry, null);
         assert.equal(row.observationCoverage.dispatcherImported, false);
         assert.equal(row.sampleCount, 0);
+        assert.equal(row.measured, false);
+        assert.equal(row.timed, false);
+        assert.equal(row.classification, 'FUNCTIONAL_PROBE');
         assert.equal(row.warmup.resource, null);
         assert.equal(row.steady.resource, null);
         assert.equal(row.optionality.workloadImportAttempts, 0);
@@ -116,12 +122,17 @@ test(
         },
       );
       const report = JSON.parse(await readFile(join(output, 'report.json'), 'utf8'));
-      assert.equal(report.measured, true);
+      assert.equal(report.measured, false);
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(report.timed, true);
       assert.equal(report.releaseGate, false);
       assert.equal(report.sufficientlyRepeated, false);
       assert.equal(report.sampleCount, 12);
       for (const row of report.profiles) {
         assert.equal(row.warmup.offered, 2);
+        assert.equal(row.measured, false);
+        assert.equal(row.classification, 'FUNCTIONAL_PROBE');
+        assert.equal(row.timed, true);
         assert.equal(row.steady.offered, 4);
         assert.equal(row.steady.completed, 4);
         assert.equal(row.steady.errors, 0);
@@ -142,6 +153,9 @@ test(
           );
           assert.equal(records[0].scenarioId, 'tenant-routing-rest-reference-local-dispatch');
           assert.equal(records[0].nodeVersion, process.version);
+          assert.equal(records[0].measured, false);
+          assert.equal(records[0].classification, 'FUNCTIONAL_PROBE');
+          assert.equal(records[0].timed, false);
         }
         if (row.usage.enabled) {
           assert.equal(row.usage.httpParents >= 10, true);

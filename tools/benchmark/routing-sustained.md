@@ -89,3 +89,22 @@ remain required separate work. Five full repeated campaigns and the one-hour soa
 remain separately deferred by the owner. Preliminary 0.5 ms/relative overhead targets
 are uncalibrated; no variance, confidence interval, budget or production guarantee
 is inferred from this foundation or a short smoke result.
+
+## Report qualification
+
+New sustained-routing, REST-reference and routing-scale artifacts keep run
+qualification separate from numeric collection. `--verify` and `--smoke` emit
+`classification: "FUNCTIONAL_PROBE"`, `measured: false` and `releaseGate: false`.
+Only explicitly declared `--measure` uses `CONTROLLED_MEASUREMENT` and
+`measured: true`; calibration, repeats, capacity and release acceptance remain
+unestablished. No workload or quality gate changes with this qualification.
+
+`timed` records actual scoped observations. Verify child traffic phases retain
+zero samples and null resources, so those profiles are untimed. Their aggregate
+can still be timed because the existing parent observer captures real campaign
+CPU, memory and elapsed time; this whole-parent scope is not a child traffic
+measurement. Smoke phases retain their original numeric rows/resources and
+report `timed: true`. Raw metadata headers describe the declaration before a
+phase runs and start untimed; phase summaries carry the completed observations.
+The presence of resource fields never qualifies a measurement or a release.
+Existing historical artifacts remain byte-for-byte unchanged.

@@ -92,6 +92,9 @@ test(
         const encoded = await readFile(join(output, 'report.json'), 'utf8'),
           report = JSON.parse(encoded);
         assert.equal(report.releaseGate, false);
+        assert.equal(report.measured, false);
+        assert.equal(report.classification, 'FUNCTIONAL_PROBE');
+        assert.equal(report.timed, true);
         assert.equal(report.sufficientlyRepeated, false);
         assert.equal(report.registryBindings, size);
         assert.equal(report.sampleCount, 16);
@@ -107,6 +110,9 @@ test(
         previousRegistryBytes = registryBytes;
         for (const row of report.profiles) {
           assert.equal(row.accepted, true);
+          assert.equal(row.measured, false);
+          assert.equal(row.classification, 'FUNCTIONAL_PROBE');
+          assert.equal(row.timed, true);
           assert.equal(row.registry.jsonBytes, registryBytes);
           assert.equal(row.registry.bindingCount, size);
           assert.equal(row.registry.tenantCount, size);
@@ -158,6 +164,11 @@ test(
             );
             const records = bytes.toString('utf8').trim().split('\n').map(JSON.parse);
             assert.equal(records[0].registryBindings, size);
+            assert.equal(records[0].measured, false);
+            assert.equal(records[0].classification, 'FUNCTIONAL_PROBE');
+            assert.equal(records[0].timed, false);
+            assert.equal(phase.measured, false);
+            assert.equal(phase.timed, true);
             assert.equal(
               records.filter((entry) => entry.recordType === 'sample').length,
               phase.offered,
@@ -203,6 +214,59 @@ test(
           ),
         );
       assert.deepEqual(await readdir(directory), []);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  'Scale verify distinguishes actual parent timing from absent traffic windows in all four profiles',
+  { timeout: 60000 },
+  async () => {
+    const { execFile } = await import('node:child_process'),
+      { promisify } = await import('node:util'),
+      { fileURLToPath } = await import('node:url'),
+      { readFile } = await import('node:fs/promises');
+    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-scale-qualification-'));
+    try {
+      const output = join(directory, 'verify');
+      const observed = await promisify(execFile)(
+        process.execPath,
+        [
+          fileURLToPath(new URL('../routing-scale.mjs', import.meta.url)),
+          '--verify',
+          '--output',
+          output,
+          '--bindings',
+          '1',
+        ],
+        { timeout: 55000, maxBuffer: 65536 },
+      );
+      const summary = JSON.parse(observed.stdout);
+      assert.equal(summary.measured, false);
+      assert.equal(summary.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(summary.timed, true);
+      const report = JSON.parse(await readFile(join(output, 'report.json'), 'utf8'));
+      assert.equal(report.measured, false);
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(report.timed, true);
+      assert.equal(report.releaseGate, false);
+      assert.ok(report.parentResource.elapsedMs > 0);
+      assert.equal(report.sampleCount, 0);
+      assert.equal(report.profiles.length, 4);
+      for (const row of report.profiles) {
+        assert.equal(row.accepted, true);
+        assert.equal(row.measured, false);
+        assert.equal(row.timed, false);
+        for (const phase of [row.warmup, row.steady]) {
+          assert.equal(phase.measured, false);
+          assert.equal(phase.timed, false);
+          assert.equal(phase.completed, 0);
+          assert.equal(phase.resource, null);
+        }
+        assert.equal(row.processTreeResource.remainingOwnedProcesses, 0);
+      }
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
