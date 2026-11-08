@@ -26,7 +26,12 @@ test(
     );
     const report = JSON.parse(stdout);
     assert.equal(report.scenarioId, 'postgres-select-one-local-exploration');
-    assert.equal(report.measured, true);
+    assert.equal(report.measured, false);
+    assert.equal(report.classification, 'FUNCTIONAL_PROBE');
+    assert.equal(
+      report.timed,
+      report.records.some((record) => record.rawLatency.values.length > 0),
+    );
     assert.equal(report.releaseGate, false);
     assert.equal(report.nodeVersion, process.version);
     assert.deepEqual(
@@ -35,6 +40,10 @@ test(
     );
     for (const record of report.records) {
       assert.equal(record.sampleCount, 1000);
+      assert.equal(record.measured, false);
+      assert.equal(record.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(record.timed, record.rawLatency.values.length > 0);
+      assert.equal(record.releaseGate, false);
       assert.equal(record.totalInvocations, 1100);
       assert.equal(record.errors, 0);
       assert.equal(record.timeouts, 0);
