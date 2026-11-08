@@ -123,7 +123,11 @@ async function run({ mode, fixture, measure, endpoint }, adapter) {
     const gcOwnership = { observer: measure ? observeGc(started) : undefined };
     let resource = null;
     try {
-      if (measure) {
+      if (measure && adapter.sustainedMeasure && fixture.sustainedEcho) {
+        const custom = await adapter.sustainedMeasure(service, fixture);
+        assert.ok(Array.isArray(custom) && custom.length >= 1 && custom.length <= 16);
+        records.push(...custom);
+      } else if (measure) {
         const { Bench } = await import('tinybench');
         const iterations = adapter.iterations ?? 10000,
           warmupIterations = adapter.warmupIterations ?? 1000;
@@ -223,6 +227,9 @@ async function run({ mode, fixture, measure, endpoint }, adapter) {
       timed: measure && records.some((record) => record.sampleCount > 0),
       releaseGate: false,
       verification,
+      ...(records.some((row) => Object.hasOwn(row, 'accepted'))
+        ? { accepted: records.every((row) => row.accepted !== false) }
+        : {}),
       ...(completion === undefined ? {} : { completion }),
       records,
       resource,

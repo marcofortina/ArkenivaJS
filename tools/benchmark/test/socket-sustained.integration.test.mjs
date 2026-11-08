@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, readFile, readdir, stat, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { runPureComparison } from '../pure-comparison.mjs';
+import { socketEchoCounts, measureSocketEcho } from '../socket-sustained.mjs';
+import {
+  nativeSocket,
+  prepareSocketEcho,
+  socketEchoWorkload,
+  completeSocketEcho,
+} from '../socket-workload.mjs';
+
+for (const [transport, bytes] of [
+  ['tcp64', 64],
+  ['tcp64k', 65536],
+  ['tls', 64],
+  ['udp', 256],
+  ['unix', 4096],
+])
+  test(
+    `Fixed socket windows reconcile ${transport} counters and retire every independent client`,
+    {
+      timeout: 45000,
+      skip: process.env.ARKENIVA_SOCKET_SUSTAINED_DISPOSABLE !== '1',
+    },
+    async () => {
+      const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-socket-window-test-'));
+      try {
+        const output = join(directory, 'out');
+        await promisify(execFile)(
+          process.execPath,
+          [
+            fileURLToPath(new URL('../socket.mjs', import.meta.url)),
+            '--window-smoke-' + transport,
+            output,
+          ],
+          {
+            timeout: 40000,
+            maxBuffer: 1048576,
+            env: {
+              ...process.env,
+              ARKENIVA_SOCKET_BENCHMARK_DISPOSABLE: '1',
+            },
+          },
+        );
+        const encoded = await readFile(join(output, 'report.json'), 'utf8'),
+          report = JSON.parse(encoded);
+        assert.equal(
+          report.scenarioId,
+          'socket-window-' + transport + '-independent-client-lifecycle',
+        );
+        assert.equal(report.classification, 'FUNCTIONAL_PROBE');
+        assert.equal(report.measured, false);
+        assert.equal(report.releaseGate, false);
+        assert.equal(report.resourceProfile, 'sustained');
+        assert.equal(report.profileTimeoutMs, 280000);
+        assert.equal(report.records.length, 4);
+        assert.equal(report.collector.inputOccurrences, 0);
+        assert.doesNotMatch(
+          encoded,
+          /arkenivajs-socket-comparison-|127\.0\.0\.1|localhost|tenantIndex/,
+        );
+        for (const row of report.records) {
+          assert.equal(row.accepted, true);
+          assert.equal(row.processTreeResource.allChildrenWaited, true);
+          assert.equal(row.processTreeResource.remainingOwnedProcesses, 0);
+          assert.equal(row.completion.checkedEchoes, 6);
+          assert.equal(row.completion.sampledEchoes, 4);
+          assert.equal(row.completion.warmupEchoes, 2);
+          assert.equal(row.completion.independentClientProcessesWaited, 6);
+          assert.equal(row.completion.listenerClosed, true);
+          assert.equal(row.completion.receivedApplicationBytes, 6 * bytes);
+          assert.equal(row.completion.sentApplicationBytes, 6 * bytes);
+          assert.equal(row.completion.acceptedConnections, transport === 'udp' ? 0 : 6);
+          const record = row.records[0];
+          assert.equal(record.accepted, true);
+          assert.equal(record.sampleCount, 4);
+          assert.equal(record.rawLatency.values.length, 4);
+          assert.equal(record.warmupIterations, 2);
+          for (const [name, count, milliseconds] of [
+            ['warmup', 2, 1000],
+            ['measured', 4, 2000],
+          ]) {
+            const phase = record.loadWindows[name];
+            assert.equal(phase.offered, count);
+            assert.equal(phase.completed, count);
+            assert.equal(phase.samples.length, count);
+            assert.ok(phase.elapsedMs >= milliseconds);
+            for (const key of ['errors', 'saturationDrops', 'schedulingDrops', 'pending'])
+              assert.equal(phase[key], 0);
+          }
+          if (row.quality)
+            for (const key of ['droppedSpans', 'droppedMetrics', 'exportFailures'])
+              assert.equal(row.quality[key], 0);
+          if (transport === 'tls') assert.equal(row.completion.completedAuthorizedTlsHandshakes, 6);
+          if (transport === 'udp') {
+            assert.equal(row.completion.handlerDurationMs.warmup.length, 2);
+            assert.equal(row.completion.handlerDurationMs.measured.length, 4);
+          }
+          if (transport === 'unix') assert.equal(row.completion.unixPathRemoved, true);
+        }
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
+
+test(
+  'Corrupt native UDP echoes retain failed warmup outcomes and close the actual listener',
+  { timeout: 10000 },
+  async () => {
+    const native = nativeSocket(),
+      corrupt = {
+        createUdpServer(options) {
+          return native.createUdpServer(options, async (datagram, server) => {
+            await server.reply(datagram, Buffer.alloc(datagram.bytes.length));
+          });
+        },
+      },
+      fixture = {
+        marker: 'owned-corrupt-window',
+        sampleUdpEcho: true,
+        sustainedEcho: { kind: 'smoke', rate: 2 },
+      };
+    try {
+      await prepareSocketEcho(corrupt, fixture);
+      const [operation, work] = Object.entries(socketEchoWorkload(corrupt))[0];
+      const record = { operation, ...(await measureSocketEcho(work, socketEchoCounts(fixture))) };
+      assert.equal(record.accepted, false);
+      assert.equal(record.loadWindows.warmup.errors, 2);
+      assert.equal(record.loadWindows.measured, null);
+      const completion = await completeSocketEcho(corrupt, { measure: true, records: [record] });
+      assert.equal(completion.accepted, false);
+      assert.equal(completion.listenerClosed, true);
+      assert.equal(completion.acceptedConnections, 0);
+      assert.equal(completion.receivedApplicationBytes, 512);
+      assert.equal(completion.sentApplicationBytes, 512);
+      assert.throws(() => socketEchoWorkload(corrupt));
+    } finally {
+      await native.close();
+    }
+  },
+);
+
+test(
+  'Rejected physical worker results retain only private unverified observations',
+  { timeout: 15000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-rejected-window-test-'));
+    try {
+      const output = join(directory, 'out');
+      await assert.rejects(
+        runPureComparison(
+          {
+            scenarioId: 'owned-rejected-window',
+            superviseProcessTree: true,
+            resourceProfile: 'sustained',
+            profileTimeoutMs: 30000,
+            worker: new URL('./fixtures/pure-window-rejected-worker.mjs', import.meta.url),
+            fixture: {},
+            privacyValues: ['owned-private-socket-input'],
+            privacyField: 'inputOccurrences',
+          },
+          ['--smoke', output],
+        ),
+        /unqualified load window/,
+      );
+      const files = await readdir(output);
+      assert.equal(files.length, 1);
+      assert.match(files[0], /-observations\.json$/);
+      const path = join(output, files[0]),
+        raw = JSON.parse(await readFile(path, 'utf8'));
+      assert.equal((await stat(path)).mode & 0o777, 0o600);
+      assert.equal(raw.validation, 'UNVERIFIED');
+      assert.equal(raw.accepted, false);
+      assert.equal(raw.releaseGate, false);
+      assert.equal(raw.completion.listenerClosed, true);
+      assert.equal(raw.records[0].loadWindows.warmup.errors, 1);
+      assert.equal(raw.records[0].loadWindows.measured, null);
+      assert.equal(raw.processTreeResource.remainingOwnedProcesses, 0);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);

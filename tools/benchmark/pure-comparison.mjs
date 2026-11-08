@@ -37,13 +37,19 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
     !declaredTimeout || 'value' in declaredTimeout,
     'The supervised profile budget must be a captured integer',
   );
+  const declaredProfile = Object.getOwnPropertyDescriptor(definition, 'resourceProfile');
+  assert.ok(!declaredProfile || 'value' in declaredProfile);
+  const resourceProfile = declaredProfile?.value ?? 'standard';
+  assert.ok(['standard', 'sustained'].includes(resourceProfile));
+  assert.ok(resourceProfile !== 'sustained' || superviseProcessTree === true);
+  const maximumTimeoutMs = resourceProfile === 'sustained' ? 300000 : 120000;
   const configuredTimeout = declaredTimeout?.value;
   assert.ok(
     configuredTimeout === undefined ||
       (Number.isSafeInteger(configuredTimeout) &&
         configuredTimeout >= 30000 &&
-        configuredTimeout <= 120000),
-    'The supervised profile budget must be an integer from 30000 to 120000 milliseconds',
+        configuredTimeout <= maximumTimeoutMs),
+    'The supervised profile budget is outside the selected finite resource profile',
   );
   assert.ok(
     configuredTimeout === undefined || superviseProcessTree === true,
@@ -109,7 +115,11 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
         const { message, resource } = await supervise(
           definition.worker,
           { mode, fixture, measure: true, endpoint },
-          { timeoutMs: profileTimeoutMs },
+          {
+            timeoutMs: profileTimeoutMs,
+            profile: resourceProfile,
+            ...(resourceProfile === 'sustained' ? { sampleIntervalMs: 50 } : {}),
+          },
         );
         assert.equal(message?.ok, true, 'The supervised comparison workload failed');
         assert.equal(resource.scope, 'whole-supervised-lifecycle');
@@ -188,6 +198,24 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
           child.send({ mode, fixture, measure: args[0] === '--smoke', endpoint });
         });
       assert.equal(result.mode, mode);
+      if (result.accepted === false) {
+        const encoded =
+          JSON.stringify(
+            {
+              ...result,
+              validation: 'UNVERIFIED',
+              releaseGate: false,
+            },
+            null,
+            2,
+          ) + '\n';
+        for (const value of privacyValues) assert.equal(encoded.includes(value), false);
+        await writeFile(resolve(directory, mode.toLowerCase() + '-observations.json'), encoded, {
+          mode: 0o600,
+          flag: 'wx',
+        });
+        assert.fail('The sustained comparison retained an unqualified load window');
+      }
       records.push({
         ...result,
         classification: 'FUNCTIONAL_PROBE',
@@ -255,6 +283,7 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
       ...(supervisedMeasurement
         ? {
             ...(configuredTimeout === undefined ? {} : { profileTimeoutMs }),
+            ...(resourceProfile === 'sustained' ? { resourceProfile } : {}),
             processTreeResourceCoverage:
               'Separate whole-supervised-lifecycle user/system CPU in seconds includes Node bridge/worker/native descendants, startup, verification, warmup, measurement, export and cleanup. RSS bytes distinguish sampled non-atomic process sums from largest single-process RSS; shared pages may repeat and brief peaks may be missed. Python observer, parent/collector and external servers are excluded. Inaccessible or truncated discovery/RSS observations are refused; vanished short-lived observations remain explicit. Existing measured-window worker resources retain their original meaning.',
           }

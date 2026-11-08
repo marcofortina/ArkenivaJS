@@ -240,3 +240,44 @@ counter measures kernel, network or remote loss; `osNetworkLoss` remains `null`
 and `deliveryGuaranteed` remains `false`. These bounded local observations do
 not establish UDP reliability, many-sender capacity, calibrated overhead,
 production budgets, five paired trials, one-hour soak or release acceptance.
+
+## Fixed-offer socket windows
+
+Explicit disposable windows reuse the same independent native clients, byte
+checks, per-transport counters, SDK privacy checks and physical closure:
+
+```sh
+ARKENIVA_SOCKET_BENCHMARK_DISPOSABLE=1 ARKENIVA_SOCKET_SUSTAINED_DISPOSABLE=1 node tools/benchmark/socket.mjs --window-smoke-tcp64 /private/new-socket-window
+ARKENIVA_SOCKET_BENCHMARK_DISPOSABLE=1 ARKENIVA_SOCKET_SUSTAINED_DISPOSABLE=1 node tools/benchmark/socket.mjs --pilot-tcp64 /private/new-socket-pilot
+```
+
+Replace `tcp64` with `tcp64k`, `tls`, `udp` or `unix` for the other existing
+workloads. The original flags and their 20/100 callback counts remain unchanged.
+Window smoke uses one second of warmup and two seconds of measured offers;
+pilot uses **60/180 seconds**. Both offer exactly **two callbacks per second**
+at concurrency one, with no queue or slower-profile rate adjustment. Early timer
+wakes cannot shorten an offered slot or either phase. Busy and late slots remain
+explicit saturation/scheduling losses, and operation errors remain separate.
+
+A pilot offers 120 warmup and 360 measured client lifecycles per profile. Each
+callback still includes process startup, connection, complete echo and physical
+client exit. Inner client timing fields retain their original definitions. This
+is not a persistent-connection echo or maximum-throughput experiment. Server
+resource observations include both phases and measurement bookkeeping; the
+separate supervised process-tree scope also includes descendants, initial
+verification, SDK export and shutdown. Neither includes the parent collector.
+
+`records[0].loadWindows` retains every numeric offer outcome for each phase,
+without tenant labels, payloads, destinations or private error details. A failed
+warmup prevents steady traffic. If a complete worker returns a load failure,
+the parent writes a privacy-checked `*-observations.json` with
+`validation: UNVERIFIED` and exits unsuccessfully without a successful report.
+Other infrastructure failures still fail the existing worker/supervisor gate.
+
+The sustained supervisor is explicitly bounded to 280 seconds per profile and
+samples process-tree resources every 50 ms. Callback/result retention is bounded
+from the fixed plan and cannot truncate silently. Four profiles form one paired
+trial; confidence intervals, calibrated policy-equivalent overhead, capacity,
+five repetitions, one-hour soak and release acceptance remain unestablished.
+Reports retain the existing `FUNCTIONAL_PROBE` / `measured: false`
+qualification while exposing the actual phase durations and raw timings.

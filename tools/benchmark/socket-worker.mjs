@@ -3,6 +3,7 @@
 
 import { socketPlugin, SOCKET_CAPABILITY } from '@arkenivajs/socket';
 import { runPureWorker } from './pure-worker.mjs';
+import { measureSocketEcho, socketEchoCounts } from './socket-sustained.mjs';
 import {
   nativeSocket,
   verifySocket,
@@ -24,6 +25,14 @@ runPureWorker({
   iterations: 100,
   warmupIterations: 20,
   retainRawSamples: true,
+  async sustainedMeasure(service, fixture) {
+    if (!fixture.sustainedEcho) {
+      // The shared worker selects this path only for an explicit timing plan.
+      throw new Error('An explicit sustained socket fixture is required');
+    }
+    const [operation, work] = Object.entries(socketEchoWorkload(service))[0];
+    return [{ operation, ...(await measureSocketEcho(work, socketEchoCounts(fixture))) }];
+  },
   workload: socketEchoWorkload,
   complete: completeSocketEcho,
   close: (service) => service?.close(),

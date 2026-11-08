@@ -10,11 +10,14 @@ import { readFile, lstat, chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 
+import { socketEchoCounts } from './socket-sustained.mjs';
+
 const sampledEchoes = new WeakMap();
 
 /** A distinct listener isolates sampled byte counters from the transport verification corpus. */
 export async function prepareSocketEcho(service, fixture) {
   assert.equal(sampledEchoes.has(service), false);
+  const counts = socketEchoCounts(fixture);
   const unix = fixture.sampleUnixEcho === true,
     tls = fixture.sampleTlsEcho === true,
     tcp64k = fixture.sampleTcp64kEcho === true,
@@ -56,7 +59,7 @@ export async function prepareSocketEcho(service, fixture) {
           udpObservation.received++;
           udpObservation.active++;
           try {
-            assert.ok(udpObservation.received <= 120);
+            assert.ok(udpObservation.received <= counts.total);
             assert.equal(datagram.bytes.length, 256);
             await server.reply(datagram, datagram.bytes);
             udpObservation.repliesCompleted++;
@@ -65,7 +68,7 @@ export async function prepareSocketEcho(service, fixture) {
             throw cause;
           } finally {
             udpObservation.active--;
-            if (udpObservation.durations.length < 128)
+            if (udpObservation.durations.length < counts.maximumRetained)
               udpObservation.durations.push(performance.now() - started);
           }
         }
@@ -86,6 +89,7 @@ export async function prepareSocketEcho(service, fixture) {
     }
     sampledEchoes.set(service, {
       handle,
+      counts,
       input: {
         kind: unix ? 'unix' : tls ? 'tls' : udp ? 'udp' : 'tcp',
         size: unix ? 4096 : tcp64k ? 65536 : udp ? 256 : 64,
@@ -129,7 +133,7 @@ export function socketEchoWorkload(service) {
     async [state.operation]() {
       assert.equal(state.closed, false);
       assert.equal(state.active, false);
-      assert.ok(state.results.length < 120);
+      assert.ok(state.results.length < state.counts.total);
       state.active = true;
       try {
         const result = await socketClient(state.input);
@@ -155,11 +159,26 @@ export async function completeSocketEcho(service, { measure, records }) {
     assert.equal(records.length, 1);
     const record = records[0];
     assert.equal(record.operation, state.operation);
-    assert.equal(record.sampleCount, 100);
-    assert.equal(record.warmupIterations, 20);
+    if (record.accepted === false) {
+      await state.handle.stop();
+      const stats = state.handle.stats();
+      assert.equal(stats.state, 'CLOSED');
+      if (state.identity) await assert.rejects(lstat(state.path), { code: 'ENOENT' });
+      return {
+        accepted: false,
+        checkedEchoes: state.results.length,
+        independentClientProcessesWaited: state.results.length,
+        listenerClosed: true,
+        acceptedConnections: stats.acceptedConnections,
+        receivedApplicationBytes: stats.receivedApplicationBytes,
+        sentApplicationBytes: stats.sentApplicationBytes,
+      };
+    }
+    assert.equal(record.sampleCount, state.counts.measured);
+    assert.equal(record.warmupIterations, state.counts.warmup);
     assert.equal(record.rawLatency.unit, 'milliseconds');
-    assert.equal(record.rawLatency.values.length, 100);
-    assert.equal(state.results.length, 120);
+    assert.equal(record.rawLatency.values.length, state.counts.measured);
+    assert.equal(state.results.length, state.counts.total);
     for (const result of state.results) {
       assert.equal(result.receivedBytes, state.input.size);
       assert.equal(result.byteIdentityVerified, true);
@@ -207,15 +226,15 @@ export async function completeSocketEcho(service, { measure, records }) {
     if (state.identity) await assert.rejects(lstat(state.path), { code: 'ENOENT' });
     const stats = state.handle.stats();
     assert.equal(stats.state, 'CLOSED');
-    assert.equal(stats.acceptedConnections, state.input.kind === 'udp' ? 0 : 120);
-    assert.equal(stats.receivedApplicationBytes, 120 * state.input.size);
-    assert.equal(stats.sentApplicationBytes, 120 * state.input.size);
+    assert.equal(stats.acceptedConnections, state.input.kind === 'udp' ? 0 : state.counts.total);
+    assert.equal(stats.receivedApplicationBytes, state.counts.total * state.input.size);
+    assert.equal(stats.sentApplicationBytes, state.counts.total * state.input.size);
     if (state.udpObservation) {
-      assert.equal(state.udpObservation.received, 120);
-      assert.equal(state.udpObservation.repliesCompleted, 120);
+      assert.equal(state.udpObservation.received, state.counts.total);
+      assert.equal(state.udpObservation.repliesCompleted, state.counts.total);
       assert.equal(state.udpObservation.active, 0);
       assert.equal(state.udpObservation.errors, 0);
-      assert.equal(state.udpObservation.durations.length, 120);
+      assert.equal(state.udpObservation.durations.length, state.counts.total);
       assert.ok(
         state.udpObservation.durations.every((value) => Number.isFinite(value) && value >= 0),
       );
@@ -225,15 +244,15 @@ export async function completeSocketEcho(service, { measure, records }) {
       assert.equal(stats.errors, 0);
     }
     return {
-      sampledEchoes: 100,
-      warmupEchoes: 20,
-      checkedEchoes: 120,
-      independentClientProcessesWaited: 120,
+      sampledEchoes: state.counts.measured,
+      warmupEchoes: state.counts.warmup,
+      checkedEchoes: state.counts.total,
+      independentClientProcessesWaited: state.counts.total,
       acceptedConnections: stats.acceptedConnections,
       receivedApplicationBytes: stats.receivedApplicationBytes,
       sentApplicationBytes: stats.sentApplicationBytes,
       measurements: [...state.results],
-      maximumRetainedResults: 128,
+      maximumRetainedResults: state.counts.maximumRetained,
       listenerClosed: true,
       ...(state.identity
         ? {
@@ -259,8 +278,8 @@ export async function completeSocketEcho(service, { measure, records }) {
               stats.applicationDropObservation ?? 'framework-local-application-drop-counter',
             observedSocketErrors: stats.errors,
             handlerDurationMs: {
-              warmup: state.udpObservation.durations.slice(0, 20),
-              measured: state.udpObservation.durations.slice(20),
+              warmup: state.udpObservation.durations.slice(0, state.counts.warmup),
+              measured: state.udpObservation.durations.slice(state.counts.warmup),
             },
             handlerTimingWindow: 'Handler entry through completion of the native reply callback',
             osNetworkLoss: null,
