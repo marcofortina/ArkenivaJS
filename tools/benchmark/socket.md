@@ -377,3 +377,27 @@ receives and replies with eight bytes. Every native owner is awaited and
 retired. IPv6 unavailability is reported as a skip, without an acceptance claim.
 This finite case establishes no packet-delivery guarantee, JavaScript
 preemption or performance budget.
+
+## Incomplete TLS handshakes and bounded admission
+
+Run the opt-in native admission test after building the workspace:
+
+```sh
+ARKENIVA_SOCKET_TLS_INCOMPLETE_DISPOSABLE=1 node --test tools/benchmark/test/socket-tls-incomplete.integration.test.mjs
+```
+
+The fixture opens 32 native clients against a 32-connection listener:
+16 remain silent and 16 send only a partial TLS record. None completes
+an application handshake. Eight excess clients must be refused while
+an independent, CA- and hostname-verified TLS 1.3 listener remains
+healthy. The original clients must close at the configured handshake
+deadline; their transport bytes must never count as application bytes.
+The original listener then accepts a fresh verified TLS exchange.
+
+A second group of 16 incomplete clients exercises graceful listener
+stop with a shorter shutdown deadline than the handshake timeout.
+Stop must retire those native clients without invoking application
+handlers or waiting for an application idle timeout. The fixture
+awaits all 58 native client closures and removes its temporary TLS
+identity. These finite functional checks do not establish handshake
+capacity, calibrated resource budgets or a performance release gate.
