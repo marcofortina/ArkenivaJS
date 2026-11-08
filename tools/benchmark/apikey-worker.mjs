@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { getFips } from 'node:crypto';
 import { performance, monitorEventLoopDelay } from 'node:perf_hooks';
-import { setTimeout as delay } from 'node:timers/promises';
+import { waitForBenchmarkDeadline } from './monotonic-deadline.mjs';
 import { setInterval, clearInterval, setImmediate } from 'node:timers';
 import { COMPONENTS, createApplication } from '@arkenivajs/core';
 import { apiKeyPlugin, APIKEY_CAPABILITY } from '@arkenivajs/security-apikey';
@@ -185,7 +185,7 @@ try {
     interval = 40;
   for (let offer = 0; offer < 50; offer++) {
     const target = start + offer * interval;
-    if (target > performance.now()) await delay(target - performance.now());
+    if (target > performance.now()) await waitForBenchmarkDeadline(target);
     const lag = Math.max(0, performance.now() - target);
     maximumOfferLagMs = Math.max(maximumOfferLagMs, lag);
     if (lag > interval) {
@@ -226,7 +226,7 @@ try {
     );
   }
   if (start + 50 * interval > performance.now())
-    await delay(start + 50 * interval - performance.now());
+    await waitForBenchmarkDeadline(start + 50 * interval);
   await Promise.all(tasks);
   const windowMs = performance.now() - start,
     ordered = [...latencies].sort((a, b) => a - b);

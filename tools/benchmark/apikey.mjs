@@ -41,6 +41,7 @@ const sourceFiles = [
   'tools/benchmark/apikey.mjs',
   'tools/benchmark/apikey-observations.mjs',
   'tools/benchmark/apikey-worker.mjs',
+  'tools/benchmark/monotonic-deadline.mjs',
   'tools/benchmark/apikey-native.mjs',
   'tools/benchmark/gc-observer.mjs',
   'tools/benchmark/http-analysis.mjs',

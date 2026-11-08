@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { setTimeout as delay } from 'node:timers/promises';
+import { waitForBenchmarkDeadline } from './monotonic-deadline.mjs';
 import { createTotpService } from '@arkenivajs/security-totp';
 import { createWebAuthnService } from '@arkenivajs/security-webauthn';
 import { createTelemetry } from '@arkenivajs/telemetry';
@@ -273,7 +273,7 @@ try {
     do {
       const input = await scenario.prepare(index++);
       const due = warmupStarted + (index - 1) * 50;
-      if (performance.now() < due) await delay(due - performance.now());
+      if (performance.now() < due) await waitForBenchmarkDeadline(due);
       await observe(scenario.id, input.owner, input.call);
     } while (options.full ? performance.now() - warmupStarted < 60000 : index < 2);
     await meter.flush();
@@ -298,7 +298,7 @@ try {
         const due = start + (completed * 1000) / 20;
         const input = await scenario.prepare(index++);
         const wait = due - performance.now();
-        if (wait > 0) await delay(wait);
+        if (wait > 0) await waitForBenchmarkDeadline(due);
         else if (-wait > 50) late++;
         const began = performance.now();
         try {
