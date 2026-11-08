@@ -56,7 +56,14 @@ test(
       assert.equal(report.measured, false);
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
-      assert.deepEqual(durable, { persistedClaims: 4, claimAttempts: 8, releaseGate: false });
+      assert.deepEqual(durable, {
+        persistedClaims: 4,
+        claimAttempts: 8,
+        classification: 'FUNCTIONAL_PROBE',
+        measured: false,
+        timed: false,
+        releaseGate: false,
+      });
       assert.ok(report.collector.receivedBodies >= 2);
       assert.equal(report.collector.inputOccurrences, 0);
       assert.doesNotMatch(
@@ -161,7 +168,9 @@ test(
         persistedClaims: accepted,
         claimAttempts: attempted,
         releaseGate: false,
-        measured: true,
+        classification: 'FUNCTIONAL_PROBE',
+        measured: false,
+        timed: false,
         componentScope: 'paired-sign-and-durable-verify',
         actualPairedCallbacks: paired,
         successfulPairedVerifications: paired,

@@ -75,10 +75,12 @@ try {
       {
         persistedClaims,
         claimAttempts: authority.state.claims,
+        classification: 'FUNCTIONAL_PROBE',
+        measured: false,
+        timed: false,
         releaseGate: false,
         ...(measured
           ? {
-              measured: true,
               componentScope: 'paired-sign-and-durable-verify',
               actualPairedCallbacks: expected.actualPairedCallbacks,
               successfulPairedVerifications: expected.successfulPairedVerifications,
