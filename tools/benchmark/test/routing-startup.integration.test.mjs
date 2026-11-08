@@ -34,6 +34,9 @@ test(
       assert.equal(report.authorizedResponseSampleCount, 6);
       assert.equal(report.sufficientlyRepeated, false);
       assert.equal(report.releaseGate, false);
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(report.measured, false);
+      assert.equal(report.timed, true);
       assert.equal(report.ownedFixtureCleanupComplete, true);
       assert.equal(new Set(report.observations.map((row) => row.workerPid)).size, 9);
       assert.doesNotMatch(
@@ -42,6 +45,9 @@ test(
       );
       for (const row of report.observations) {
         assert.equal(row.accepted, true);
+        assert.equal(row.classification, 'FUNCTIONAL_PROBE');
+        assert.equal(row.measured, false);
+        assert.equal(row.timed, true);
         assert.equal(row.cleanupComplete, true);
         assert.equal(row.stateAfterCleanup, 'CLOSED');
         assert.equal(row.logPrivacyViolations, 0);

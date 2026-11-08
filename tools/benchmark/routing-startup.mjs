@@ -109,6 +109,9 @@ assert.ok(
 const sourceFilesSha256 = await sources(),
   metadata = {
     scenarioId: 'tenant-routing-independent-process-startup',
+    classification: 'FUNCTIONAL_PROBE',
+    measured: false,
+    timed: false,
     mode: 'OFF_STARTUP',
     startedAt: new Date().toISOString(),
     sampleCount: 0,
@@ -181,6 +184,7 @@ let authority, stop, parentResource, failure;
 const observations = [];
 const deadline = AbortSignal.timeout(120000);
 const campaignObservations = () => ({
+  timed: observations.some((row) => row.timed) || parentResource !== undefined,
   sampleCount: observations.reduce((sum, row) => sum + row.sampleCount, 0),
   authorizedResponseSampleCount: observations.reduce(
     (sum, row) => sum + row.authorizedResponseSampleCount,
