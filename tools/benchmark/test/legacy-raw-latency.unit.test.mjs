@@ -34,13 +34,19 @@ for (const [controller, scenario, recordCount] of [
         );
         const report = JSON.parse(stdout);
         assert.equal(report.scenarioId, scenario);
-        assert.equal(report.measured, true);
+        assert.equal(report.classification, 'FUNCTIONAL_PROBE');
+        assert.equal(report.measured, false);
+        assert.equal(report.timed, true);
         assert.equal(report.releaseGate, false);
         assert.equal(report.nodeVersion, process.version);
         assert.match(report.gitSha, /^[0-9a-f]{40}$/);
         assert.equal(typeof report.workingTreeDirty, 'boolean');
         assert.equal(report.records.length, recordCount);
         for (const record of report.records) {
+          assert.equal(record.classification, 'FUNCTIONAL_PROBE');
+          assert.equal(record.measured, false);
+          assert.equal(record.timed, true);
+          assert.equal(record.releaseGate, false);
           assertRawLatencySamples({
             ...record,
             latencyNanoseconds: Object.fromEntries(
