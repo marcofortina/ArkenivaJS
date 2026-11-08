@@ -193,17 +193,12 @@ export function createPostgresSecurityStateStore(
               }
               const next = nextRecord(mutation.next, mutation.ownerKey);
               if (actual && actual.ownerKey !== next.ownerKey) throw new Conflict();
-              if (existing)
-                await tx.execute(
-                  {
-                    text: `DELETE FROM ${records} WHERE namespace=:namespace AND id=:id`,
-                    bindings: { namespace: mutation.namespace, id: mutation.id },
-                  },
-                  operation,
-                );
-              const inserted = await tx.query<{ version: string }>(
+              // Retain the locked row and avoid an extra delete round trip for replacements.
+              const changed = await tx.query<{ version: string }>(
                 {
-                  text: `INSERT INTO ${records}(namespace,id,owner_key,version,expires_at,body) VALUES(:namespace,:id,:owner,:version::uuid,:expires::timestamptz,:body) ON CONFLICT(namespace,id) DO NOTHING RETURNING version::text`,
+                  text: existing
+                    ? `UPDATE ${records} SET owner_key=:owner,version=:version::uuid,expires_at=:expires::timestamptz,body=:body WHERE namespace=:namespace AND id=:id RETURNING version::text`
+                    : `INSERT INTO ${records}(namespace,id,owner_key,version,expires_at,body) VALUES(:namespace,:id,:owner,:version::uuid,:expires::timestamptz,:body) ON CONFLICT(namespace,id) DO NOTHING RETURNING version::text`,
                   bindings: {
                     namespace: mutation.namespace,
                     id: mutation.id,
@@ -215,7 +210,7 @@ export function createPostgresSecurityStateStore(
                 },
                 { ...operation, maxRows: 2 },
               );
-              if (inserted.rows.length !== 1 || inserted.rows[0]?.version !== receipt)
+              if (changed.rows.length !== 1 || changed.rows[0]?.version !== receipt)
                 throw new Conflict();
             }
             return Object.freeze({ committed: true, version: receipt });

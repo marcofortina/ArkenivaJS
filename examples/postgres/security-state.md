@@ -66,6 +66,13 @@ UUID revisions. `next.ownerKey` is required for an ordinary create/update and
 cannot change the live record's owner. A null next value deletes only when its
 version predicate holds. An absent-to-absent operation is a successful no-op.
 
+A replacement keeps the existing row locked and uses one `UPDATE` rather than
+separate delete/insert statements. It still receives a fresh backend revision,
+even when restoring the same application fields. Competing processes cannot
+consume the same revision twice or reuse an earlier revision after those fields
+return to their previous values. A missing physical row still uses a conditional
+insert; an expired physical row remains logically absent for the version check.
+
 The returned read record contains its fields plus reserved `version` metadata.
 Callers cannot persist a forged `next.version`. `ownerKey` and optional
 `expiresAt` are denormalized into indexed columns and checked against the stored

@@ -229,6 +229,62 @@ test(
   },
 );
 test(
+  'Security replacement CAS consumes a revision once across processes and prevents ABA reuse',
+  { timeout: 30000 },
+  async (t) => {
+    const f = await securityStateFixture(),
+      subject = owner();
+    try {
+      const original = await f.store.compareAndSet(ns, 'replacement', null, {
+        ownerKey: subject,
+        value: 0,
+      });
+      assert.equal(original.committed, true);
+      assert.ok(original.version);
+      const first = worker(t, f.schema, 'cas', [
+          ns,
+          'replacement',
+          original.version,
+          { ownerKey: subject, value: 1 },
+        ]),
+        second = worker(t, f.schema, 'cas', [
+          ns,
+          'replacement',
+          original.version,
+          { ownerKey: subject, value: 2 },
+        ]);
+      await Promise.all([first.ready, second.ready]);
+      first.go();
+      second.go();
+      const outcomes = await Promise.all([first.result, second.result]);
+      assert.equal(outcomes.filter(Boolean).length, 1);
+      const winner = await f.peer.read(ns, 'replacement');
+      assert.equal(winner?.value, outcomes[0] ? 1 : 2);
+      assert.ok(typeof winner?.version === 'string');
+      assert.notEqual(winner.version, original.version);
+      const restored = await f.peer.compareAndSet(ns, 'replacement', winner.version, {
+        ownerKey: subject,
+        value: 0,
+      });
+      assert.equal(restored.committed, true);
+      assert.ok(restored.version);
+      assert.notEqual(restored.version, original.version);
+      assert.notEqual(restored.version, winner.version);
+      assert.equal(
+        (await f.store.compareAndSet(ns, 'replacement', original.version, null)).committed,
+        false,
+      );
+      assert.deepEqual(await f.store.read(ns, 'replacement'), {
+        ownerKey: subject,
+        value: 0,
+        version: restored.version,
+      });
+    } finally {
+      await f.close();
+    }
+  },
+);
+test(
   'Security competing all-or-nothing rotations do not publish a partial credential or deadlock reversed batches',
   { timeout: 30000 },
   async (t) => {
