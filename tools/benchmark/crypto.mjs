@@ -197,8 +197,17 @@ try {
               encoding: 'utf8',
             }).trim().length > 0,
           validation: 'UNVERIFIED',
+          classification: 'FUNCTIONAL_PROBE',
+          measured: false,
+          timed: result.report.elapsedMs > 0,
           releaseGate: false,
-          report: result.report,
+          report: {
+            ...result.report,
+            classification: 'FUNCTIONAL_PROBE',
+            measured: false,
+            timed: result.report.elapsedMs > 0,
+            releaseGate: false,
+          },
         },
         null,
         2,
@@ -252,6 +261,10 @@ try {
     } else assert.equal(capture.requests, 0);
     reports.push({
       ...result.report,
+      classification: 'FUNCTIONAL_PROBE',
+      measured: false,
+      timed: result.report.elapsedMs > 0,
+      releaseGate: false,
       diagnosticCapture: {
         requests: capture.requests,
         observedOtlpBodyBytes: capture.bodyBytes,
@@ -281,7 +294,9 @@ try {
       execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim()
         .length > 0,
     startedAt,
-    measured: true,
+    classification: 'FUNCTIONAL_PROBE',
+    measured: false,
+    timed: reports.some((profile) => profile.elapsedMs > 0),
     releaseGate: false,
     modeOrder: modes,
     orderSeed: 137,

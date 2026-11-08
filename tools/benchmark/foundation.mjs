@@ -158,6 +158,10 @@ try {
     records.push({
       scenarioId,
       mode,
+      classification: 'FUNCTIONAL_PROBE',
+      measured: false,
+      timed: values.length > 0,
+      releaseGate: false,
       sampleCount: result.latency.samplesCount,
       rawLatency: { unit: 'milliseconds', values: [...values] },
       runIterationCount: 1,
@@ -198,7 +202,9 @@ console.log(
         execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim().length > 0,
       nodeVersion: process.version,
       startedAt,
-      measured: true,
+      classification: 'FUNCTIONAL_PROBE',
+      measured: false,
+      timed: records.some((record) => record.timed),
       releaseGate: false,
       hardware: {
         cpuModel: cpus()[0]?.model ?? null,

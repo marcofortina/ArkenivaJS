@@ -86,3 +86,16 @@ reach stdout. Owned binary secrets, workers, providers and listeners are cleaned
 up after execution. One repeat has no independent-repeat confidence interval:
 those fields remain null and `releaseGate` remains false. A passing smoke does
 not replace calibrated release evidence or remote CI.
+
+## Local probe report qualification
+
+New crypto, certificate and API-key smoke reports, and foundation, SQL compiler,
+PostgreSQL and metering local explorers, declare `FUNCTIONAL_PROBE`,
+`measured: false` and `releaseGate: false`. These entrypoints have no declared
+controlled long-window mode. `timed` becomes true only for the numeric latency
+samples or elapsed resource windows actually retained in their reports.
+Per-profile/checkpoint copies preserve the original worker result and every
+provider, load, privacy, exporter and cleanup check. Resource presence does not
+establish calibrated measurement eligibility. Historical report bytes remain
+unchanged. An actual database run is still required for API-key and PostgreSQL
+producer validation; standalone helpers do not substitute for that evidence.

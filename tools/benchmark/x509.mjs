@@ -232,10 +232,19 @@ try {
             execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim()
               .length > 0,
           validation: 'UNVERIFIED',
+          classification: 'FUNCTIONAL_PROBE',
+          measured: false,
+          timed: result.report.elapsedMs > 0,
           releaseGate: false,
           observedTrustChecks: backend.checks() - checksBefore,
           pendingTrustTasks: trustTasks.size,
-          report: result.report,
+          report: {
+            ...result.report,
+            classification: 'FUNCTIONAL_PROBE',
+            measured: false,
+            timed: result.report.elapsedMs > 0,
+            releaseGate: false,
+          },
         },
         null,
         2,
@@ -291,6 +300,10 @@ try {
     } else assert.equal(capture.requests, 0);
     reports.push({
       ...result.report,
+      classification: 'FUNCTIONAL_PROBE',
+      measured: false,
+      timed: result.report.elapsedMs > 0,
+      releaseGate: false,
       parentProcessResources: {
         elapsedMs: performance.now() - parentAt,
         cpuDeltaMicros: process.cpuUsage(parentCpuBefore),
@@ -326,7 +339,9 @@ try {
       execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim()
         .length > 0,
     startedAt,
-    measured: true,
+    classification: 'FUNCTIONAL_PROBE',
+    measured: false,
+    timed: reports.some((profile) => profile.elapsedMs > 0),
     releaseGate: false,
     modeOrder: modes,
     orderSeed: 137,

@@ -135,7 +135,10 @@ try {
     };
     records.push({
       mode,
-      measured: true,
+      classification: 'FUNCTIONAL_PROBE',
+      measured: false,
+      timed: result.latency.samplesCount > 0,
+      releaseGate: false,
       sampleCount: 1000,
       rawLatency: { unit: 'milliseconds', values: [...result.latency.samples] },
       totalInvocations: invocations,
@@ -169,7 +172,9 @@ try {
   console.log(
     JSON.stringify({
       scenarioId: 'postgres-select-one-local-exploration',
-      measured: true,
+      classification: 'FUNCTIONAL_PROBE',
+      measured: false,
+      timed: records.some((record) => record.timed),
       releaseGate: false,
       gitSha: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
       workingTreeDirty:

@@ -76,7 +76,10 @@ try {
       (samples[Math.ceil(rank)] - samples[Math.floor(rank)]) * (rank - Math.floor(rank));
     records.push({
       mode,
-      measured: true,
+      classification: 'FUNCTIONAL_PROBE',
+      measured: false,
+      timed: result.latency.samplesCount > 0,
+      releaseGate: false,
       sampleCount: result.latency.samplesCount,
       rawLatency: { unit: 'milliseconds', values: [...result.latency.samples] },
       latencyMs: {
@@ -108,7 +111,9 @@ try {
 console.log(
   JSON.stringify({
     scenarioId: 'metering-local-exploration',
-    measured: true,
+    classification: 'FUNCTIONAL_PROBE',
+    measured: false,
+    timed: records.some((record) => record.timed),
     releaseGate: false,
     gitSha: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     workingTreeDirty:

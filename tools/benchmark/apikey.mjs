@@ -356,6 +356,10 @@ try {
       } else assert.equal(capture.requests, 0);
       reports.push({
         ...result.report,
+        classification: 'FUNCTIONAL_PROBE',
+        measured: false,
+        timed: result.report.elapsedMs > 0,
+        releaseGate: false,
         parentProcessResources: {
           elapsedMs: performance.now() - parentStart,
           cpuDeltaMicros: process.cpuUsage(parentCpu),
@@ -384,7 +388,13 @@ try {
             execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim()
               .length > 0,
           sourceFilesSha256: measuredSources,
-          report: result.report,
+          report: {
+            ...result.report,
+            classification: 'FUNCTIONAL_PROBE',
+            measured: false,
+            timed: result.report.elapsedMs > 0,
+            releaseGate: false,
+          },
           providerCalls: calls,
         },
         result.fingerprints,
@@ -417,7 +427,9 @@ try {
         .length > 0,
     sourceFilesSha256: measuredSources,
     startedAt,
-    measured: true,
+    classification: 'FUNCTIONAL_PROBE',
+    measured: false,
+    timed: reports.some((profile) => profile.elapsedMs > 0),
     releaseGate: false,
     postgresServerVersion: server.version,
     modeOrder: modes,

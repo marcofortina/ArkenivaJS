@@ -63,7 +63,10 @@ for (const [dialect, text] of scenarios) {
   const rank = (samples.length - 1) * 0.95;
   records.push({
     dialect,
-    measured: true,
+    classification: 'FUNCTIONAL_PROBE',
+    measured: false,
+    timed: result.latency.samplesCount > 0,
+    releaseGate: false,
     statementBytes: Buffer.byteLength(text),
     bindOccurrences: expected.names.length,
     sampleCount: result.latency.samplesCount,
@@ -91,7 +94,9 @@ for (const [dialect, text] of scenarios) {
 console.log(
   JSON.stringify({
     scenarioId: 'sql-compiler-local-exploration',
-    measured: true,
+    classification: 'FUNCTIONAL_PROBE',
+    measured: false,
+    timed: records.some((record) => record.timed),
     releaseGate: false,
     gitSha: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     workingTreeDirty:
