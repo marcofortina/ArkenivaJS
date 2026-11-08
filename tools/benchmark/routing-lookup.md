@@ -28,10 +28,57 @@ fixture starts an owned HTTPS application and local issuer and retires their
 listeners and temporary TLS material. Handler effects must remain zero and the
 startup provider must load exactly once.
 
-This fixture currently establishes functional comparability only. It records no
-latency samples, CPU/RSS or throughput and does not establish the provisional
-lookup latency budget. Startup validation, token verification and HTTP/TLS work
-are outside the intended lookup-only callback boundary. Sharing the real
-application makes the native reference unsuitable as a bare-upstream module
-memory or whole-application startup baseline. Sustained HTTP profiles, ordinary
-SDK production costs, repeated calibration and release acceptance remain separate.
+## Bounded lookup sampling
+
+From `tools/benchmark`, with compiled dependencies and a fresh absolute output
+directory beneath an existing private parent, run:
+
+```sh
+ARKENIVA_ROUTING_BENCHMARK_DISPOSABLE=1 node routing-lookup.mjs \
+  --sample --output /private/results/routing-lookup
+```
+
+The driver starts one supervised physical Node process per registry size. Within
+each process, native and public lookups share the same application, authority and
+heap. Mode order follows the retained fixed seed. For each mode, successful and
+missing lookups run separately with 100 warmup batches and 1,000 sampled batches;
+each batch alternates first/last authenticated actors for 256 synchronous
+lookups. Four untimed control lookups per registry first compare complete native
+and public resolution metadata. One full run retains 12,000 actual Tinybench batch latency samples for
+3,072,000 sampled lookups, plus 307,200 warmup lookups. Every returned value feeds
+an exact result-match count, including every resolution field and immutability.
+Missing samples, unexpected callback probes and
+incorrect results fail the run. The provider must still load once, with no
+business callback effects.
+
+Samples and p50/p95/p99/max are **milliseconds per 256-lookup batch**, including
+the common loop and result checks. They are not individual lookup percentiles;
+dividing a batch percentile does not produce an individual percentile. Tinybench
+task throughput is batches/second, not HTTP RPS or whole-application capacity.
+No provisional 0.5 ms lookup budget or calibrated overhead verdict is inferred.
+
+Each child resource window includes warmup, sampling and Tinybench overhead,
+excluding application setup, token verification and cleanup. Sampled RSS/heap,
+CPU, event-loop and delivered GC observations retain their actual window. The
+supervisor separately covers the complete physical process lifetime and verifies
+retirement; overlapping scopes are not additive. Parent issuer, TLS creation,
+controller supervision and artifact writes are outside the child lookup window.
+
+Startup validation, JWT verification, HTTP/TLS, action authorization and ordinary
+SDK costs are not sampled. Both lookup profiles have SDK instrumentation off.
+Sharing the application and both indexes makes their RSS unsuitable as an
+incremental dispatcher or per-1,000-binding memory result. Mode order, shared
+caches, GC and uncalibrated runner noise remain relevant. The retained hardware
+and source/dependency metadata require external quota/affinity evidence before
+any controlled-runner performance claim.
+
+Output is exclusive 0700 with bounded exclusive 0600 JSON artifacts. Per-registry
+raw observations are saved as unverified before acceptance checks. Failures
+retain completed/partial observations and a `PARTIAL_UNVERIFIED` summary, with no
+successful final report or automatic retry. Owned application/issuer listeners
+and temporary trust material are retired on success and failure. No token, key,
+owner row, tenant context or registry implementation identifier enters output.
+
+This is one finite microbenchmark, with no sustained window, repeated variance,
+production SDK comparison, five full repetitions or one-hour soak. The
+owner-deferred campaigns remain separate and `releaseGate` stays false.

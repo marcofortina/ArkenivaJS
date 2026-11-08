@@ -130,7 +130,8 @@
     "test:integration:graphql-subscription-shared": "node --test --test-concurrency=1 test/graphql-subscription-shared.integration.test.mjs",
     "routing-capabilities-sustained": "node routing-capabilities-sustained.mjs",
     "test:integration:routing-capabilities-sustained": "node --test --test-concurrency=1 test/routing-capabilities-sustained.integration.test.mjs",
-    "test:integration:routing-lookup": "node --test --test-concurrency=1 test/routing-lookup.integration.test.mjs"
+    "test:integration:routing-lookup": "node --test --test-concurrency=1 test/routing-lookup.integration.test.mjs test/routing-lookup-sampling.integration.test.mjs",
+    "routing-lookup": "node routing-lookup.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",
