@@ -25,9 +25,13 @@ export function parseApiKeyBenchmarkArguments(args) {
     assert.ok(typeof args[1] === 'string' && args[1].length > 0);
     return { directory: args[1] };
   }
+  if (args.length === 2 && args[0] === '--deny-smoke') {
+    assert.ok(typeof args[1] === 'string' && args[1].length > 0);
+    return { directory: args[1], denied: true };
+  }
   assert.ok(
     args.length === 3 && args[0] === '--diagnose-providers' && modes.has(args[1]),
-    'Use --smoke OUTPUT or --diagnose-providers MODE OUTPUT',
+    'Use --smoke OUTPUT, --deny-smoke OUTPUT or --diagnose-providers MODE OUTPUT',
   );
   assert.ok(typeof args[2] === 'string' && args[2].length > 0);
   return { directory: args[2], diagnosticMode: args[1] };

@@ -20,7 +20,14 @@ import {
 } from './apikey-provider-timings.mjs';
 
 const selection = parseApiKeyBenchmarkArguments(process.argv.slice(2)),
-  diagnosticMode = selection.diagnosticMode;
+  diagnosticMode = selection.diagnosticMode,
+  denied = selection.denied === true;
+if (denied)
+  assert.equal(
+    process.env.ARKENIVA_APIKEY_DENIAL_BENCHMARK_DISPOSABLE,
+    '1',
+    'Denial sampling requires an explicitly disposable runner',
+  );
 if (diagnosticMode)
   assert.ok(
     process.env.ARKENIVA_APIKEY_PROVIDER_DIAGNOSTIC_DISPOSABLE === '1',
@@ -50,6 +57,7 @@ const sourceFiles = [
   'tools/benchmark/apikey-worker.mjs',
   'tools/benchmark/monotonic-deadline.mjs',
   'tools/benchmark/apikey-native.mjs',
+  'tools/benchmark/apikey-denials.mjs',
   'tools/benchmark/gc-observer.mjs',
   'tools/benchmark/http-analysis.mjs',
   'tools/benchmark/mfa-privacy.mjs',
@@ -204,8 +212,20 @@ try {
     captures.set(mode, capture);
     const parentCpu = process.cpuUsage(),
       parentRss = process.memoryUsage().rss,
-      parentStart = performance.now(),
-      before = await totalAttempts(),
+      parentStart = performance.now();
+    if (denied) {
+      const control = await backend.first.keys.verify(fixture.token, fixture.context);
+      assert.ok(
+        control.keyId === fixture.keyId &&
+          control.subject.issuer === fixture.subject.issuer &&
+          control.subject.subject === fixture.subject.subject &&
+          control.subject.tenant?.tenantId === fixture.subject.tenant?.tenantId &&
+          control.scopes.length === 1 &&
+          control.scopes[0] === 'orders.read',
+        'The owned positive credential control failed',
+      );
+    }
+    const before = await totalAttempts(),
       calls = {},
       providerTiming = diagnosticMode ? createApiKeyProviderTimingCapture() : undefined;
     const result = await new Promise((resolve, reject) => {
@@ -217,7 +237,13 @@ try {
         stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
         serialization: 'advanced',
         execArgv: [],
-        env: { ARKENIVA_APIKEY_BENCH_WORKER: JSON.stringify({ mode, collector }) },
+        env: {
+          ARKENIVA_APIKEY_BENCH_WORKER: JSON.stringify({
+            mode,
+            collector,
+            ...(denied ? { denied: true } : {}),
+          }),
+        },
       });
       currentChild = child;
       const watchdog = setTimeout(() => {
@@ -347,14 +373,35 @@ try {
           result.report.record.schedulingDrops,
         0,
       );
-      assert.deepEqual(calls, {
-        'hmac.digest': 57,
-        'store.read': 165,
-        'store.compareAndSet': 55,
-        'hmac.verify': 55,
-        'authority.require': 55,
-      });
-      assert.equal(result.report.providerCalls, 387);
+      assert.deepEqual(
+        calls,
+        denied
+          ? {
+              'hmac.digest': 2,
+              'store.read': 110,
+              'store.compareAndSet': 55,
+              'hmac.verify': 55,
+            }
+          : {
+              'hmac.digest': 57,
+              'store.read': 165,
+              'store.compareAndSet': 55,
+              'hmac.verify': 55,
+              'authority.require': 55,
+            },
+      );
+      assert.equal(result.report.providerCalls, denied ? 222 : 387);
+      if (denied) {
+        assert.equal(result.report.record.deniedOperations, 50);
+        assert.equal(result.report.record.denialRate, 1);
+        assert.equal(result.report.record.scenarioId, 'apikey.verify-wrong-secret');
+        if (['STANDARD', 'DETAILED'].includes(mode))
+          assert.ok(
+            Number.isFinite(result.report.record.exporterWarmupMs) &&
+              result.report.record.exporterWarmupMs >= 0,
+          );
+        else assert.equal(result.report.record.exporterWarmupMs, null);
+      }
       assert.equal((await totalAttempts()) - before, 55);
       assert.equal(tasks.size, 0);
       const privateValues = new Set(result.fingerprints),
@@ -443,7 +490,12 @@ try {
     }
   };
   const report = {
-    scenarioId: diagnosticMode ? 'apikey-provider-diagnostic' : 'apikey-local-smoke',
+    ...(denied ? { positiveCredentialControlBeforeEachProfile: true } : {}),
+    scenarioId: diagnosticMode
+      ? 'apikey-provider-diagnostic'
+      : denied
+        ? 'apikey-denial-smoke'
+        : 'apikey-local-smoke',
     ...(diagnosticMode ? { diagnosticOnly: true, perturbsTiming: true } : {}),
     sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], {
       cwd: root,

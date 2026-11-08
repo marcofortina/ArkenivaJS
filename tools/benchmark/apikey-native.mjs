@@ -10,6 +10,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 const records = 'apikey.records.v1',
   attempts = 'apikey.attempts.v1',
   domain = 'arkenivajs.apikey.verifier.v1';
+const nativeDenials = new WeakSet();
+
+/** Recognize only a denial issued by this fixed-corpus native reference. */
+export const isNativeApiKeyDenial = (error) => nativeDenials.has(error);
+
 const parts = (owner) => [owner.issuer, owner.subject, owner.tenant?.tenantId ?? ''];
 const binding = (owner) => JSON.stringify(parts(owner));
 
@@ -93,7 +98,12 @@ export async function directApiKeyVerifier(settings) {
         settings.hmacKeyRef,
         options(),
       );
-      assert.equal(verified, true);
+      assert.equal(typeof verified, 'boolean');
+      if (!verified) {
+        const denial = new Error('The owned credential proof was rejected');
+        nativeDenials.add(denial);
+        throw denial;
+      }
       assert.ok(match && record);
       assert.equal(record.id, keyId);
       assert.ok(Date.parse(record.expiresAt) > Date.now());

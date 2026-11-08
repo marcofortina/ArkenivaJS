@@ -11,12 +11,14 @@ import { apiKeyPlugin, APIKEY_CAPABILITY } from '@arkenivajs/security-apikey';
 import { loggingPlugin } from '@arkenivajs/logging';
 import { createTelemetry } from '@arkenivajs/telemetry';
 import { directApiKeyVerifier } from './apikey-native.mjs';
+import { wrongApiKeySecret, expectApiKeyDenial } from './apikey-denials.mjs';
 import { rememberSensitiveValues } from './mfa-privacy.mjs';
 import { quantile } from './http-analysis.mjs';
 import { observeGc } from './gc-observer.mjs';
 
 const options = JSON.parse(process.env.ARKENIVA_APIKEY_BENCH_WORKER ?? '{}');
 assert.ok(process.send && ['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED'].includes(options.mode));
+assert.ok(options.denied === undefined || typeof options.denied === 'boolean');
 const initialized = new Promise((resolve) =>
   process.once('message', (message) => {
     assert.equal(message.type, 'initialize');
@@ -164,7 +166,17 @@ try {
     await app.start();
     verify = app.resolve(APIKEY_CAPABILITY).verify;
   }
+  const corpusKey = options.denied ? wrongApiKeySecret(fixture.token) : fixture.token;
+  remember(corpusKey);
+  remember(corpusKey.split('.'));
+  const invoke = options.denied
+    ? () => expectApiKeyDenial(options.mode, verify, corpusKey, fixture.context)
+    : () => verify(corpusKey, fixture.context);
   const validate = (result) => {
+    if (options.denied) {
+      assert.deepEqual(result, { denied: true });
+      return;
+    }
     assert.equal(result.keyId, fixture.keyId);
     assert.equal(result.subject.issuer, fixture.subject.issuer);
     assert.equal(result.subject.subject, fixture.subject.subject);
@@ -172,11 +184,20 @@ try {
     assert.deepEqual(result.scopes, ['orders.read']);
   };
   stage = 'verify';
-  for (let count = 0; count < 5; count++) validate(await verify(fixture.token, fixture.context));
+  for (let count = 0; count < 5; count++) validate(await invoke());
+  let exporterWarmupMs = null;
+  if (options.denied && enabled) {
+    stage = 'denial-exporter-warmup';
+    const at = performance.now();
+    await telemetry.flush();
+    exporterWarmupMs = performance.now() - at;
+    stage = 'denial-measure';
+  }
   const latencies = [],
     tasks = [],
     errorClasses = {};
   let inFlight = 0,
+    deniedOperations = 0,
     errors = 0,
     saturationDrops = 0,
     schedulingDrops = 0,
@@ -200,10 +221,11 @@ try {
     const at = performance.now();
     tasks.push(
       Promise.resolve()
-        .then(() => verify(fixture.token, fixture.context))
+        .then(invoke)
         .then((result) => {
           const elapsed = performance.now() - at;
           validate(result);
+          if (options.denied) deniedOperations++;
           latencies.push(elapsed);
         })
         .catch((error) => {
@@ -246,7 +268,14 @@ try {
     fips: getFips(),
     providerCalls,
     record: {
-      scenarioId: 'apikey.verify',
+      scenarioId: options.denied ? 'apikey.verify-wrong-secret' : 'apikey.verify',
+      ...(options.denied
+        ? {
+            exporterWarmupMs,
+            deniedOperations,
+            denialRate: latencies.length ? deniedOperations / latencies.length : null,
+          }
+        : {}),
       mode: options.mode,
       warmupOperations: 5,
       offeredOperations: 50,

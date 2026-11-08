@@ -152,3 +152,47 @@ parent scheduling. They exclude IPC travel and child-side work. Samples include
 bootstrap and warmup calls as well as the offered workload. They are not SQL
 server CPU measurements and must not be summed or subtracted from unmatched
 child latency quantiles to claim an exact request-cost breakdown.
+
+## Fixed wrong-secret denial corpus
+
+An additional explicitly disposable comparison measures expected rejection for
+one well-formed token whose owned key ID is retained and whose first secret
+character differs:
+
+```sh
+ARKENIVA_APIKEY_DENIAL_BENCHMARK_DISPOSABLE=1 python3 packages/database-postgres/test/fixtures/run.py /private/postgres/environment.json node tools/benchmark/apikey.mjs --deny-smoke /private/fresh-key-denials
+```
+
+The existing positive smoke and its qualification gates remain unchanged. The
+negative corpus independently uses five warmups and fifty fixed offers at
+25/second with concurrency one. Expected HMAC rejection is reported as
+`deniedOperations` / `denialRate`, with latency scenario
+`apikey.verify-wrong-secret`. These denials are separate from unexpected
+operation errors, scheduling losses and saturation. Successful authentication,
+provider failures, malformed HMAC responses and forged error-code objects cannot
+qualify an expected denial. The native reference recognizes only its own
+wrong-proof errors; the framework uses its real `EK_APIKEY_INVALID` error.
+
+A complete profile requires fifty denied offers and fifty-five durable attempt
+increments including warmup. The shared provider boundary must acknowledge two
+bootstrap digests, 110 state reads, 55 atomic CAS calls and 55 HMAC verifications:
+**222 calls**, with no authority or owner-index work after a failed proof. The
+same exact counts apply to the native and framework profiles. All existing
+privacy, exporter, source, physical cleanup and strict loss gates still apply;
+completed raw observations remain unverified until full qualification succeeds.
+
+This single fixed wrong-secret corpus does not establish malformed-input,
+unknown-key, expired/revoked-key or general negative-path timing equivalence.
+It does not resolve a failed positive-corpus load gate, measure rotation or
+other lifecycle operations, or establish calibrated capacity or release budgets.
+
+Before each denial profile the parent verifies the original positive credential
+and its exact account, tenant and approved scope. That control precedes the
+worker attempt-counter baseline and is not one of its fifty-five denial calls;
+its work remains inside the parent's aggregate resource window. This prevents a
+missing or invalid fixture credential from masquerading as wrong-secret proof.
+Enabled denial profiles also flush the real SDK after the five warmups, before
+fixed offers begin. `exporterWarmupMs` records that preparation; uninstrumented
+profiles use `null`. Child setup-through-flush and parent aggregate resource
+windows still include this cold exporter cost. The original positive smoke does
+not adopt this separate denial warmup policy.
