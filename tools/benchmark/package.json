@@ -121,7 +121,9 @@
     "graphql-subscription": "node graphql-subscription.mjs",
     "test:integration:graphql-subscription": "node --test --test-concurrency=1 test/graphql-subscription-workload.integration.test.mjs test/graphql-subscription-evidence.integration.test.mjs",
     "graphql-h2": "node graphql-h2.mjs",
-    "test:integration:graphql-h2": "node --test --test-concurrency=1 test/graphql-h2.integration.test.mjs"
+    "test:integration:graphql-h2": "node --test --test-concurrency=1 test/graphql-h2.integration.test.mjs",
+    "routing-upstream": "node routing-upstream.mjs",
+    "test:integration:routing-upstream": "node --test --test-concurrency=1 test/routing-upstream.integration.test.mjs test/routing-upstream-evidence.integration.test.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",
