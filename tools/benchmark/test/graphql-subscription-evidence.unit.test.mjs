@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import {
+  subscriptionArtifactMetadata,
   captureSubscriptionUsage,
   captureSubscriptionArtifact,
   createSubscriptionRawCapture,
@@ -95,4 +96,28 @@ test('An owned empty SDK artifact has its exact zero-length hash with no source-
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('Declared GraphQL run kinds alone qualify measurements while actual observations qualify timing', () => {
+  for (const kind of ['verify', 'smoke', 'sustained']) {
+    const value = subscriptionArtifactMetadata(
+      { kind },
+      {
+        measured: true,
+        releaseGate: true,
+        sampleCount: 300,
+        resource: { elapsedMs: 1, cpuDeltaMicros: { user: 1, system: 2 } },
+      },
+    );
+    assert.equal(value.measured, kind === 'sustained');
+    assert.equal(
+      value.classification,
+      kind === 'sustained' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+    );
+    assert.equal(value.timed, true);
+    assert.equal(value.releaseGate, false);
+    assert.equal(value.sampleCount, 300);
+    assert.deepEqual(value.cpuDelta, { user: 1, system: 2 });
+  }
+  assert.equal(subscriptionArtifactMetadata({ kind: 'verify' }).timed, false);
 });

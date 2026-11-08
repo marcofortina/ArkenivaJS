@@ -41,7 +41,6 @@ export function subscriptionArtifactMetadata(metadata, observations = {}) {
     ...metadata,
     scenarioId: subscriptionScenarioId,
     fixtureClassification: 'process-local-test-only',
-    releaseGate: false,
     sampleCount: observations.sampleCount ?? 0,
     runIterationCount: 1,
     percentiles: observations.percentiles ?? null,
@@ -64,6 +63,14 @@ export function subscriptionArtifactMetadata(metadata, observations = {}) {
       ],
     },
     ...observations,
+    classification: metadata.kind === 'sustained' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+    measured: metadata.kind === 'sustained',
+    timed: Boolean(
+      observations.sampleCount > 0 ||
+      observations.resource?.elapsedMs > 0 ||
+      observations.profiles?.some((profile) => profile.timed),
+    ),
+    releaseGate: false,
   };
 }
 

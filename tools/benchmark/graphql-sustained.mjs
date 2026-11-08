@@ -270,6 +270,9 @@ export async function runGraphqlSustained(args) {
         after = await authority.observe();
       const checkpoint = {
         validation: 'UNVERIFIED',
+        classification: plan.kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+        measured: plan.kind === 'measure',
+        timed: observed.message?.report?.timed ?? false,
         releaseGate: false,
         scenarioId: 'graphql-' + plan.scenario,
         gitSha,
@@ -355,7 +358,9 @@ export async function runGraphqlSustained(args) {
           sourceFilesSha256,
           startedAt,
           nodeVersion: process.version,
-          measured: plan.measuredSeconds > 0,
+          classification: plan.kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+          measured: plan.kind === 'measure',
+          timed: profiles.some((profile) => profile.timed),
           releaseGate: false,
           kind: plan.kind,
           calibration:
@@ -370,7 +375,9 @@ export async function runGraphqlSustained(args) {
     return {
       profiles: profiles.length,
       scenario: plan.scenario,
-      measured: plan.measuredSeconds > 0,
+      classification: plan.kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+      measured: plan.kind === 'measure',
+      timed: profiles.some((profile) => profile.timed),
       releaseGate: false,
     };
   } finally {

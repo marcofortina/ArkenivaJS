@@ -104,7 +104,8 @@ export async function subscriptionRunMetadata(kind, root, sourceFilesSha256 = {}
       governor: null,
       controlledNoiseGuarantee: null,
     },
-    measured: kind !== 'verify',
+    classification: kind === 'sustained' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+    measured: kind === 'sustained',
     productionMeasurement: false,
     loadProfile: {
       kind,
@@ -318,7 +319,7 @@ export async function runGraphqlSubscription(args) {
     throw new Error('GraphQL subscription comparison failed; retained profiles remain unverified');
   }
   await saveSubscriptionCheckpoint(directory, 'report.json', metadata, {
-    status: 'FUNCTIONAL_PROBE',
+    status: kind === 'sustained' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
     profiles,
     sampleCount: profiles.reduce((sum, row) => sum + row.sampleCount, 0),
     repetitions: 1,
@@ -329,6 +330,9 @@ export async function runGraphqlSubscription(args) {
     profiles: 4,
     actualRetainedDeliveries: profiles.reduce((sum, profile) => sum + profile.sampleCount, 0),
     kind,
+    classification: kind === 'sustained' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+    measured: kind === 'sustained',
+    timed: profiles.some((profile) => profile.timed),
     releaseGate: false,
   };
 }

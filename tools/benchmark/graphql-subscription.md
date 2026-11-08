@@ -147,3 +147,18 @@ functional failure controls, not a shortened substitute for a full campaign:
 ```sh
 node --test --test-concurrency=1 tools/benchmark/test/graphql-subscription-evidence.unit.test.mjs tools/benchmark/test/graphql-subscription-evidence.integration.test.mjs
 ```
+
+## Report qualification
+
+New reports distinguish numeric collection from measurement qualification.
+For GraphQL HTTP/HTTPS, H2/fallback and local WSS, `--verify` and `--smoke`
+produce `classification: "FUNCTIONAL_PROBE"`, `measured: false` and
+`releaseGate: false`. Actual retained timings remain unchanged. WSS verify
+has timed delivery/resource observations; an H2 verify profile has no steady
+samples or traffic resource window and reports `timed: false`.
+Only an explicitly selected `--measure` (HTTP/H2) or `--sustained` (WSS)
+qualifies as `CONTROLLED_MEASUREMENT` with `measured: true`. That declaration
+still does not establish calibration, sufficient repetitions, capacity,
+production equivalence or release acceptance. Artifact helpers never promote
+resource presence alone to measurement eligibility. Historical artifacts keep
+their original bytes and qualification fields.

@@ -296,6 +296,10 @@ syncBuiltinESMExports();
       assert.equal(result.failure.stage, 'physical-close');
       assert.ok(result.failure.causeCodes.includes('EACCES'));
       assert.ok(result.cleanupFailures.some((failure) => failure.causeCodes.includes('EACCES')));
+      assert.equal(result.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(result.measured, false);
+      assert.equal(result.timed, true);
+      assert.equal(result.releaseGate, false);
       assert.equal(result.sampleCount, 300);
       assert.ok(result.resource.elapsedMs > 0);
       assert.equal(result.resource.gcDelivery.observerDisconnected, true);
@@ -317,6 +321,48 @@ syncBuiltinESMExports();
         await authority.close();
         await rm(directory, { recursive: true, force: true });
       }
+    }
+  },
+);
+
+test(
+  'Actual WSS smoke keeps all 8000 deliveries as timed functional observations without measurement eligibility',
+  { timeout: 60000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-wss-qualification-'));
+    try {
+      const output = join(directory, 'smoke');
+      const observed = await promisify(execFile)(
+        process.execPath,
+        [fileURLToPath(new URL('../graphql-subscription.mjs', import.meta.url)), '--smoke', output],
+        {
+          timeout: 55000,
+          maxBuffer: 65536,
+          env: { ...process.env, ARKENIVA_GRAPHQL_BENCHMARK_DISPOSABLE: '1' },
+        },
+      );
+      const summary = JSON.parse(observed.stdout);
+      assert.equal(summary.actualRetainedDeliveries, 8000);
+      assert.equal(summary.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(summary.measured, false);
+      assert.equal(summary.timed, true);
+      const report = JSON.parse(await readFile(join(output, 'report.json'), 'utf8'));
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(report.measured, false);
+      assert.equal(report.timed, true);
+      assert.equal(report.releaseGate, false);
+      assert.equal(report.sampleCount, 8000);
+      for (const profile of report.profiles) {
+        assert.equal(profile.sampleCount, 2000);
+        assert.equal(profile.measured, false);
+        assert.equal(profile.timed, true);
+        assert.equal(profile.result.measured, false);
+        assert.equal(profile.result.timed, true);
+        assert.equal(profile.result.physicalRetirement.clientConnections, 0);
+        assert.equal(profile.result.physicalRetirement.serverConnections, 0);
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
     }
   },
 );

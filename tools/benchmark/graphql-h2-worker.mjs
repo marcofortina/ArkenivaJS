@@ -186,7 +186,9 @@ export async function runGraphqlH2Worker(input) {
         rawArtifact,
         wireArtifact,
         instrumentation,
-        measured: input.measuredSeconds > 0,
+        classification: input.kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+        measured: input.kind === 'measure',
+        timed: Boolean(rawArtifact?.count || resource?.elapsedMs > 0),
         releaseGate: false,
       },
     };
@@ -206,6 +208,9 @@ export async function runGraphqlH2Worker(input) {
         mode: input.mode,
         transport: input.transport,
         stage,
+        classification: input.kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+        measured: input.kind === 'measure',
+        timed: Boolean(rawArtifact?.count || resource?.elapsedMs > 0),
         errorCode: [
           'ERR_ASSERTION',
           'ERR_BENCHMARK_CAPACITY',

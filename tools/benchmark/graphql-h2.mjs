@@ -81,6 +81,7 @@ export async function graphqlH2RunMetadata(
     startedAt = new Date().toISOString();
   return {
     scenarioId: 'graphql-tls-' + plan.transport + '-scalar',
+    kind: plan.kind,
     gitSha,
     workingTreeDirty,
     sourceFilesSha256,
@@ -354,14 +355,16 @@ export async function runGraphqlH2(args) {
         {
           ...graphqlH2ArtifactMetadata(
             metadata,
-            { mode: 'MULTI_PROFILE', measured: plan.kind !== 'verify' },
+            { mode: 'MULTI_PROFILE', timed: profiles.some((profile) => profile.timed) },
             {
               file: 'report.json',
               scope:
                 'Index of separate profile observations; aggregate latency and resource estimates are unsupported',
             },
           ),
-          measured: plan.kind !== 'verify',
+          classification: plan.kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+          measured: plan.kind === 'measure',
+          timed: profiles.some((profile) => profile.timed),
           releaseGate: false,
           repetitions: 1,
           sufficientlyRepeated: false,
@@ -379,7 +382,13 @@ export async function runGraphqlH2(args) {
       ) + '\n',
       { flag: 'wx', mode: 0o600 },
     );
-    return { profiles: profiles.length, measured: plan.kind !== 'verify', releaseGate: false };
+    return {
+      profiles: profiles.length,
+      classification: plan.kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+      measured: plan.kind === 'measure',
+      timed: profiles.some((profile) => profile.timed),
+      releaseGate: false,
+    };
   } finally {
     try {
       await collector?.close();

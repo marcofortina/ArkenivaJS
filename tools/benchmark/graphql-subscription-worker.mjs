@@ -247,7 +247,11 @@ export async function runGraphqlSubscriptionWorker(input) {
     ? { p50: quantile(samples, 0.5), p95: quantile(samples, 0.95), p99: quantile(samples, 0.99) }
     : null;
   const result = subscriptionArtifactMetadata(input.metadata, {
-    status: verified ? 'FUNCTIONAL_PROBE' : 'PARTIAL_UNVERIFIED',
+    status: verified
+      ? input.kind === 'sustained'
+        ? 'CONTROLLED_MEASUREMENT'
+        : 'FUNCTIONAL_PROBE'
+      : 'PARTIAL_UNVERIFIED',
     verified,
     kind: input.kind,
     sharedProductionBrokerVerified: false,

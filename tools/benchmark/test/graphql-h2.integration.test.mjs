@@ -20,8 +20,12 @@ import {
 } from '../graphql-h2-workload.mjs';
 import { createGraphqlSustainedCollector } from '../graphql-sustained.mjs';
 import { runGraphqlH2Worker } from '../graphql-h2-worker.mjs';
-import { graphqlH2RunMetadata } from '../graphql-h2.mjs';
-import { captureGraphqlH2Usage, saveGraphqlH2ArtifactMetadata } from '../graphql-h2-evidence.mjs';
+import { graphqlH2RunMetadata, runGraphqlH2 } from '../graphql-h2.mjs';
+import {
+  captureGraphqlH2Usage,
+  saveGraphqlH2ArtifactMetadata,
+  graphqlH2ArtifactMetadata,
+} from '../graphql-h2-evidence.mjs';
 
 test('GraphQL H2 plans require an explicit transport and preserve bounded common load and duration', () => {
   for (const transport of ['http2', 'http1-fallback']) {
@@ -216,6 +220,7 @@ for (const transport of ['http2', 'http1-fallback'])
         await collector.begin(directory);
         const rawPath = join(directory, 'raw.jsonl'),
           result = await runGraphqlH2Worker({
+            kind: 'smoke',
             fixture: authority.fixture,
             mode: 'FRAMEWORK',
             transport,
@@ -231,6 +236,10 @@ for (const transport of ['http2', 'http1-fallback'])
           });
         assert.equal(result.ok, true, JSON.stringify(result.report));
         const report = result.report;
+        assert.equal(report.classification, 'FUNCTIONAL_PROBE');
+        assert.equal(report.measured, false);
+        assert.equal(report.timed, true);
+        assert.equal(report.releaseGate, false);
         assert.equal(report.measurement.completed, 2);
         assert.equal(report.measurement.client.requestsClosed, 2);
         assert.equal(report.measurement.client.socketsClosed, 2);
@@ -492,3 +501,62 @@ test(
     }
   },
 );
+
+test(
+  'Actual H2 verify artifacts remain untimed functional reports without steady samples or resources',
+  { timeout: 60000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gqlh2qualification-'));
+    try {
+      const output = join(directory, 'verify');
+      const result = await runGraphqlH2(['--verify', '--transport', 'http2', '--output', output]);
+      assert.equal(result.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(result.measured, false);
+      assert.equal(result.timed, false);
+      const report = JSON.parse(await readFile(join(output, 'report.json'), 'utf8'));
+      assert.equal(report.classification, 'FUNCTIONAL_PROBE');
+      assert.equal(report.measured, false);
+      assert.equal(report.timed, false);
+      assert.equal(report.releaseGate, false);
+      assert.equal(report.sampleCount, 0);
+      for (const profile of report.profiles) {
+        assert.equal(profile.measured, false);
+        assert.equal(profile.timed, false);
+        assert.equal(profile.observed.message.report.resource, null);
+        assert.equal(profile.observed.message.report.measurement.completed, 0);
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+test('H2 artifact qualification never infers measurement eligibility from resources or legacy flags', () => {
+  for (const kind of ['verify', 'smoke', 'measure']) {
+    const value = graphqlH2ArtifactMetadata(
+      { kind },
+      {
+        measured: true,
+        resource: { elapsedMs: 1, cpuDeltaMicros: { user: 2, system: 3 } },
+        rawArtifact: { count: 2 },
+      },
+      { file: 'latency.jsonl' },
+    );
+    assert.equal(
+      value.classification,
+      kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+    );
+    assert.equal(value.measured, kind === 'measure');
+    assert.equal(value.timed, true);
+    assert.equal(value.releaseGate, false);
+    assert.equal(value.sampleCount, 2);
+    assert.deepEqual(value.cpuDelta, { user: 2, system: 3 });
+  }
+  const missingDeclaration = graphqlH2ArtifactMetadata(
+    {},
+    { measured: true, resource: { elapsedMs: 1 } },
+    {},
+  );
+  assert.equal(missingDeclaration.measured, false);
+  assert.equal(missingDeclaration.timed, true);
+});

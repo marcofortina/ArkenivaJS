@@ -237,7 +237,9 @@ export async function runGraphqlSustainedWorker(input) {
         observed: after,
         workloadBusinessStatements: after.businessStatements - before.businessStatements,
         expectedNewReceipts: 2 + (input.scenario === 'mutation' ? completed : 0),
-        measured: input.measuredSeconds > 0,
+        classification: input.kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+        measured: input.kind === 'measure',
+        timed: Boolean(rawArtifact?.count || resource?.elapsedMs > 0),
         releaseGate: false,
       },
     };
@@ -255,6 +257,9 @@ export async function runGraphqlSustainedWorker(input) {
       report: {
         mode: input.mode,
         stage,
+        classification: input.kind === 'measure' ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+        measured: input.kind === 'measure',
+        timed: Boolean(rawArtifact?.count || resource?.elapsedMs > 0),
         errorCode: [
           'ERR_ASSERTION',
           'ETIMEDOUT',
