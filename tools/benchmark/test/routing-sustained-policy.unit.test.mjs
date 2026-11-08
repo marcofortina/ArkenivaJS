@@ -118,6 +118,35 @@ test('Routing scheduler distinguishes late offers, actual operation errors and t
   assert.throws(() => assertRoutingNoLoss(result));
 });
 
+test('Early timer wakes cannot advance routing offers or shorten the measurement window', async () => {
+  let now = 0,
+    waits = 0;
+  const calls = [];
+  const result = await routingSustainedOffers(
+    (index) => {
+      calls.push({ index, at: now });
+    },
+    { rate: 10, seconds: 1, concurrency: 1 },
+    undefined,
+    {
+      now: () => now,
+      async wait(milliseconds) {
+        assert.ok(++waits < 50, 'Deadline waiting must remain bounded for this progressing clock');
+        await setImmediate();
+        now += Math.max(0, milliseconds - 0.25);
+        await setImmediate();
+      },
+    },
+  );
+  assertRoutingNoLoss(result);
+  assert.equal(calls.length, 10);
+  assert.ok(
+    calls.every((call) => call.at >= call.index * 100),
+    'No callback may precede its fixed offered slot',
+  );
+  assert.ok(result.elapsedMs >= 1000, 'The complete nominal window must elapse');
+});
+
 test('Private routing artifacts are exclusive0600 and refuse capacity, payload fields and private values', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-routing-raw-'));
   try {

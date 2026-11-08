@@ -154,6 +154,14 @@ export async function routingSustainedOffers(
     maximumActive = 0,
     fatal;
   const started = now();
+  // Native timers may wake early; preserve each offered slot and the complete window.
+  const waitUntil = async (deadline) => {
+    let remaining = deadline - now();
+    while (remaining > 0) {
+      await wait(Math.ceil(remaining));
+      remaining = deadline - now();
+    }
+  };
   const append = (row) => {
     assertRoutingSample(row);
     raw?.append(row);
@@ -161,7 +169,7 @@ export async function routingSustainedOffers(
   for (let index = 0; index < offered; index++) {
     if (fatal) break;
     const due = started + (index * 1000) / rate;
-    if (due > now()) await wait(due - now());
+    await waitUntil(due);
     const lagMs = Math.max(0, now() - due),
       tenantIndex = index % 2;
     maximumOfferLagMs = Math.max(maximumOfferLagMs, lagMs);
@@ -202,8 +210,7 @@ export async function routingSustainedOffers(
     pending.add(task);
     maximumActive = Math.max(maximumActive, pending.size);
   }
-  const remaining = started + seconds * 1000 - now();
-  if (remaining > 0) await wait(remaining);
+  await waitUntil(started + seconds * 1000);
   await Promise.all(pending);
   if (fatal) throw fatal;
   const elapsedMs = now() - started;
