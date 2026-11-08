@@ -19,6 +19,13 @@ import { observeGc } from './gc-observer.mjs';
 const options = JSON.parse(process.env.ARKENIVA_APIKEY_BENCH_WORKER ?? '{}');
 assert.ok(process.send && ['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED'].includes(options.mode));
 assert.ok(options.denied === undefined || typeof options.denied === 'boolean');
+assert.ok(
+  options.calibrationRate === undefined ||
+    (!options.denied &&
+      Number.isSafeInteger(options.calibrationRate) &&
+      options.calibrationRate >= 1 &&
+      options.calibrationRate <= 25),
+);
 const initialized = new Promise((resolve) =>
   process.once('message', (message) => {
     assert.equal(message.type, 'initialize');
@@ -203,7 +210,7 @@ try {
     schedulingDrops = 0,
     maximumOfferLagMs = 0;
   const start = performance.now(),
-    interval = 40;
+    interval = 1000 / (options.calibrationRate ?? 25);
   for (let offer = 0; offer < 50; offer++) {
     const target = start + offer * interval;
     if (target > performance.now()) await waitForBenchmarkDeadline(target);
@@ -285,7 +292,8 @@ try {
       saturationDrops,
       schedulingDrops,
       maximumOfferLagMs,
-      offeredRatePerSecond: 25,
+      offeredRatePerSecond: options.calibrationRate ?? 25,
+      ...(options.calibrationRate !== undefined ? { calibrationCandidate: true } : {}),
       concurrency: 1,
       elapsedMs: windowMs,
       achievedOpsPerSecond: latencies.length / (windowMs / 1000),

@@ -18,12 +18,19 @@ const methods = new Set([
   'authority.require',
 ]);
 
-/** Select a normal smoke or one explicitly named diagnostic profile. */
+/** Select an unchanged smoke, one declared rate candidate or one diagnostic profile. */
 export function parseApiKeyBenchmarkArguments(args) {
   assert.ok(Array.isArray(args));
   if (args.length === 2 && args[0] === '--smoke') {
     assert.ok(typeof args[1] === 'string' && args[1].length > 0);
     return { directory: args[1] };
+  }
+  if (args.length === 3 && args[0] === '--calibration-rate') {
+    assert.equal(typeof args[1], 'string');
+    const rate = Number(args[1]);
+    assert.ok(Number.isSafeInteger(rate) && rate >= 1 && rate <= 25 && String(rate) === args[1]);
+    assert.ok(typeof args[2] === 'string' && args[2].length > 0);
+    return { directory: args[2], calibrationRate: rate };
   }
   if (args.length === 2 && args[0] === '--deny-smoke') {
     assert.ok(typeof args[1] === 'string' && args[1].length > 0);
@@ -31,7 +38,7 @@ export function parseApiKeyBenchmarkArguments(args) {
   }
   assert.ok(
     args.length === 3 && args[0] === '--diagnose-providers' && modes.has(args[1]),
-    'Use --smoke OUTPUT, --deny-smoke OUTPUT or --diagnose-providers MODE OUTPUT',
+    'Use --smoke OUTPUT, --deny-smoke OUTPUT, --calibration-rate RATE OUTPUT or --diagnose-providers MODE OUTPUT',
   );
   assert.ok(typeof args[2] === 'string' && args[2].length > 0);
   return { directory: args[2], diagnosticMode: args[1] };

@@ -196,3 +196,47 @@ fixed offers begin. `exporterWarmupMs` records that preparation; uninstrumented
 profiles use `null`. Child setup-through-flush and parent aggregate resource
 windows still include this cold exporter cost. The original positive smoke does
 not adopt this separate denial warmup policy.
+
+## Explicit offered-rate calibration
+
+The original `--smoke` remains fixed at 25 offers/second, five warmups, fifty
+offers and concurrency one. A separate coordinator accepts a predeclared list
+of at most five distinct integer rates from 1 to 25. For example:
+
+```sh
+ARKENIVA_APIKEY_CALIBRATION_DISPOSABLE=1 python3 packages/database-postgres/test/fixtures/run.py /private/postgres/environment.json node tools/benchmark/apikey-calibration.mjs --rates 5,10,25 --output /private/fresh-key-calibration
+```
+
+The plan is written before any candidate runs. Candidates execute exactly once
+in the declared order, without adapting rates or retrying a failed rate. Each
+owns a fresh signed-identity/key/store fixture and four fresh verifier workers;
+the coordinator process and imported native modules are shared between
+candidates. Every verifier still uses five warmups, fifty fixed offers,
+concurrency one, the original provider deadlines and the same strict privacy,
+export, 387-provider-call and 55-durable-attempt gates. The coordinator awaits
+physical worker/fixture cleanup before starting another candidate.
+
+A complete zero-error scheduling/saturation failure is retained as a rejected
+candidate. Provider, persistence, source-continuity, privacy, malformed result or
+export failures stop calibration. Arbitrary error-code objects cannot qualify a
+capacity rejection. All original per-profile `UNVERIFIED` checkpoints remain
+unchanged. The index names the highest rate accepted by all four profiles in
+that runtime. Across runtimes, select only an intersection of actually accepted
+rates; do not assume capacity observations are monotonic or interpolate a rate.
+
+`--calibration-rate RATE OUTPUT` is the underlying explicitly marked candidate
+entry point. It does not replace the original smoke selection or reclassify its
+historical failed runs. The coordinator binds its plan and index to the common
+source definitions, while each candidate retains the existing full provider
+and durable-readback checks and raw latencies. Reports remain functional probes,
+with one run, no confidence interval and `releaseGate:false`. Candidate
+acceptance establishes neither maximum capacity nor calibrated policy-equivalent
+overhead, repeated campaigns or a one-hour soak.
+
+The integration target `test:integration:apikey-calibration` uses declared rates
+`5,10,25` by default. `ARKENIVA_APIKEY_CALIBRATION_TEST_RATES` can explicitly select
+a smaller functional CI corpus; it never changes the independent 25/s smoke.
+An optional fresh absolute external
+`ARKENIVA_APIKEY_CALIBRATION_TEST_EVIDENCE_DIRECTORY` retains bounded owned JSON
+before integration assertions, including failed or rejected candidates. The
+default removes temporary reports.
