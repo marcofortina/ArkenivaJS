@@ -139,7 +139,8 @@
     "test:integration:xml-document": "node --test test/xml-document.integration.test.mjs",
     "test:integration:xlsx-large": "node --test test/xlsx-large.integration.test.mjs",
     "apikey-calibration": "node apikey-calibration.mjs",
-    "test:integration:apikey-calibration": "node --test test/apikey-calibration.integration.test.mjs"
+    "test:integration:apikey-calibration": "node --test test/apikey-calibration.integration.test.mjs",
+    "test:integration:pdf-multipage": "node --test test/pdf-multipage.integration.test.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",

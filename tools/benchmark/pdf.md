@@ -84,3 +84,26 @@ The dedicated integration runs only with the same disposable opt-in:
 ```sh
 ARKENIVA_PDF_BENCHMARK_DISPOSABLE=1 node --test tools/benchmark/test/pdf-smoke.integration.test.mjs
 ```
+
+## Finite multipage functional regression
+
+A separate test reads a native 100-page searchable PDF at the default page
+limit. It checks all 1,600 nonempty text lines, their page order and positions,
+finite geometry, immutable public results and unchanged input bytes. An
+incremental digest reconciles every line. Only bounded synthetic data is used;
+document content and metadata do not enter diagnostics.
+
+```sh
+ARKENIVA_PDF_MULTIPAGE_DISPOSABLE=1 node --test tools/benchmark/test/pdf-multipage.integration.test.mjs
+```
+
+Lower page/text-item limits must reject explicitly. The test then starts an
+extraction on the single permitted lane, observes its actual isolated child
+through Linux procfs and verifies that another operation is rejected rather
+than queued. It aborts the owned call, awaits physical child retirement and
+requires a healthy inspection on the same application. Application shutdown
+must leave no child behind. The default five-second decode limit, ten-second
+operation ceiling, native isolation and input/output bounds remain active.
+
+This is finite functional and lifecycle evidence, without throughput,
+exact peak-memory, hostile-PDF, font fidelity or release-budget claims.
