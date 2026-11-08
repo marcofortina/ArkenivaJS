@@ -300,6 +300,9 @@ try {
           randomSeed: 137,
           samplingRatioStandard: 0.1,
           samplingRatioDetailed: 1,
+          pacingTargetOpsPerSecond: 20,
+          schedulingModel: 'serial-preparation-and-verification',
+          fixedOfferedLoadValidated: false,
           browserImage:
             'mcr.microsoft.com/playwright:v1.64.0-noble@sha256:06a9939e57531807f8d5fd76ce44b53165ffb7d7501d87ab10e285c20b1e971f',
           databaseTls: 'verified disposable fixture',

@@ -41,9 +41,16 @@ overhead remains the separate [SQL benchmark](README.md). Native MFA verificatio
 uses the same persistence queries/providers as the service, rather than comparing
 a cryptographic primitive alone to a complete factor lifecycle.
 
-Smoke uses two warmup and twenty measured operations per scenario/mode, offered
-at 20 operations/second with concurrency one. Input production/pacing is outside
-verification latency; whole-worker CPU includes it and asynchronous exports.
+Smoke uses two warmup and twenty timed operations per scenario/mode, with a
+20-operations/second pacing target and concurrency one. The loop awaits input
+preparation and verification serially. An overdue operation still executes;
+its cumulative ideal due time is retained. This is a paced serial workload,
+without an independently measured fixed offered load or dropped-slot count.
+New reports keep `offeredOpsPerSecond`, `schedulingDrops` and `saturationDrops`
+as `null` and state the pacing target/model separately. `latePreparations`
+counts preparations more than 50 milliseconds past their ideal due time.
+Input production/pacing is outside verification latency; whole-worker CPU
+includes it and asynchronous exports.
 The trusted **test clock** advances between proofs/batches, preserving OTP replay
 and shared quota checks. These rates describe a controlled technical workload,
 not a production per-account attempt allowance. Counterless WebAuthn uses the
@@ -76,7 +83,10 @@ event drops, export failures and detected material leaks.
 
 `--full /private/mfa-full` prepares one independent run with at least 60 seconds
 of warmup and 180 measured seconds per scenario/mode. It still has
-`releaseGate:false`. Five independent full campaigns, a dedicated controlled
+`releaseGate:false` and the same serial preparation/verification pacing model.
+These duration windows do not validate fixed-offer capacity or matched achieved
+loads. Previously retained artifacts keep their original bytes.
+Five independent full campaigns, a dedicated controlled
 runner, equivalent offered/achieved load and variance calibration are required
 before a release comparison. The one-hour soak remains independent. Run long
 campaigns only when scheduled/authorized; the smoke command performs neither.

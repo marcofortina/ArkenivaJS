@@ -346,7 +346,12 @@ try {
       throughputOpsPerSecond: completed / (elapsedMs / 1000),
       elapsedMs,
       loadProfile: {
-        offeredOpsPerSecond: 20,
+        offeredOpsPerSecond: null,
+        pacingTargetOpsPerSecond: 20,
+        schedulingModel: 'serial-preparation-and-verification',
+        overduePolicy: 'Retain overdue operations and await each verification serially',
+        schedulingDrops: null,
+        saturationDrops: null,
         concurrency: 1,
         latePreparations: late,
         applicationInputBytes: bytes,
@@ -380,6 +385,8 @@ try {
       measurementCoverage: {
         verificationLatencyExcludesInputPreparation: true,
         processCpuIncludesPreparationAndAsyncExport: true,
+        fixedOfferCapacity:
+          'Unavailable; input preparation and verification are awaited serially and overdue operations are retained',
         gcDeliveryDrainExcludedFromResources: true,
         quotaClock:
           'Trusted test clock advances between proofs/batches; throughput is not a production per-account quota',
