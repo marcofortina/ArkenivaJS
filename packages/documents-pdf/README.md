@@ -57,3 +57,14 @@ Operation cancellation captures a native signal before admission. Later caller h
 `EK_PDF_PARSE`, `EK_PDF_SIGNED`, `EK_PDF_LIMIT` and common configuration/lifecycle/deadline errors use generic messages without raw parser causes, paths, document text or metadata. Optional Pino/OTel adapters record fixed operation/outcome, actual input/output bytes, native CPU/duration, pages per second and sampled native RSS high-water measurements. Memory samples do not claim continuous peak measurement. The module never evaluates PDF JavaScript or starts OCR/rendering jobs.
 
 PDF.js is Apache-2.0 licensed; pdf-lib, fontkit and native canvas are MIT licensed. Unicode test fonts are separately licensed OFL-1.1 development dependencies. PDFKit is a test-only independent producer of real AES-encrypted fixtures. A metadata-only patch declares the test producer’s PNG dependency as MIT, matching its actual bundled [license notice](THIRD_PARTY_NOTICES.md); JavaScript remains unchanged. No native library source is patched. Comparative performance and release acceptance remain separate gates.
+
+## Native functional coverage
+
+`pnpm coverage:pdf` combines package conformance tests with the executable
+PDF example and actual SDK observation tests. It enforces 85% line and
+branch coverage for PDF records supplied by Node's native test runner.
+Isolated native child operations are exercised by the conformance tests.
+Set `ARKENIVA_TEST_REPORT_DIRECTORY` to retain JUnit and LCOV reports.
+The workspace verification command and supported Node CI matrix run this
+gate after building the package and example. Performance and release
+acceptance remain separate.
