@@ -19,3 +19,9 @@ Custom binding metadata cannot substitute another authority. Getter-based or
 proxy authority metadata and proxy callbacks are rejected before resources open.
 
 See the [guide](../../docs/grpc.md) and [executable example](../../examples/grpc/README.md).
+
+Run `pnpm coverage:grpc` after building `@arkenivajs/example-grpc...` to
+measure package units, the compiled public consumer and metadata/TLS boundary
+checks together. The gate requires at least 85% package line and branch
+coverage and uses actual local protobuf, HTTP/2 and mutual TLS fixtures.
+Set `ARKENIVA_TEST_REPORT_DIRECTORY` to retain native JUnit and LCOV reports.
