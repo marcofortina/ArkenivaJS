@@ -80,7 +80,8 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
   const records = [];
   let active,
     receivedBodies = 0,
-    totalBytes = 0;
+    totalBytes = 0,
+    rejectedExports = 0;
   const collector = createServer((request, response) => {
     void (async () => {
       assert.ok(['/v1/metrics', '/v1/traces'].includes(request.url));
@@ -101,7 +102,10 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
         assert.equal(encoded.includes(value), false, 'Input data reached telemetry');
       receivedBodies++;
       response.writeHead(200, { 'content-type': 'application/json' }).end('{}');
-    })().catch(() => response.writeHead(500).end());
+    })().catch(() => {
+      rejectedExports++;
+      response.writeHead(500).end();
+    });
   });
   await new Promise((done, reject) => {
     collector.once('error', reject);
@@ -224,6 +228,7 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
         timed: args[0] === '--smoke' && result.records.some((record) => record.sampleCount > 0),
       });
     }
+    assert.equal(rejectedExports, 0, 'The comparison collector rejected an export');
     const sourceFilesSha256 = {};
     const sourceDigest = async (name) => {
       const captured = await captureFile(
