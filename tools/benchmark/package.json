@@ -116,6 +116,7 @@
     "test:integration:upload": "node --test test/upload-smoke.integration.test.mjs",
     "test:integration:realtime-sustained": "node --test test/realtime-sustained.integration.test.mjs",
     "test:integration:realtime": "node --test test/realtime-workload.unit.test.mjs",
+    "test:integration:saml-sustained": "node --test --test-concurrency=1 test/saml-window-workload.unit.test.mjs test/saml-sustained.integration.test.mjs",
     "test:integration:saml": "node --test test/saml-smoke.integration.test.mjs",
     "graphql-sustained": "node graphql-sustained.mjs",
     "upload-large": "node upload-large.mjs",

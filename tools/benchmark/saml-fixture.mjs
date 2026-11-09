@@ -18,6 +18,19 @@ export async function startSamlFixture() {
   const tasks = new Set(),
     ids = new Set();
   const counts = { verifiedSignedRequests: 0, signedResponses: 0 };
+  let closing;
+  const close = () =>
+    (closing ??= (async () => {
+      try {
+        if (server?.listening) {
+          server.closeAllConnections();
+          await new Promise((done) => server.close(done));
+        }
+        await Promise.allSettled([...tasks]);
+      } finally {
+        await f.close();
+      }
+    })());
   try {
     const [idpKey, idpCertificate, spKey, spCertificate] = await Promise.all(
       ['idp.key', 'idp.pem', 'sp.key', 'sp.pem'].map((name) =>
@@ -120,22 +133,10 @@ export async function startSamlFixture() {
           releaseGate: false,
         };
       },
-      async close() {
-        try {
-          server.closeAllConnections();
-          await new Promise((done) => server.close(done));
-          await Promise.allSettled([...tasks]);
-        } finally {
-          await f.close();
-        }
-      },
+      close,
     };
   } catch (cause) {
-    if (server?.listening) {
-      server.closeAllConnections();
-      await new Promise((done) => server.close(done));
-    }
-    await f.close();
+    await close();
     throw cause;
   }
 }

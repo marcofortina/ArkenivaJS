@@ -78,3 +78,31 @@ diagnostic `samplingRatio: 1`, without a production sampling-budget claim.
 Reports retain `releaseGate: false`. Equivalent native/wrapper security-policy
 cost, durable replay, POST/logout timing, ACS verification latency, accreditation,
 dedicated-runner budgets, five repetitions and one-hour soak remain separate work.
+
+## Checked signed Redirect windows
+
+The checked path uses the existing SDK and validates each signed Redirect before
+completing its fixed offer. Independent RSA-SHA256 verification covers the exact
+query bytes, bounded XML, destination, ACS, issuer and request correlation. Only
+bounded SHA256 correlation digests remain in private observation state; no
+transfer bodies are retained. Completion, failure and disposal clear that
+state, and late signing results cannot reopen it. The original 100/20 smoke
+path and original three IdP exchanges per profile remain available.
+
+```sh
+ARKENIVA_SAML_BENCHMARK_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation saml --sustained-smoke --operation signedRedirectCreation --rate 5 --batch 1 --output /private/saml-window
+```
+
+The functional path uses one-second warmup and two-second steady windows.
+`--sustained-measure` uses strict 60/180-second windows. Each profile admits at
+most 4800 callbacks and one active operation. Excess, duplicate, changed,
+concurrent or unvalidated results reject completion. STANDARD/DETAILED sampling
+is .1/1. Before final reporting the parent verifies the original signature and
+response counts and retires its owned HTTPS IdP and ephemeral PKI.
+
+Application correlation expiry, request capacity, replay policy and signatures
+remain unchanged. The benchmark still uses explicit test-only stores and does
+not prove durable multi-pod replay. Measured creation sends no IdP requests;
+it is not an ACS/browser exchange. Whole supervised worker resources exclude
+parent PKI, collector and IdP costs. Calibrated policy/resource parity, five
+repetitions and one-hour soak remain separate acceptance work.

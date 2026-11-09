@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
-import { createVerify, randomUUID } from 'node:crypto';
+import { createHash, createVerify, randomUUID } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 import { request } from 'node:https';
 import { readFile } from 'node:fs/promises';
@@ -268,6 +268,9 @@ export function prepareSamlRedirect(service, fixture) {
     verifiedRequests: 0,
     signedQueryBytes: 0,
     requestXmlBytes: 0,
+    checkedWindow: fixture.checkedWindow === true,
+    active: false,
+    closed: false,
   });
 }
 
@@ -276,17 +279,40 @@ export function samlRedirectWorkload(service) {
   assert.ok(state);
   return {
     async signedRedirectCreation() {
-      assert.ok(state.verifiedRequests < 120 && state.ids.size < 128);
-      const transfer = await service.beginLogin({ returnPath: state.fixture.sampleReturnPath }),
-        verified = verifySamlRedirect(transfer, state.fixture);
-      assert.equal(state.ids.has(transfer.requestId), false);
-      state.ids.add(transfer.requestId);
-      state.verifiedRequests++;
-      state.signedQueryBytes += verified.signedQueryBytes;
-      state.requestXmlBytes += verified.requestXmlBytes;
-      return true;
+      assert.equal(state.closed, false);
+      assert.equal(state.active, false);
+      const maximum = state.checkedWindow ? 4800 : 120;
+      assert.ok(state.verifiedRequests < maximum && state.ids.size < maximum);
+      state.active = true;
+      try {
+        const transfer = await service.beginLogin({ returnPath: state.fixture.sampleReturnPath });
+        assert.equal(state.closed, false);
+        const verified = verifySamlRedirect(transfer, state.fixture),
+          key = state.checkedWindow
+            ? createHash('sha256').update(transfer.requestId).digest('hex')
+            : transfer.requestId;
+        assert.equal(state.ids.has(key), false);
+        state.ids.add(key);
+        state.verifiedRequests++;
+        state.signedQueryBytes += verified.signedQueryBytes;
+        state.requestXmlBytes += verified.requestXmlBytes;
+        return true;
+      } finally {
+        state.active = false;
+      }
     },
   };
+}
+
+/** Retire private observer state; application replay state retains its original policy. */
+export function closeSamlRedirect(service) {
+  const state = sampling.get(service);
+  if (state) {
+    state.closed = true;
+    state.ids.clear();
+    state.fixture = undefined;
+    sampling.delete(service);
+  }
 }
 
 export function completeSamlRedirect(service, { measure, records }) {
@@ -297,24 +323,39 @@ export function completeSamlRedirect(service, { measure, records }) {
   const state = sampling.get(service);
   try {
     assert.ok(state);
+    assert.equal(state.active, false);
     assert.equal(records.length, 1);
-    assert.equal(records[0].sampleCount, 100);
-    assert.equal(records[0].warmupIterations, 20);
-    assert.equal(state.verifiedRequests, 120);
-    assert.equal(state.ids.size, 120);
+    const record = records[0],
+      warmup = state.checkedWindow ? record.warmupHelperCalls : record.warmupIterations,
+      total = record.sampleCount + warmup;
+    if (state.checkedWindow) {
+      assert.equal(record.operation, 'signedRedirectCreation');
+      assert.ok(Number.isSafeInteger(record.helperCalls) && record.helperCalls > 0);
+      assert.ok(Number.isSafeInteger(warmup) && warmup > 0);
+      assert.equal(record.sampleCount, record.helperCalls);
+      assert.ok(total <= 4800);
+      assert.equal(record.rawLatency.unit, 'batch-milliseconds');
+      assert.equal(record.rawLatency.values.length, record.sampleCount);
+      assert.ok(record.rawLatency.values.every((value) => Number.isFinite(value) && value >= 0));
+    } else {
+      assert.equal(record.sampleCount, 100);
+      assert.equal(warmup, 20);
+    }
+    assert.equal(state.verifiedRequests, total);
+    assert.equal(state.ids.size, total);
     return {
-      sampledCreations: 100,
-      warmupCreations: 20,
-      verifiedSignedCreations: 120,
-      uniqueCorrelationsVerified: 120,
+      sampledCreations: record.sampleCount,
+      warmupCreations: warmup,
+      verifiedSignedCreations: total,
+      uniqueCorrelationsVerified: total,
       signedQueryBytes: state.signedQueryBytes,
       requestXmlBytes: state.requestXmlBytes,
       retainedCorrelationIdentifiers: 0,
       actualMeasuredIdpRequests: 0,
       durableReplayStore: false,
+      ...(state.checkedWindow ? { retainedCorrelationDigestsAfterCompletion: 0 } : {}),
     };
   } finally {
-    state?.ids.clear();
-    sampling.delete(service);
+    closeSamlRedirect(service);
   }
 }

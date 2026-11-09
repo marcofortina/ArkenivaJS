@@ -213,6 +213,10 @@ jobs:
           ARKENIVA_REALTIME_BENCHMARK_DISPOSABLE: '1'
       - name: Verify measured SAML redirects and independent signature correlation
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:saml
+      - name: Verify every offered signed SAML Redirect and correlation
+        env:
+          ARKENIVA_SAML_BENCHMARK_DISPOSABLE: '1'
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:saml-sustained
         env:
           ARKENIVA_SAML_BENCHMARK_DISPOSABLE: '1'
       - name: Compile and execute examples against packed public artifacts
