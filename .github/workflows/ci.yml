@@ -177,6 +177,8 @@ jobs:
           ARKENIVA_SOCKET_UDP6_DISPOSABLE: '1'
       - name: Verify UDP4 and UDP6 forced shutdown and stale callback isolation
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:socket-udp-shutdown
+        env:
+          ARKENIVA_SOCKET_UDP_SHUTDOWN_DISPOSABLE: '1'
       - name: Verify incomplete TLS admission, timeout and drain
         env:
           ARKENIVA_SOCKET_TLS_INCOMPLETE_DISPOSABLE: '1'
@@ -185,8 +187,6 @@ jobs:
         env:
           ARKENIVA_SOCKET_SLOW_READER_DISPOSABLE: '1'
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:socket-slow-reader
-        env:
-          ARKENIVA_SOCKET_UDP_SHUTDOWN_DISPOSABLE: '1'
       - name: Verify measured HTTPS proxy receipts and independent upstream counts
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:proxy
         env:
@@ -213,12 +213,12 @@ jobs:
           ARKENIVA_REALTIME_BENCHMARK_DISPOSABLE: '1'
       - name: Verify measured SAML redirects and independent signature correlation
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:saml
+        env:
+          ARKENIVA_SAML_BENCHMARK_DISPOSABLE: '1'
       - name: Verify every offered signed SAML Redirect and correlation
         env:
           ARKENIVA_SAML_BENCHMARK_DISPOSABLE: '1'
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:saml-sustained
-        env:
-          ARKENIVA_SAML_BENCHMARK_DISPOSABLE: '1'
       - name: Compile and execute examples against packed public artifacts
         run: pnpm test:packed:examples
       - name: Enforce Oracle mock contracts without a live compatibility claim
@@ -894,12 +894,12 @@ jobs:
       - run: pnpm coverage:mongodb
       - name: Verify four MongoDB profiles with native BSON and actual replica-set transactions
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:mongodb
+        env:
+          ARKENIVA_MONGODB_BENCHMARK_DISPOSABLE: '1'
       - name: Verify every offered MongoDB BSON read and actual driver command
         env:
           ARKENIVA_MONGODB_BENCHMARK_DISPOSABLE: '1'
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:mongodb-sustained
-        env:
-          ARKENIVA_MONGODB_BENCHMARK_DISPOSABLE: '1'
       - run: pnpm --filter @arkenivajs/example-mongodb test:integration
       - run: pnpm test:packed:examples --integration mongodb
       - if: always() && env.MONGODB_FIXTURE_DIRECTORY != ''

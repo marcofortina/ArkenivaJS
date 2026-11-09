@@ -3,7 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { stringify } from 'yaml';
+import { parse, stringify } from 'yaml';
+import { readFileSync, readdirSync } from 'node:fs';
 import { validateWorkflow } from '../workflow-policy.mjs';
 
 const fixture = () => ({
@@ -18,6 +19,38 @@ const fixture = () => ({
       ],
     },
   },
+});
+
+test('Every repository workflow parses and satisfies the execution policy', () => {
+  const directory = new URL('../../.github/workflows/', import.meta.url);
+  const names = readdirSync(directory).filter((name) => /\.ya?ml$/.test(name));
+  assert.ok(names.length > 0);
+  for (const name of names)
+    assert.doesNotThrow(() =>
+      validateWorkflow(name, readFileSync(new URL(name, directory), 'utf8')),
+    );
+});
+
+test('Native fixture opt-ins stay on each CI command that requires them', () => {
+  const workflow = parse(
+    readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'),
+  );
+  const steps = Object.values(workflow.jobs).flatMap((job) => job.steps);
+  for (const [command, variable] of [
+    ['socket-udp-shutdown', 'ARKENIVA_SOCKET_UDP_SHUTDOWN_DISPOSABLE'],
+    ['socket-slow-reader', 'ARKENIVA_SOCKET_SLOW_READER_DISPOSABLE'],
+    ['saml', 'ARKENIVA_SAML_BENCHMARK_DISPOSABLE'],
+    ['saml-sustained', 'ARKENIVA_SAML_BENCHMARK_DISPOSABLE'],
+    ['mongodb', 'ARKENIVA_MONGODB_BENCHMARK_DISPOSABLE'],
+    ['mongodb-sustained', 'ARKENIVA_MONGODB_BENCHMARK_DISPOSABLE'],
+  ]) {
+    const selected = steps.filter(
+      (step) =>
+        step.run === 'pnpm --filter @arkenivajs/benchmark-foundation test:integration:' + command,
+    );
+    assert.equal(selected.length, 1, 'Each native CI command must appear exactly once');
+    assert.equal(selected[0].env?.[variable], '1', command + ' requires its fixture opt-in');
+  }
 });
 
 test('Job environment rejects unavailable runner contexts while step environment may resolve them', () => {
