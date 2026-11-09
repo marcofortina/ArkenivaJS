@@ -66,6 +66,10 @@ jobs:
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:auth-sustained
         env:
           ARKENIVA_AUTH_BENCHMARK_DISPOSABLE: '1'
+      - name: Verify checked HTTP headers and physical connection retirement
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:http-security-sustained
+        env:
+          ARKENIVA_HTTP_SECURITY_BENCHMARK_DISPOSABLE: '1'
       - name: Verify checked JSON operations and supervised lifecycle observations
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:json-sustained
         env:
