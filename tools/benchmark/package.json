@@ -72,6 +72,7 @@
     "test:integration:mysql-query-sustained": "node --test --test-concurrency=1 test/mysql-query-window-workload.unit.test.mjs test/mysql-query-sustained.integration.test.mjs",
     "test:integration:mysql-query": "node --test test/mysql-query-workload.integration.test.mjs",
     "test:integration:amqp": "node --test test/amqp-workload.integration.test.mjs",
+    "test:integration:nats-sustained": "node --test --test-concurrency=1 test/nats-window-workload.unit.test.mjs test/nats-window-workload.integration.test.mjs test/nats-sustained.integration.test.mjs",
     "test:integration:nats": "node --test test/nats-workload.integration.test.mjs",
     "test:integration:redis": "node --test test/redis-workload.integration.test.mjs",
     "test:integration:sftp-sustained": "node --test test/sftp-sustained.integration.test.mjs",

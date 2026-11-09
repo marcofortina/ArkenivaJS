@@ -86,3 +86,27 @@ intervals, calibrated budgets or release acceptance. Normative long warmup and
 steady trials, five paired repetitions and one-hour soak remain deferred. The
 unsupported full-campaign flag and unmarked smoke are rejected before evidence
 creation.
+
+## Checked mutual-TLS publication windows
+
+Each fixed offer awaits an actual Core NATS publication flush plus both the
+independent native wire observation and service-handler delivery. Exact envelope
+bytes, payload sequence, message ID and correlation are checked before callback
+completion. Broker acknowledgment remains false; flush and receipt do not prove
+persistence. At most one private paired envelope and 4800 callbacks are admitted
+per profile. Duplicate, missing, changed or unvalidated receipts reject the run.
+
+```sh
+ARKENIVA_NATS_BENCHMARK_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation nats --sustained-smoke --operation publish-flush-and-dual-observed-receipt --rate 5 --batch 1 --output /private/nats-window
+```
+
+The existing scoped disposable mutual-TLS fixture is required. Functional
+warmup/steady phases last one/two seconds; `--sustained-measure` uses strict
+60/180-second phases. STANDARD/DETAILED sampling is .1/1. Original bidirectional
+wire and wrong-SAN controls, three-second receipt deadlines, namespaces and
+broker limits remain unchanged. Completion verifies publication and dual
+receipt counts, exact numeric encoded-byte totals and physical retirement of
+both subscriptions and the independent observer. Complete supervised worker
+retirement is mandatory. Broker resources, JetStream, durable acknowledgment,
+complete policy parity, calibrated budgets, five repetitions and one-hour soak
+remain separate acceptance work.

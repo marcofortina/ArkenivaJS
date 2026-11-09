@@ -6,6 +6,7 @@ import { messagingPlugin } from '@arkenivajs/messaging';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runPureWorker } from './pure-worker.mjs';
+import { natsWindowOperations, natsWindowWorkload } from './nats-window-workload.mjs';
 import {
   nativeNats,
   natsConnection,
@@ -15,7 +16,10 @@ import {
   closeNatsWorkload,
 } from './nats-workload.mjs';
 
+let active;
 export const natsAdapter = {
+  sustainedOperations: natsWindowOperations,
+  validateSample: (operation) => active.validate(operation),
   name: 'nats',
   asynchronous: true,
   iterations: 100,
@@ -37,8 +41,15 @@ export const natsAdapter = {
     };
   },
   verify: verifyNats,
-  workload: natsWorkload,
-  complete: natsObservations,
+  workload(service, fixture) {
+    if (fixture.checkedWindow) {
+      active = natsWindowWorkload(service, fixture);
+      return active.workload;
+    }
+    return natsWorkload(service, fixture);
+  },
+  complete: (service, state) =>
+    state.fixture.checkedWindow ? active.complete(state.records) : natsObservations(service, state),
   async close(service) {
     try {
       await closeNatsWorkload(service);

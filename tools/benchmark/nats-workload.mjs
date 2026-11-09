@@ -309,6 +309,10 @@ export function natsWorkload(service) {
       assert.equal(state.active, 0);
       assert.equal(state.closing, undefined);
       assert.equal(state.failure, undefined);
+      assert.ok(
+        state.callbacks < (state.fixture.checkedWindow ? 4800 : 120),
+        'The bounded NATS publication corpus is exhausted',
+      );
       state.callbacks++;
       state.active++;
       state.peakActive = Math.max(state.peakActive, state.active);
@@ -396,12 +400,23 @@ export async function natsObservations(service, { measure, records }) {
     assert.equal(records.length, 1);
     const record = records[0];
     assert.equal(record.operation, 'publish-flush-and-dual-observed-receipt');
-    assert.equal(record.sampleCount, 100);
-    assert.equal(record.warmupIterations, 20);
-    assert.equal(record.rawLatency.unit, 'milliseconds');
+    const warmup = state.fixture.checkedWindow ? record.warmupHelperCalls : record.warmupIterations;
+    if (state.fixture.checkedWindow) {
+      assert.ok(Number.isSafeInteger(record.helperCalls) && record.helperCalls > 0);
+      assert.ok(Number.isSafeInteger(warmup) && warmup > 0);
+      assert.equal(record.sampleCount, record.helperCalls);
+      assert.ok(record.sampleCount + warmup <= 4800);
+    } else {
+      assert.equal(record.sampleCount, 100);
+      assert.equal(warmup, 20);
+    }
+    assert.equal(
+      record.rawLatency.unit,
+      state.fixture.checkedWindow ? 'batch-milliseconds' : 'milliseconds',
+    );
     assert.equal(record.rawLatency.values.length, record.sampleCount);
     assert.ok(record.rawLatency.values.every((value) => Number.isFinite(value) && value >= 0));
-    assert.equal(state.callbacks, record.sampleCount + record.warmupIterations);
+    assert.equal(state.callbacks, record.sampleCount + warmup);
   } else assert.equal(records.length, 0);
   return {
     actualPublicationCallbacks: state.callbacks,
