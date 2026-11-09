@@ -11,9 +11,9 @@ import { quantile } from './http-analysis.mjs';
 import { observeGc } from './gc-observer.mjs';
 
 const resourceSources = ['pure-worker.mjs', 'gc-observer.mjs', 'http-analysis.mjs'];
-async function resourceProvenance() {
+async function resourceProvenance(additional = []) {
   const result = {};
-  for (const name of resourceSources) {
+  for (const name of [...resourceSources, ...additional]) {
     const source = await captureFile(
       new URL(name, import.meta.url),
       1048576,
@@ -42,11 +42,37 @@ export function runPureWorker(adapter) {
   });
 }
 
-async function run({ mode, fixture, measure, endpoint }, adapter) {
+async function run({ mode, fixture, measure, endpoint, sustained }, adapter) {
   assert.ok(['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED'].includes(mode));
   assert.equal(typeof measure, 'boolean');
+  let sustainedPlan;
+  if (sustained !== undefined) {
+    assert.equal(measure, true);
+    assert.equal(typeof sustained.measured, 'boolean');
+    assert.equal(typeof adapter.validateSample, 'function');
+    const { pureSustainedPlan } = await import('./pure-sustained-policy.mjs');
+    sustainedPlan = pureSustainedPlan(
+      [
+        sustained.measured ? '--sustained-measure' : '--sustained-smoke',
+        '--operation',
+        sustained.operation,
+        '--rate',
+        String(sustained.rate),
+        '--batch',
+        String(sustained.batchSize),
+        '--output',
+        sustained.directory,
+      ],
+      adapter.sustainedOperations,
+    );
+  }
+
   const standardSamplingRatio =
-    adapter.standardSamplingRatio === undefined ? 1 : adapter.standardSamplingRatio;
+    adapter.standardSamplingRatio === undefined
+      ? sustainedPlan
+        ? 0.1
+        : 1
+      : adapter.standardSamplingRatio;
   assert.ok(
     standardSamplingRatio === 0.1 || standardSamplingRatio === 1,
     'Standard sampling must be 0.1 or the existing diagnostic ratio of 1',
@@ -117,7 +143,19 @@ async function run({ mode, fixture, measure, endpoint }, adapter) {
     }
     const verification = await adapter.verify(service, fixture),
       records = [];
-    const resourceSourceFilesSha256 = measure ? await resourceProvenance() : undefined;
+    const resourceSourceFilesSha256 = measure
+      ? await resourceProvenance(
+          sustainedPlan
+            ? [
+                'pure-sustained.mjs',
+                'pure-sustained-policy.mjs',
+                'mfa-resources.mjs',
+                'csrf-policy.mjs',
+                'mfa-privacy.mjs',
+              ]
+            : [],
+        )
+      : undefined;
     const before = process.memoryUsage(),
       cpu = process.cpuUsage(),
       started = performance.now(),
@@ -134,7 +172,21 @@ async function run({ mode, fixture, measure, endpoint }, adapter) {
     const gcOwnership = { observer: measure ? observeGc(started) : undefined };
     let resource = null;
     try {
-      if (measure && adapter.sustainedMeasure && fixture.sustainedEcho) {
+      if (sustainedPlan) {
+        const workload = adapter.workload(service, fixture);
+        assert.equal(typeof workload[sustainedPlan.operation], 'function');
+        const { runPureSustained } = await import('./pure-sustained.mjs');
+        const validate = adapter.validateSample(sustainedPlan.operation, fixture);
+        records.push(
+          await runPureSustained(
+            workload[sustainedPlan.operation],
+            validate,
+            sustainedPlan,
+            adapter.asynchronous === true,
+            mode,
+          ),
+        );
+      } else if (measure && adapter.sustainedMeasure && fixture.sustainedEcho) {
         const custom = await adapter.sustainedMeasure(service, fixture);
         assert.ok(Array.isArray(custom) && custom.length >= 1 && custom.length <= 16);
         records.push(...custom);
@@ -233,11 +285,23 @@ async function run({ mode, fixture, measure, endpoint }, adapter) {
       mode,
       nodeVersion: process.version,
       // Qualification does not control workload execution or its mandatory checks.
-      classification: 'FUNCTIONAL_PROBE',
-      measured: false,
+      classification: sustainedPlan?.measured ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+      measured: sustainedPlan?.measured ?? false,
       timed: measure && records.some((record) => record.sampleCount > 0),
       releaseGate: false,
       verification,
+      ...(sustainedPlan
+        ? {
+            sustained: {
+              operation: sustainedPlan.operation,
+              rate: sustainedPlan.rate,
+              batchSize: sustainedPlan.batchSize,
+              warmupSeconds: sustainedPlan.warmupSeconds,
+              steadySeconds: sustainedPlan.steadySeconds,
+              standardSamplingRatio,
+            },
+          }
+        : {}),
       ...(records.some((row) => Object.hasOwn(row, 'accepted'))
         ? { accepted: records.every((row) => row.accepted !== false) }
         : {}),

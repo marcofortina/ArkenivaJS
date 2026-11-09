@@ -95,7 +95,7 @@ export async function pureBatchOffers(
         innerElapsedMs = now() - began;
         // The fixed result vector bounds retention and consumes every actual return value.
         for (let index = 0; index < batchSize; index++) {
-          const checked = validate(results[index]);
+          const checked = validate(results[index], index);
           if (checked && typeof checked.then === 'function') {
             await Promise.resolve(checked).catch(() => undefined);
             throw new Error('Result validation must be synchronous');

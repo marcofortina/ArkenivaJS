@@ -15,12 +15,52 @@ import {
   nativeIdentifiers,
   identifierWorkload,
   verifyIdentifiers,
+  identifierOperations,
+  identifierResultValidator,
 } from '../identifiers-workload.mjs';
 
 const fixture = {
   v4: 'a47ac10b-58cc-4372-a567-0e02b2c3d479',
   v7: '01900000-0000-7000-8000-000000000001',
 };
+test('Sustained checks consume every identifier result and bound duplicate tracking to its batch', () => {
+  const workload = identifierWorkload(nativeIdentifiers(), fixture);
+  for (const operation of identifierOperations) {
+    const check = identifierResultValidator(operation, fixture);
+    for (let batch = 0; batch < 2; batch++)
+      for (let index = 0; index < 8; index++) check(workload[operation](), index);
+  }
+  for (const [operation, value, wrongVersion] of [
+    ['uuidV4', fixture.v4, fixture.v7],
+    ['uuidV7', fixture.v7, fixture.v4],
+  ]) {
+    const check = identifierResultValidator(operation, fixture);
+    check(value, 0);
+    assert.throws(() => check(value, 1));
+    check(value, 0);
+    assert.throws(() => check(wrongVersion, 1));
+    assert.throws(() => check(fixture.v4.toUpperCase(), 1));
+    assert.throws(() => check('invalid', 1));
+  }
+  for (const [operation, version] of [
+    ['parseV4', 4],
+    ['parseV7', 7],
+  ]) {
+    const check = identifierResultValidator(operation, fixture),
+      canonical = version === 4 ? fixture.v4 : fixture.v7;
+    assert.throws(() => check({ canonical, version }, 0));
+    assert.throws(() => check(Object.freeze({ canonical, version: 9 }), 0));
+    assert.throws(() => check(Object.freeze({ canonical: 'invalid', version }), 0));
+    assert.throws(() => check(Object.freeze({ canonical, version, extra: true }), 0));
+  }
+  for (const operation of ['validateV4', 'validateV7', 'rejectNoncanonical']) {
+    const check = identifierResultValidator(operation, fixture),
+      expected = operation !== 'rejectNoncanonical';
+    for (const invalid of [!expected, Number(expected), String(expected), undefined])
+      assert.throws(() => check(invalid, 0));
+  }
+  assert.throws(() => identifierResultValidator('unknown', fixture));
+});
 test('Native and public identifier workloads preserve canonical parsing, version policy and real CSPRNG generation', () => {
   const native = nativeIdentifiers(),
     framework = createIdentifiersService({ allowVersions: [4, 7] });

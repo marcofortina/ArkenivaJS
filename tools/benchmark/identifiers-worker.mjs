@@ -6,9 +6,13 @@ import {
   identifierWorkload,
   nativeIdentifiers,
   verifyIdentifiers,
+  identifierOperations,
+  identifierResultValidator,
 } from './identifiers-workload.mjs';
 runPureWorker({
   name: 'identifiers',
+  sustainedOperations: identifierOperations,
+  validateSample: identifierResultValidator,
   retainRawSamples: true,
   native: nativeIdentifiers,
   async framework() {

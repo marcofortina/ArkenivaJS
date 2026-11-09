@@ -175,3 +175,21 @@ for (const seconds of [60, 180])
     assert.equal(record.callsCompleted, seconds * 16);
     assert.throws(() => qualifyPureBatchOffers({ ...record, elapsedMs: seconds * 1000 - 1 }, plan));
   });
+
+test('Pure helper validators receive a bounded index that restarts for every batch', async () => {
+  const indexes = [],
+    plan = { rate: 5, batchSize: 8, seconds: 2 };
+  const record = await pureBatchOffers(
+    () => 7,
+    (_value, index) => {
+      indexes.push(index);
+    },
+    plan,
+    clock(),
+  );
+  qualifyPureBatchOffers(record, plan);
+  assert.deepEqual(
+    indexes,
+    Array.from({ length: 80 }, (_, index) => index % 8),
+  );
+});

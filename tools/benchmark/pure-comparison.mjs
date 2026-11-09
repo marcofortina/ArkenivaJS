@@ -15,19 +15,34 @@ import { runOrder } from './http-analysis.mjs';
 
 export async function runPureComparison(definition, args = process.argv.slice(2)) {
   assert.ok(
-    args.length === 2 && ['--verify', '--smoke'].includes(args[0]),
-    'Use --verify or --smoke with a fresh absolute external report directory',
-  );
-  assert.ok(
     definition && typeof definition === 'object' && !types.isProxy(definition),
     'The comparison definition must be trusted data',
   );
+  const sustainedSelection = ['--sustained-smoke', '--sustained-measure'].includes(args[0]);
+  let sustainedPlan;
+  if (sustainedSelection) {
+    const operations = Object.getOwnPropertyDescriptor(definition, 'sustainedOperations');
+    assert.ok(
+      operations && 'value' in operations,
+      'This comparison has no declared sustained operations',
+    );
+    const { pureSustainedPlan } = await import('./pure-sustained-policy.mjs');
+    sustainedPlan = pureSustainedPlan(args, operations.value);
+  } else
+    assert.ok(
+      args.length === 2 && ['--verify', '--smoke'].includes(args[0]),
+      'Use a declared comparison mode with a fresh absolute external report directory',
+    );
   const declaredSupervision = Object.getOwnPropertyDescriptor(definition, 'superviseProcessTree');
   assert.ok(
     !declaredSupervision || 'value' in declaredSupervision,
     'Process-tree supervision must be a captured boolean',
   );
   const superviseProcessTree = declaredSupervision?.value;
+  assert.ok(
+    !sustainedPlan || superviseProcessTree !== true,
+    'Sustained pure helpers require an adapter without native child supervision',
+  );
   assert.ok(
     superviseProcessTree === undefined || typeof superviseProcessTree === 'boolean',
     'Process-tree supervision must be a captured boolean',
@@ -65,8 +80,12 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
     ? (await import('./supervised-resources.mjs')).runSupervisedWorker
     : undefined;
   const root = await realpath(fileURLToPath(new URL('../../', import.meta.url))),
-    requested = resolve(args[1]);
-  assert.equal(requested, args[1], 'The evidence directory must be absolute and normalized');
+    requested = resolve(sustainedPlan?.output ?? args[1]);
+  assert.equal(
+    requested,
+    sustainedPlan?.output ?? args[1],
+    'The evidence directory must be absolute and normalized',
+  );
   const parent = await realpath(dirname(requested)),
     directory = resolve(parent, basename(requested));
   assert.ok(
@@ -114,6 +133,11 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
   const endpoint = 'http://127.0.0.1:' + collector.address().port;
   try {
     for (const { mode } of runOrder(1, 137)) {
+      let profileDirectory;
+      if (sustainedPlan) {
+        profileDirectory = resolve(directory, mode.toLowerCase());
+        await mkdir(profileDirectory, { mode: 0o700 });
+      }
       let result;
       if (supervise) {
         const { message, resource } = await supervise(
@@ -182,10 +206,13 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
           });
           active = child;
           let message, failure;
-          const timer = setTimeout(() => {
-            failure = new Error('The isolated pure-helper workload exceeded its deadline');
-            child.kill('SIGKILL');
-          }, 30000);
+          const timer = setTimeout(
+            () => {
+              failure = new Error('The isolated pure-helper workload exceeded its deadline');
+              child.kill('SIGKILL');
+            },
+            sustainedPlan?.measured ? 300000 : 30000,
+          );
           child.once('message', (value) => {
             message = value;
           });
@@ -199,9 +226,31 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
               reject(failure ?? new Error('The isolated pure-helper workload failed'));
             else done(message.result);
           });
-          child.send({ mode, fixture, measure: args[0] === '--smoke', endpoint });
+          child.send({
+            mode,
+            fixture,
+            measure: args[0] === '--smoke' || Boolean(sustainedPlan),
+            endpoint,
+            ...(sustainedPlan
+              ? { sustained: { ...sustainedPlan, directory: profileDirectory } }
+              : {}),
+          });
         });
       assert.equal(result.mode, mode);
+      if (sustainedPlan) {
+        assert.equal(result.measured, sustainedPlan.measured);
+        assert.equal(result.records.length, 1);
+        assert.deepEqual(result.sustained, {
+          operation: sustainedPlan.operation,
+          rate: sustainedPlan.rate,
+          batchSize: sustainedPlan.batchSize,
+          warmupSeconds: sustainedPlan.warmupSeconds,
+          steadySeconds: sustainedPlan.steadySeconds,
+          standardSamplingRatio: result.sustained.standardSamplingRatio,
+        });
+        assert.ok([0.1, 1].includes(result.sustained.standardSamplingRatio));
+      }
+
       if (resourceProfile === 'sustained' || result.accepted === false) {
         const encoded =
           JSON.stringify(
@@ -223,9 +272,11 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
       }
       records.push({
         ...result,
-        classification: 'FUNCTIONAL_PROBE',
-        measured: false,
-        timed: args[0] === '--smoke' && result.records.some((record) => record.sampleCount > 0),
+        classification: sustainedPlan?.measured ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+        measured: sustainedPlan?.measured ?? false,
+        timed:
+          (args[0] === '--smoke' || Boolean(sustainedPlan)) &&
+          result.records.some((record) => record.sampleCount > 0),
       });
     }
     assert.equal(rejectedExports, 0, 'The comparison collector rejected an export');
@@ -252,6 +303,11 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
             'tools/benchmark/pure-worker.mjs',
             'tools/benchmark/gc-observer.mjs',
             'tools/benchmark/http-analysis.mjs',
+            'tools/benchmark/pure-sustained.mjs',
+            'tools/benchmark/pure-sustained-policy.mjs',
+            'tools/benchmark/mfa-resources.mjs',
+            'tools/benchmark/csrf-policy.mjs',
+            'tools/benchmark/mfa-privacy.mjs',
           ].includes(name),
         );
         assert.match(digest, /^[a-f0-9]{64}$/);
@@ -270,8 +326,8 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
           .length > 0,
       sourceFilesSha256,
       nodeVersion: process.version,
-      classification: 'FUNCTIONAL_PROBE',
-      measured: false,
+      classification: sustainedPlan?.measured ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
+      measured: sustainedPlan?.measured ?? false,
       timed: records.some((record) => record.timed),
       releaseGate: false,
       repetitions: 1,
@@ -282,7 +338,29 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
         kernel: release(),
         architecture: arch(),
       },
-      inputs: definition.inputs,
+      inputs: sustainedPlan
+        ? {
+            ...definition.inputs,
+            timingEngine: 'monotonic-fixed-offer-batches',
+            tinybenchUsed: false,
+          }
+        : definition.inputs,
+      ...(sustainedPlan
+        ? {
+            sustained: {
+              operation: sustainedPlan.operation,
+              rate: sustainedPlan.rate,
+              batchSize: sustainedPlan.batchSize,
+              warmupSeconds: sustainedPlan.warmupSeconds,
+              steadySeconds: sustainedPlan.steadySeconds,
+              workerTimeoutMs: sustainedPlan.measured ? 300000 : 30000,
+              individualOperationTailLatencyObserved: false,
+              samplingRatioStandard: records.find((row) => row.mode === 'STANDARD').sustained
+                .standardSamplingRatio,
+              samplingRatioDetailed: 1,
+            },
+          }
+        : {}),
       observationCoverage: definition.observationCoverage,
       resourceCoverage:
         'Whole child process during measurement, including warmup and measurement-tool import; memory uses interval sampling and endpoints. Shared-worker CPU, memory, ELU and end time are frozen before bounded GC delivery draining; gcDelivery describes wholly in-window entries and excluded boundaries. Other workers retain their declared resource coverage. Short runs may have no GC or event-loop samples.',

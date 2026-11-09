@@ -4,24 +4,18 @@
 import { randomUUID } from 'node:crypto';
 import { v7 } from 'uuid';
 import { runPureComparison } from './pure-comparison.mjs';
+import { identifierOperations } from './identifiers-workload.mjs';
 const fixture = { v4: randomUUID(), v7: v7({}) };
 while (fixture.v4.toUpperCase() === fixture.v4) fixture.v4 = randomUUID();
 await runPureComparison({
   scenarioId: 'identifier-microcomparison',
+  sustainedOperations: identifierOperations,
   fixture,
   privacyValues: Object.values(fixture),
   privacyField: 'identifierOccurrences',
   worker: new URL('./identifiers-worker.mjs', import.meta.url),
   inputs: {
-    operations: [
-      'uuidV4',
-      'uuidV7',
-      'parseV4',
-      'parseV7',
-      'validateV4',
-      'validateV7',
-      'rejectNoncanonical',
-    ],
+    operations: identifierOperations,
     fixedCanonicalFixtures: 2,
     uuidVersion: '14.0.3',
     tinybenchVersion: '6.2.2',

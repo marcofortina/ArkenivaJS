@@ -86,3 +86,33 @@ export function verifyIdentifiers(service, fixture) {
   }
   return { checkedFreshIdentifiers: observed.size, canonicalFixtures: 2, invalidFixtures: 5 };
 }
+
+/** Bounded generator checks consume every measured result without retaining UUIDs in reports. */
+export const identifierOperations = Object.freeze([
+  'uuidV4',
+  'uuidV7',
+  'parseV4',
+  'parseV7',
+  'validateV4',
+  'validateV7',
+  'rejectNoncanonical',
+]);
+export function identifierResultValidator(operation, fixture) {
+  assert.ok(identifierOperations.includes(operation));
+  const seen = new Set();
+  return (value, batchIndex) => {
+    if (operation === 'uuidV4' || operation === 'uuidV7') {
+      if (batchIndex === 0) seen.clear();
+      assert.ok(validate(value));
+      assert.equal(version(value), operation === 'uuidV4' ? 4 : 7);
+      assert.equal(value, value.toLowerCase());
+      assert.equal(seen.has(value), false);
+      assert.ok(seen.size < 256);
+      seen.add(value);
+    } else if (operation === 'parseV4' || operation === 'parseV7') {
+      const v4 = operation === 'parseV4';
+      assert.deepEqual(value, { canonical: v4 ? fixture.v4 : fixture.v7, version: v4 ? 4 : 7 });
+      assert.ok(Object.isFrozen(value));
+    } else assert.equal(value, operation !== 'rejectNoncanonical');
+  };
+}
