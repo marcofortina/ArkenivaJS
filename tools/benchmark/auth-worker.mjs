@@ -4,6 +4,7 @@
 import { COMPONENTS } from '@arkenivajs/core';
 import { securityPlugin } from '@arkenivajs/security';
 import { runPureWorker } from './pure-worker.mjs';
+import { authWindowOperations, authWindowWorkload } from './auth-window-workload.mjs';
 import {
   authConnection,
   nativeAuth,
@@ -12,14 +13,22 @@ import {
   completeAuth,
 } from './auth-workload.mjs';
 
+let active;
+let nativeMode = false;
 runPureWorker({
   name: 'auth',
+  sustainedOperations: authWindowOperations,
+  validateSample: (operation) => active.validate(operation),
   retainRawSamples: true,
   asynchronous: true,
   iterations: 1000,
   warmupIterations: 100,
-  native: nativeAuth,
+  native(fixture) {
+    nativeMode = true;
+    return nativeAuth(fixture);
+  },
   framework(fixture) {
+    nativeMode = false;
     authConnection(fixture);
     return {
       plugin: securityPlugin({
@@ -33,6 +42,13 @@ runPureWorker({
     };
   },
   verify: verifyAuth,
-  workload: authWorkload,
-  complete: completeAuth,
+  workload(service, fixture) {
+    if (fixture.checkedWindow) {
+      active = authWindowWorkload(service, fixture, { requirePublicProvenance: !nativeMode });
+      return active.workload;
+    }
+    return authWorkload(service, fixture);
+  },
+  complete: (service, state) =>
+    state.fixture.checkedWindow ? active.complete(state.records) : completeAuth(service, state),
 });

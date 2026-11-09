@@ -39,3 +39,42 @@ Reports retain `releaseGate: false`. This test-only issuer establishes no
 production insecure-transport permission, session/MFA assurance, key-rotation
 acceptance, dedicated-runner budget, five paired repetitions or one-hour soak
 acceptance.
+
+## Checked fixed-offer bearer verification
+
+An explicitly disposable runner can validate every actual signed identity and
+tenant result without accumulating private claims:
+
+```sh
+ARKENIVA_AUTH_BENCHMARK_DISPOSABLE=1 node tools/benchmark/auth.mjs \
+  --sustained-smoke --operation verifyBearer --rate 5 --batch 1 \
+  --output /private/auth-window
+```
+
+Batch size is exactly 1. Functional windows use 1 second of warmup and
+2 seconds of steady offers. Separately selected `--sustained-measure` uses one
+60/180-second trial; neither mode changes the native JWT parameters or public
+security policy. The existing synthetic token lifetime is sufficient for a
+single four-profile trial, and each fresh profile warms its own JWKS cache.
+
+Each returned identity must match the exact issuer, audience, subject and
+scope. The actual service must accept the required scope and return the
+expected tenant with the same identity reference. Public tenant provenance
+must validate at runtime. A missing public provenance checker fails closed;
+only the trusted native-baseline factory explicitly omits public provenance
+checks and reports zero for that separate counter. Verifier success/rejection
+counters must reconcile
+with callbacks and the independent preflight denials. Before writing the final
+comparison report, the parent requires exactly four JWKS requests and no
+unexpected discovery or other requests. Only safe request counts are persisted.
+
+Inner samples cover bearer verification; offered-call samples and worker
+resources also include scope/tenant validation. The parent issuer and collector
+remain outside supervised lifecycle resources. No synthetic SDK instruments
+are added: the existing zero-instrument/zero-export behavior remains explicit.
+Private phase and lifecycle checkpoints remain UNVERIFIED until independently
+reviewed. Native fixed projections omit public authority, provenance, complete
+claim normalization and transport policy, so these observations establish no
+full-policy equivalence, production HTTP permission, MFA, rotation, calibrated
+capacity/overhead, repeated-run variance, soak or release acceptance. Existing
+verification and finite smoke modes retain their original settings.
