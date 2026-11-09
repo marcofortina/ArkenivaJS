@@ -71,3 +71,9 @@ Native API reference: [Node.js cryptography](https://nodejs.org/docs/latest-v22.
 Known MAC vectors: [RFC 4231](https://www.rfc-editor.org/rfc/rfc4231.html).
 Run all six operations with verified HTTPS secret retrieval using the
 [complete disposable example](../../examples/cryptography/README.md).
+
+`pnpm --filter @arkenivajs/security-crypto coverage` enforces 95% line and
+branch coverage for this package alone with its native interoperability,
+negative-input, cancellation and provider-failure tests. CI retains JUnit
+and LCOV reports on each supported Node version. This functional gate does
+not replace performance campaigns or release acceptance.

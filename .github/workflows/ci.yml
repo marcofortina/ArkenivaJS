@@ -292,7 +292,21 @@ jobs:
       - name: Enforce public types, negative fixtures and source policy
         run: pnpm --filter "@arkenivajs/${{ matrix.package }}" typecheck && pnpm --filter "@arkenivajs/${{ matrix.package }}" lint
       - name: Verify native security adapters, adversarial input and bounded lifecycle
+        if: matrix.package != 'security-crypto' && matrix.package != 'security-x509'
         run: pnpm --filter "@arkenivajs/${{ matrix.package }}" test
+      - name: Enforce isolated cryptography and X.509 security coverage
+        if: matrix.package == 'security-crypto' || matrix.package == 'security-x509'
+        run: pnpm --filter "@arkenivajs/${{ matrix.package }}" coverage
+        env:
+          ARKENIVA_TEST_REPORT_DIRECTORY: ${{ runner.temp }}/security-coverage
+      - name: Retain cryptography and X.509 security coverage reports
+        if: always() && (matrix.package == 'security-crypto' || matrix.package == 'security-x509')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-coverage-${{ matrix.package }}-node-${{ matrix.node }}
+          path: ${{ runner.temp }}/security-coverage
+          retention-days: 14
+          if-no-files-found: error
       - name: Verify bidirectional 1 GiB proxy streaming with slow and aborted peers
         if: matrix.package == 'proxy'
         env:

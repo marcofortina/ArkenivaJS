@@ -1,5 +1,11 @@
 # @arkenivajs/security-x509
 
+`pnpm --filter @arkenivajs/security-x509 coverage` enforces 95% line and
+branch coverage for this package alone. The native certificate, trust,
+hostile-input and lifecycle tests run on each supported Node version in CI,
+which retains JUnit and LCOV reports. Performance and release acceptance
+remain separate gates.
+
 Optional certificate parsing and explicit trust verification using Node.js `crypto.X509Certificate` and `tls`. The only runtime package dependency is `@arkenivajs/core`. Certificates, subjects and SANs can contain private application information; the adapter does not log them.
 
 ```typescript
