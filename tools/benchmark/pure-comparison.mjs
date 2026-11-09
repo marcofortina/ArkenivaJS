@@ -41,6 +41,16 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
       args.length === 2 && ['--verify', '--smoke'].includes(args[0]),
       'Use a declared comparison mode with a fresh absolute external report directory',
     );
+  const declaredTrust = Object.getOwnPropertyDescriptor(definition, 'trustAnchorFile');
+  assert.ok(
+    !declaredTrust || 'value' in declaredTrust,
+    'The comparison trust anchor must be captured data',
+  );
+  const trustAnchorFile = declaredTrust?.value;
+  assert.ok(
+    trustAnchorFile === undefined || typeof trustAnchorFile === 'string',
+    'The comparison trust anchor must be an explicit file path',
+  );
   const declaredSupervision = Object.getOwnPropertyDescriptor(definition, 'superviseProcessTree');
   assert.ok(
     !declaredSupervision || 'value' in declaredSupervision,
@@ -86,7 +96,7 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
   const supervisedMeasurement =
     superviseProcessTree === true && (args[0] === '--smoke' || Boolean(sustainedPlan));
   assert.ok(
-    !supervisedMeasurement || definition.trustAnchorFile === undefined,
+    !supervisedMeasurement || trustAnchorFile === undefined || Boolean(sustainedPlan),
     'Supervised comparison does not support trustAnchorFile',
   );
   const supervise = supervisedMeasurement
@@ -188,6 +198,7 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
             {
               timeoutMs: profileTimeoutMs,
               profile: resourceProfile,
+              ...(trustAnchorFile === undefined ? {} : { trustAnchorFile }),
               ...(resourceProfile === 'sustained' ? { sampleIntervalMs: 50 } : {}),
             },
           );
@@ -250,9 +261,7 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
               NODE_ENV: 'test',
               LANG: 'C.UTF-8',
               TZ: 'UTC',
-              ...(definition.trustAnchorFile
-                ? { NODE_EXTRA_CA_CERTS: definition.trustAnchorFile }
-                : {}),
+              ...(trustAnchorFile ? { NODE_EXTRA_CA_CERTS: trustAnchorFile } : {}),
             },
             stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
           });

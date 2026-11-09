@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import nodemailer from 'nodemailer';
 import { createHash } from 'node:crypto';
+import { mailReceiptAccumulator } from './mail-receipt-accumulator.mjs';
 
 export const mailPrivateValues = Object.freeze([
   'owned-private-mail-content',
@@ -134,17 +135,24 @@ export function verifyMailReceipt(result) {
 
 function captureReceipt(state, result) {
   const id = verifyMailReceipt(result);
+  if (state.accumulator) {
+    state.accumulator.add(id);
+    return;
+  }
   assert.ok(state.ids.length < 128, 'The bounded SMTP receipt capacity is exceeded');
   assert.equal(state.seen.has(id), false, 'A submitted SMTP receipt was repeated');
   state.seen.add(id);
   state.ids.push(id);
 }
 
-export async function verifyMail(service) {
+export async function verifyMail(service, fixture) {
   const health = await service.verifyTransport();
   assert.equal(health.available, true);
   assert.ok(Number.isFinite(Date.parse(health.checkedAt)));
   const state = {
+    accumulator: fixture?.checkedWindow
+      ? mailReceiptAccumulator(fixture.receiptsPerProfile)
+      : undefined,
     ids: [],
     seen: new Set(),
     verificationAccepted: 0,
@@ -183,7 +191,7 @@ export function mailWorkload(service) {
   };
 }
 
-export function mailObservations(service, { measure, records }) {
+export function mailObservations(service, { measure, records, fixture }) {
   const state = observations.get(service);
   assert.ok(state, 'SMTP corpus verification must precede completion');
   assert.equal(state.callbacks, state.completed);
@@ -193,16 +201,28 @@ export function mailObservations(service, { measure, records }) {
     assert.equal(records.length, 1);
     const record = records[0];
     assert.equal(record.operation, 'smtp-accepted-streamed-attachment');
-    assert.equal(record.sampleCount, 100);
-    assert.equal(record.warmupIterations, 20);
-    assert.equal(record.rawLatency.unit, 'milliseconds');
+    if (fixture?.checkedWindow) {
+      assert.ok(Number.isSafeInteger(record.helperCalls) && record.helperCalls > 0);
+      assert.ok(Number.isSafeInteger(record.warmupHelperCalls) && record.warmupHelperCalls > 0);
+      assert.equal(record.sampleCount, record.helperCalls);
+      assert.equal(state.callbacks, record.helperCalls + record.warmupHelperCalls);
+    } else {
+      assert.equal(record.sampleCount, 100);
+      assert.equal(record.warmupIterations, 20);
+      assert.equal(state.callbacks, record.sampleCount + record.warmupIterations);
+    }
+    assert.equal(
+      record.rawLatency.unit,
+      fixture?.checkedWindow ? 'batch-milliseconds' : 'milliseconds',
+    );
     assert.equal(record.rawLatency.values.length, record.sampleCount);
     assert.ok(record.rawLatency.values.every((value) => Number.isFinite(value) && value >= 0));
-    assert.equal(state.callbacks, record.sampleCount + record.warmupIterations);
   } else assert.equal(records.length, 0);
   const totalReceipts = state.verificationAccepted + state.completed;
-  assert.equal(state.ids.length, totalReceipts);
-  const receiptDigest = mailReceiptDigest(state.ids);
+  const bounded = state.accumulator?.complete();
+  if (bounded) assert.equal(bounded.totalReceipts, totalReceipts);
+  else assert.equal(state.ids.length, totalReceipts);
+  const receiptDigest = bounded?.receiptDigest ?? mailReceiptDigest(state.ids);
   state.ids.length = 0;
   state.seen.clear();
   return {
@@ -215,5 +235,21 @@ export function mailObservations(service, { measure, records }) {
     activeCallbacks: state.active,
     peakConcurrentCallbacks: state.peakActive,
     retainedReceiptIds: state.ids.length,
+    ...(bounded
+      ? {
+          retainedReceiptHashBytesAfterCompletion: bounded.retainedReceiptHashBytesAfterCompletion,
+          receiptHashCapacity: bounded.receiptHashCapacity,
+        }
+      : {}),
   };
+}
+
+/** Erase bounded receipt observations when a worker succeeds or fails. */
+export function closeMailObservations(service) {
+  const state = observations.get(service);
+  if (!state) return;
+  state.accumulator?.close();
+  state.ids.length = 0;
+  state.seen.clear();
+  observations.delete(service);
 }

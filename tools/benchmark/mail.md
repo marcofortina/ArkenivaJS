@@ -93,3 +93,46 @@ client/server pipeline resource cost, calibrated budget, confidence interval,
 provider latency, durable recipient delivery, five paired repetitions or
 one-hour soak is claimed. Normative long warmup/steady campaigns and the deferred
 repeat/soak work remain separate.
+
+## Checked fixed-offer SMTP windows
+
+Use a fresh external absolute report directory and an explicitly disposable
+runner. This path reuses Nodemailer, the public mail capability, the owned
+STARTTLS fixture and its independent MIME parser.
+
+```sh
+ARKENIVA_MAIL_BENCHMARK_DISPOSABLE=1 node tools/benchmark/mail.mjs \
+  --sustained-smoke --operation smtp-accepted-streamed-attachment \
+  --rate 5 --batch 1 --output /absolute/external/mail-window-probe
+
+ARKENIVA_MAIL_BENCHMARK_DISPOSABLE=1 node tools/benchmark/mail.mjs \
+  --sustained-measure --operation smtp-accepted-streamed-attachment \
+  --rate 5 --batch 1 --output /absolute/external/mail-window-trial
+```
+
+The functional probe uses one second of warmup and two seconds of steady
+work. A single controlled trial uses 60 and 180 seconds, respectively, for
+each isolated profile. Rates are integers from 1 to 20; batch size is one.
+Every callback creates a new single-pass attachment, awaits actual SMTP
+acceptance and checks the returned recipients, outcome and receipt metadata.
+The server validates the envelope, MIME content and exact attachment bytes
+before accepting the submission. STANDARD/DETAILED trace sampling is .1/1.
+
+Fixed-capacity binary SHA-256 receipt hashes reject duplicates without
+retaining raw private identifiers. Ordered receipt digests reconcile each
+client profile with the independent server capture. Hash buffers are erased
+on completion or cleanup. Callback, receipt, attachment and connection
+counts must reconcile, and server sessions/parser tasks must retire before
+the final report can be written. Legacy verification and smoke modes retain
+their existing limits, raw samples and diagnostic sampling.
+
+Latency includes fresh attachment preparation, SMTP waits and validation.
+Worker and supervised lifecycle resources exclude the parent SMTP server
+and MIME parser. SMTP acceptance does not establish recipient delivery.
+The supervisor captures the explicitly selected test CA as immutable bounded
+certificate-only data and forwards it through the existing isolated trust
+mechanism. It does not inherit arbitrary trust settings or disable TLS
+verification. Invalid and untrusted roots remain rejected.
+
+These reports do not establish complete policy or resource equivalence,
+calibrated capacity, repeated campaigns, soak acceptance or release readiness.

@@ -95,3 +95,32 @@ for (const [worker, expected] of [
       }
     },
   );
+
+test('Checked-window trust selection rejects accessors and non-path values without invoking getters', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'ak-window-trust-policy-'));
+  let calls = 0;
+  try {
+    const accessor = definition();
+    Object.defineProperty(accessor, 'trustAnchorFile', {
+      get() {
+        calls++;
+        return '/unused/ca.pem';
+      },
+    });
+    const invalid = [
+      accessor,
+      ...[null, false, {}, new String('/unused/ca.pem')].map((trustAnchorFile) => ({
+        ...definition(),
+        trustAnchorFile,
+      })),
+    ];
+    for (const [index, candidate] of invalid.entries()) {
+      const output = join(directory, 'invalid-' + index);
+      await assert.rejects(runPureComparison(candidate, selection(output)));
+      await assert.rejects(access(output), { code: 'ENOENT' });
+    }
+    assert.equal(calls, 0);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

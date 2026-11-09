@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { mailReceiptAccumulator } from './mail-receipt-accumulator.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, readFile, chmod, rm } from 'node:fs/promises';
@@ -14,7 +15,18 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { mailPrivateValues, attachmentBytes, mailReceiptDigest } from './mail-workload.mjs';
 
 /** Only this ephemeral nonforwarding SMTP server receives the controlled comparison messages. */
-export async function startMailFixture() {
+export async function startMailFixture({ checkedWindow = false, receiptsPerProfile } = {}) {
+  if (checkedWindow)
+    assert.ok(
+      Number.isSafeInteger(receiptsPerProfile) &&
+        receiptsPerProfile >= 2 &&
+        receiptsPerProfile <= 4802,
+    );
+  const windows = checkedWindow
+      ? Array.from({ length: 4 }, () => mailReceiptAccumulator(receiptsPerProfile))
+      : undefined,
+    allReceipts = checkedWindow ? mailReceiptAccumulator(4 * receiptsPerProfile) : undefined;
+
   const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-mail-comparison-')),
     trustAnchorFile = join(directory, 'server.pem'),
     keyFile = join(directory, 'server.key'),
@@ -171,9 +183,16 @@ export async function startMailFixture() {
             assert.deepEqual(message.attachments[0].content, attachmentBytes);
             assert.equal(typeof message.messageId, 'string');
             assert.ok(message.messageId.length > 0 && message.messageId.length <= 2048);
-            assert.ok(ids.length < 512 && !seen.has(message.messageId));
-            seen.add(message.messageId);
-            ids.push(message.messageId);
+            if (windows) {
+              const index = Math.floor(state.acceptedMessages / receiptsPerProfile);
+              assert.ok(index < 4);
+              allReceipts.add(message.messageId);
+              windows[index].add(message.messageId);
+            } else {
+              assert.ok(ids.length < 512 && !seen.has(message.messageId));
+              seen.add(message.messageId);
+              ids.push(message.messageId);
+            }
             state.observedMimeBytes += total;
             state.mimeRecipients++;
             state.attachmentBytes += message.attachments[0].content.length;
@@ -200,11 +219,28 @@ export async function startMailFixture() {
       throw new Error('The owned SMTP physical resources did not retire');
     };
     return {
-      fixture: { port, credential },
+      fixture: {
+        port,
+        credential,
+        ...(checkedWindow ? { checkedWindow: true, receiptsPerProfile } : {}),
+      },
       trustAnchorFile,
       state,
       quiescent,
       verifyReceipts(profiles) {
+        if (windows) {
+          assert.equal(profiles.length, 4);
+          assert.equal(state.acceptedMessages, 4 * receiptsPerProfile);
+          for (const [index, profile] of profiles.entries()) {
+            const actual = windows[index].complete();
+            assert.equal(actual.totalReceipts, profile.totalReceipts);
+            assert.equal(actual.receiptDigest, profile.receiptDigest);
+            assert.equal(actual.retainedReceiptIds, 0);
+            assert.equal(actual.retainedReceiptHashBytesAfterCompletion, 0);
+          }
+          assert.equal(allReceipts.complete().totalReceipts, state.acceptedMessages);
+          return;
+        }
         let offset = 0;
         for (const profile of profiles) {
           assert.ok(Number.isSafeInteger(profile.totalReceipts) && profile.totalReceipts >= 0);
@@ -224,6 +260,8 @@ export async function startMailFixture() {
         } finally {
           ids.length = 0;
           seen.clear();
+          for (const window of windows ?? []) window.close();
+          allReceipts?.close();
           key.fill(0);
           await rm(directory, { recursive: true, force: true });
         }
@@ -232,6 +270,8 @@ export async function startMailFixture() {
   } catch (error) {
     if (server?.server.listening) await new Promise((done) => server.close(done));
     key?.fill(0);
+    for (const window of windows ?? []) window.close();
+    allReceipts?.close();
     await rm(directory, { recursive: true, force: true });
     throw error;
   }

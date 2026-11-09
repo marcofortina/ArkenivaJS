@@ -82,6 +82,7 @@
     "csv": "node csv.mjs",
     "test:integration:csv": "node --test test/csv-smoke.integration.test.mjs",
     "mail": "node mail.mjs",
+    "test:integration:mail-sustained": "node --test test/mail-sustained.integration.test.mjs",
     "test:integration:mail": "node --test test/mail-smoke.integration.test.mjs",
     "password": "node password.mjs",
     "test:integration:password": "node --test test/password-workload.integration.test.mjs",
