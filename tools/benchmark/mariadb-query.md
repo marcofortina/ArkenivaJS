@@ -33,3 +33,24 @@ and framework startup.
 Reports retain `releaseGate: false`. This read-only SELECT corpus does not prove
 transaction behavior, write outcomes, cross-driver normalization, database-server
 CPU, dedicated-runner budgets, five paired repetitions or one-hour soak acceptance.
+
+## Checked verified-TLS prepared-query windows
+
+The checked path validates each actual prepared row with repeated Unicode
+bindings and native bigint values. No row corpus is retained. Bounded numeric
+counters admit at most 4800 sequential callbacks per profile and reject excess,
+changed, unvalidated, malformed or late results. Public pool counters require
+zero active connections, zero queued tasks and all existing connections idle.
+Disposal closes observation admission while the original driver owns cleanup.
+
+```sh
+pnpm --filter @arkenivajs/benchmark-foundation mariadb-query --sustained-smoke --operation queryOne --rate 5 --batch 1 --output /private/mariadb-window
+```
+
+The existing owned disposable TLS environment remains mandatory. Functional
+warmup/steady windows last one/two seconds; `--sustained-measure` uses strict
+60/180-second phases. STANDARD/DETAILED sampling is .1/1. Original session reset,
+UTF8/UTC/sql_mode, prepared statement close, bigint and wrong-SAN controls are
+unchanged. Whole supervised worker retirement is required. Server resources,
+transactions, writes, all-driver policy parity, calibrated budgets, five
+repetitions and one-hour soak remain separate acceptance work.

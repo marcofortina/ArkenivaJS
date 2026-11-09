@@ -764,6 +764,8 @@ jobs:
       - run: pnpm coverage:mariadb
       - name: Verify four MariaDB prepared-query profiles and exact native bigint behavior
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:mariadb-query
+      - name: Verify every offered MariaDB row and public pool counters
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:mariadb-query-sustained
       - run: pnpm --filter @arkenivajs/example-mariadb test:integration
       - run: pnpm test:packed:examples --integration mariadb
       - if: always() && env.MARIADB_FIXTURE_DIRECTORY != ''
