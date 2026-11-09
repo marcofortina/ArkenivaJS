@@ -357,6 +357,9 @@ export async function prepareMongoRead(service, fixture) {
       getMore: 0,
       pending: new Set(),
       detach: undefined,
+      checkedWindow: fixture.checkedWindow === true,
+      active: false,
+      closed: false,
     });
   } catch (error) {
     if (owned) await dropOwnedMongo(observer, { ...fixture, collection: fixture.readCollection });
@@ -400,23 +403,45 @@ export function mongoReadWorkload(service, fixture) {
   };
   return {
     'find-one-owned-bson-document': async () => {
-      assert.ok(state.returnedBsonBytes.length < 128, 'MongoDB callback capacity is exceeded');
-      const value = await service.findOne(fixture.readCollection, {
-        _id: fixture.readId,
-        tenant: fixture.marker,
-      });
-      state.returnedBsonBytes.push(checkMongoReadDocument(value, fixture));
-      return 1;
+      assert.equal(state.closed, false);
+      assert.equal(state.active, false);
+      assert.ok(
+        state.returnedBsonBytes.length < (state.checkedWindow ? 4800 : 128),
+        'MongoDB callback capacity is exceeded',
+      );
+      state.active = true;
+      try {
+        const value = await service.findOne(fixture.readCollection, {
+          _id: fixture.readId,
+          tenant: fixture.marker,
+        });
+        assert.equal(state.closed, false);
+        state.returnedBsonBytes.push(checkMongoReadDocument(value, fixture));
+        return 1;
+      } finally {
+        state.active = false;
+      }
     },
   };
 }
 
 export function summarizeMongoRead(state, record) {
   assert.equal(record.operation, 'find-one-owned-bson-document');
-  assert.equal(record.sampleCount, 100);
-  assert.equal(record.warmupIterations, 20);
+  const warmup = state.checkedWindow ? record.warmupHelperCalls : record.warmupIterations;
+  if (state.checkedWindow) {
+    assert.ok(Number.isSafeInteger(record.helperCalls) && record.helperCalls > 0);
+    assert.ok(Number.isSafeInteger(warmup) && warmup > 0);
+    assert.equal(record.sampleCount, record.helperCalls);
+    assert.ok(record.sampleCount + warmup <= 4800);
+    assert.equal(record.rawLatency.unit, 'batch-milliseconds');
+    assert.ok(record.rawLatency.values.every((value) => Number.isFinite(value) && value >= 0));
+    assert.equal(state.active, false);
+  } else {
+    assert.equal(record.sampleCount, 100);
+    assert.equal(warmup, 20);
+  }
   const actualCallbacks = state.returnedBsonBytes.length;
-  assert.equal(actualCallbacks, record.sampleCount + record.warmupIterations);
+  assert.equal(actualCallbacks, record.sampleCount + warmup);
   assert.equal(record.rawLatency.values.length, record.sampleCount);
   assert.equal(state.started, actualCallbacks);
   assert.equal(state.succeeded, actualCallbacks);
@@ -427,7 +452,7 @@ export function summarizeMongoRead(state, record) {
   return {
     actualCallbacks,
     measuredCallbacks: record.sampleCount,
-    warmupCallbacks: record.warmupIterations,
+    warmupCallbacks: warmup,
     findCommandsStarted: state.started,
     findCommandsSucceeded: state.succeeded,
     findCommandsFailed: state.failed,
@@ -438,17 +463,31 @@ export function summarizeMongoRead(state, record) {
   };
 }
 
+/** Detach passive observers and retire bounded private command/byte observations. */
+export function closeMongoRead(service) {
+  const state = readObservations.get(service);
+  if (state) {
+    state.closed = true;
+    state.detach?.();
+    state.detach = undefined;
+    state.pending.clear();
+    state.returnedBsonBytes.length = 0;
+    readObservations.delete(service);
+  }
+}
+
 export async function completeMongoRead(service, { fixture, measure, records }) {
   if (!measure) return undefined;
   const state = readObservations.get(service);
   assert.ok(state);
-  readObservations.delete(service);
   state.detach?.();
-  assert.equal(records.length, 1);
-  const actual = summarizeMongoRead(state, records[0]),
-    config = mongoReadConfiguration(fixture),
-    observer = await connectMongo(fixture);
+  state.detach = undefined;
+  let observer;
   try {
+    assert.equal(records.length, 1);
+    const actual = summarizeMongoRead(state, records[0]),
+      config = mongoReadConfiguration(fixture);
+    observer = await connectMongo(fixture);
     const database = observer.db(config.database),
       collection = database.collection(config.physical),
       after = await inspectMongoRead(collection, fixture, 'after');
@@ -463,8 +502,10 @@ export async function completeMongoRead(service, { fixture, measure, records }) 
       independentReadbacks: [state.before, after],
       ownedCollectionsRemaining: remaining,
       externalServerResourcesIncluded: false,
+      ...(state.checkedWindow ? { retainedBsonByteObservationsAfterCompletion: 0 } : {}),
     };
   } finally {
-    await observer.close();
+    closeMongoRead(service);
+    await observer?.close();
   }
 }

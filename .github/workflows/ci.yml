@@ -886,6 +886,10 @@ jobs:
       - run: pnpm coverage:mongodb
       - name: Verify four MongoDB profiles with native BSON and actual replica-set transactions
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:mongodb
+      - name: Verify every offered MongoDB BSON read and actual driver command
+        env:
+          ARKENIVA_MONGODB_BENCHMARK_DISPOSABLE: '1'
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:mongodb-sustained
         env:
           ARKENIVA_MONGODB_BENCHMARK_DISPOSABLE: '1'
       - run: pnpm --filter @arkenivajs/example-mongodb test:integration

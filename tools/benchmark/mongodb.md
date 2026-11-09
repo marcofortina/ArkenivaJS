@@ -93,3 +93,32 @@ This valid-corpus read component smoke sets `FUNCTIONAL_PROBE`,
 `timed: true`, `measured: false` and `releaseGate: false`. Full hostile-input policy equivalence, multi-member
 failover, calibrated latency/throughput/memory budgets, five paired repetitions
 and one-hour soak acceptance remain separate work.
+
+## Checked native BSON read windows
+
+Each fixed offer awaits an actual verified-TLS/SCRAM findOne and checks native
+BSON types, canonical EJSON and decoded BSON bytes before completion. Passive
+real-driver events must match every callback with exactly one successful find;
+failures, getMore and outstanding commands reject completion. At most 4800
+numeric byte observations and one active callback are allowed. No document
+corpus is retained. Disposal detaches observers and late results cannot restore
+closed observation state.
+
+```sh
+ARKENIVA_MONGODB_BENCHMARK_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation mongodb --sustained-smoke --operation find-one-owned-bson-document --rate 5 --batch 1 --output /private/mongodb-window
+```
+
+The original owned replica-set/TLS environment is required. Functional phases
+last one/two seconds; `--sustained-measure` uses strict 60/180-second phases.
+STANDARD/DETAILED sampling is .1/1. Original CRUD, commit/abort and native BSON
+controls remain untimed. Independent native before/after reads prove one exact
+unchanged seed and its collection retirement. Before final reporting the parent
+checks both owned namespaces absent and closes its separate observer. Failure
+cleanup only drops namespaces whose absence was verified before ownership.
+
+Original pool bounds, disabled read/write retries and transaction callback
+policy remain unchanged. Whole supervised worker retirement is mandatory;
+parent observer/collector and mongod costs remain excluded. Decoded BSON byte
+counts are not wire bytes. Multi-member failover, timed writes/transactions,
+complete policy/resource parity, calibrated budgets, five repetitions and
+one-hour soak remain separate acceptance work.
