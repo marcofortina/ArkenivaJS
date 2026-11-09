@@ -102,6 +102,34 @@ test(
       assert.ok(protocol.maximumRetainedReceiptRows <= 12);
       assert.deepEqual(protocol.observedKinds, { binary: 24, empty: 24, tombstone: 24 });
       assert.equal(protocol.releaseGate, false);
+      const measurements = protocol.observerMeasurements;
+      assert.equal(measurements.publicConsumerPerformanceClaim, false);
+      assert.equal(measurements.releaseGate, false);
+      assert.equal(
+        measurements.commitCalls.scope,
+        'independent-native-observer-manual-commit-call',
+      );
+      assert.equal(measurements.commitCalls.includesInitialVerificationAndWarmup, true);
+      assert.equal(measurements.commitCalls.profiles.length, 4);
+      for (const profile of measurements.commitCalls.profiles) {
+        assert.equal(profile.completedCommitCalls, 18);
+        assert.equal(profile.rawLatencyMs.length, 18);
+        assert.ok(profile.rawLatencyMs.every((value) => Number.isFinite(value) && value >= 0));
+        assert.ok(profile.latencyMs.p50 <= profile.latencyMs.p95);
+        assert.ok(profile.latencyMs.p95 <= profile.latencyMs.p99);
+      }
+      assert.equal(measurements.lag.unit, 'records');
+      assert.equal(measurements.lag.atomicSnapshot, false);
+      assert.equal(
+        measurements.lag.observedPartitions.length + measurements.lag.unobservedPartitionCount,
+        2,
+      );
+      assert.ok(measurements.lag.observedPartitions.length >= 1);
+      for (const partition of measurements.lag.observedPartitions) {
+        assert.ok([0, 1].includes(partition.partition));
+        assert.equal(partition.records, 0);
+      }
+      assert.doesNotMatch(JSON.stringify(measurements), /owned-kafka-|owned-secure-|groupId/i);
     } finally {
       if (temporary) await rm(temporary, { recursive: true, force: true });
     }

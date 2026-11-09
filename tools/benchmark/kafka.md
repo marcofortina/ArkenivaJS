@@ -116,3 +116,18 @@ campaign, one-hour soak or release gate is established by these trials.
 The existing `test:integration:kafka` command also runs checked windows and real
 negative observer cases. Private phase/lifecycle checkpoints remain unverified
 until their actual results, exporter quality and physical cleanup pass review.
+
+Checked windows also retain one finite millisecond sample for each completed
+native observer `commitOffsets` call, including initial verification and warmup.
+These separate arrays and their p50/p95/p99 describe the independent native
+observer, not public framework consumer or business-handler latency.
+
+After the four windows finish, a native administrator reads topic high-watermarks
+and the observer group's committed offsets. Each observed partition must match
+the exact next offset recorded after the completed manual commit. The report
+exports only partition numbers and the nonnegative lag in records; it omits raw
+offsets, group identities and connection information. Partitions without an
+observed owned record remain explicitly unobserved. These successive broker
+queries are not an atomic snapshot and concurrent foreign writes may increase
+lag. Missing, malformed or mismatched broker observations fail the checked run.
+Admin queries and disconnects happen outside publisher measurement windows.

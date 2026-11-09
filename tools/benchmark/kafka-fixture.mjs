@@ -4,9 +4,12 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
+import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createKafkaWindowObserver } from './kafka-window-observer.mjs';
+import { kafkaObserverMeasurements } from './kafka-observer-measurements.mjs';
 import {
   kafkaConnection,
   nativeKafkaClient,
@@ -79,21 +82,29 @@ export async function startKafkaFixture(measure = false, windowPlan) {
   const windowObserver = windowPlan
     ? createKafkaWindowObserver(fixture.markers, samplingRecords)
     : undefined;
+  const windowMeasurements = windowPlan
+    ? kafkaObserverMeasurements(fixture.markers, recordsPerProfile)
+    : undefined;
+  const groupId = 'owned-secure-compare-' + token;
   let observedValueBytes = 0;
-  let consumer, bridge, fault;
+  let consumer, bridge, fault, administrator;
   const close = async () => {
     if (bridge?.listening) {
       bridge.closeAllConnections();
       await new Promise((done) => bridge.close(done));
     }
     await Promise.allSettled([...tasks]);
-    await consumer?.disconnect();
+    try {
+      await consumer?.disconnect();
+    } finally {
+      await administrator?.disconnect();
+    }
   };
   try {
     const client = await nativeKafkaClient(fixture, 'owned-observer-' + token);
     consumer = client.consumer({
       kafkaJS: {
-        groupId: 'owned-secure-compare-' + token,
+        groupId,
         fromBeginning: true,
         autoCommit: false,
         allowAutoTopicCreation: false,
@@ -129,9 +140,17 @@ export async function startKafkaFixture(measure = false, windowPlan) {
           assert.deepEqual(message.headers['__proto__'], Buffer.from('inert-prototype'));
           assert.ok(!Object.hasOwn(message, 'verifiedTenant'));
           assert.match(message.offset, /^(?:0|[1-9][0-9]*)$/);
+          const commitStarted = windowMeasurements ? performance.now() : undefined;
           await consumer.commitOffsets([
             { topic, partition, offset: (BigInt(message.offset) + 1n).toString() },
           ]);
+          if (windowMeasurements)
+            windowMeasurements.committed(
+              message.key.toString(),
+              partition,
+              message.offset,
+              performance.now() - commitStarted,
+            );
           if (windowObserver)
             windowObserver.observe(message.key.toString(), { partition, offset: message.offset });
           else rows.push({ partition, offset: message.offset });
@@ -210,6 +229,31 @@ export async function startKafkaFixture(measure = false, windowPlan) {
       fixture,
       privacyValues,
       close,
+      async measurements() {
+        assert.ok(windowMeasurements);
+        assert.equal(fault, undefined);
+        windowObserver.complete();
+        administrator = client.admin();
+        try {
+          await administrator.connect();
+          const { KafkaJS } = createRequire(import.meta.url)('@confluentinc/kafka-javascript');
+          const topicOffsets = await administrator.fetchTopicOffsets(fixture.topic, {
+            timeout: 5000,
+            isolationLevel: KafkaJS.IsolationLevel.READ_UNCOMMITTED,
+          });
+          const groups = await administrator.fetchOffsets({
+            groupId,
+            topics: [fixture.topic],
+            timeout: 5000,
+          });
+          assert.equal(groups.length, 1);
+          assert.equal(groups[0].topic, fixture.topic);
+          return windowMeasurements.complete(topicOffsets, groups[0].partitions);
+        } finally {
+          await administrator.disconnect();
+          administrator = undefined;
+        }
+      },
       verify(expectedRecords = 4 * recordsPerProfile) {
         assert.equal(fault, undefined);
         if (windowObserver) {

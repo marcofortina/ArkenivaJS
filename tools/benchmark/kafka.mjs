@@ -81,7 +81,10 @@ try {
       completion.independentConsumerReceiptMatches
     );
   }, 0);
-  const observation = observer.verify(expectedRecords),
+  const observation = {
+      ...observer.verify(expectedRecords),
+      ...(checkedWindow ? { observerMeasurements: await observer.measurements() } : {}),
+    },
     encoded = JSON.stringify(observation, null, 2) + '\n';
   for (const value of observer.privacyValues) assert.equal(encoded.includes(value), false);
   await writeFile(resolve(plan?.output ?? args[1], 'protocol-observation.json'), encoded, {
