@@ -606,6 +606,19 @@ jobs:
       - name: Start an independently owned benchmark telemetry collector
         run: docker compose -p arkenivajs-benchmark-otel -f packages/telemetry/test/fixtures/compose.yaml up -d
       - run: pnpm coverage:postgres
+      - name: Enforce TOTP security coverage with real durable state
+        run: pnpm coverage:totp
+        env:
+          ARKENIVA_POSTGRES_DISPOSABLE: '1'
+          ARKENIVA_TEST_REPORT_DIRECTORY: ${{ runner.temp }}/totp-coverage
+      - name: Retain TOTP functional and security coverage reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: totp-coverage-node-${{ matrix.node }}-postgres-${{ matrix.postgres }}
+          path: ${{ runner.temp }}/totp-coverage
+          retention-days: 14
+          if-no-files-found: error
       - name: Verify four SQL query profiles against actual PostgreSQL and verified TLS
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:sql-query
       - name: Verify every offered PostgreSQL row and released pool checkout

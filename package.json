@@ -23,6 +23,7 @@
     "test": "node scripts/test.mjs all",
     "coverage": "node scripts/test.mjs all --coverage",
     "coverage:security": "pnpm --filter @arkenivajs/security coverage",
+    "coverage:totp": "node scripts/test-totp-coverage.mjs",
     "smoke": "node scripts/smoke.mjs",
     "verify": "pnpm format:check && pnpm lint && pnpm test:dependency-patches && pnpm build && pnpm typecheck && pnpm test:tooling && pnpm test:supply-chain && pnpm test:package-contents && pnpm test:unit && pnpm test:contract && pnpm coverage && pnpm coverage:security && pnpm coverage:graphql && pnpm test:docs && pnpm docs:build && pnpm smoke",
     "test:docs": "pnpm --filter './examples/*' test",

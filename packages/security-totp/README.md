@@ -141,6 +141,12 @@ pnpm test:packed:examples --integration postgres
 ```
 
 Tests fail explicitly if the fixture is missing; they do not silently skip.
+`pnpm coverage:totp` combines the package unit tests and real PostgreSQL
+factor-service/state tests in one native Node coverage run, enforcing 95%
+line and branch coverage for this package alone. Set
+`ARKENIVA_TEST_REPORT_DIRECTORY` to retain JUnit and LCOV reports. CI runs
+this gate on every supported Node version with PostgreSQL 17 and 18;
+this functional gate is separate from performance and release acceptance.
 They verify all operations, foreign/unowned objects, independent management
 grants, interval/expiry boundaries, key rotation, rate limits, corrupted data,
 unknown persistence outcomes and two complete independent factor processes.
