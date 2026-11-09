@@ -193,3 +193,109 @@ test('Pure helper validators receive a bounded index that restarts for every bat
     Array.from({ length: 80 }, (_, index) => index % 8),
   );
 });
+
+test('Explicit asynchronous checks consume every result outside inner timing', async () => {
+  const c = clock(),
+    seen = [],
+    plan = { rate: 5, batchSize: 2, seconds: 2, asynchronousValidation: true };
+  const record = await pureBatchOffers(
+    () => {
+      c.advance(0.001);
+      return 'owned-private-result';
+    },
+    async (value, index) => {
+      await Promise.resolve();
+      seen.push(index);
+      assert.equal(value, 'owned-private-result');
+      c.advance(5);
+    },
+    plan,
+    {
+      now: c.now,
+      advance: c.advance,
+      async wait(ms) {
+        await c.wait(ms);
+        for (let turn = 0; turn < 64; turn++) await Promise.resolve();
+      },
+    },
+  );
+  qualifyPureBatchOffers(record, plan);
+  assert.equal(record.asynchronousValidation, true);
+  assert.equal(record.resultsValidated, 20);
+  assert.deepEqual(
+    seen,
+    Array.from({ length: 20 }, (_, index) => index % 2),
+  );
+  assert.ok(record.innerBatchObservations.every((entry) => entry.innerElapsedMs < 0.003));
+  assert.ok(record.rawLatencyMs.every((value) => value >= 10));
+  assert.equal(JSON.stringify(record).includes('owned-private-result'), false);
+});
+
+test('Asynchronous validation retains the only admission slot until its check settles', async () => {
+  let release,
+    calls = 0;
+  const gate = new Promise((resolve) => {
+      release = resolve;
+    }),
+    c = clock(),
+    plan = { rate: 5, batchSize: 1, seconds: 2, asynchronousValidation: true };
+  const record = await pureBatchOffers(
+    () => {
+      calls++;
+      return 7;
+    },
+    async (value) => {
+      await gate;
+      assert.equal(value, 7);
+    },
+    plan,
+    {
+      now: c.now,
+      async wait(ms) {
+        await c.wait(ms);
+        if (c.now() >= 2000) release();
+      },
+    },
+  );
+  assert.equal(calls, 1);
+  assert.equal(record.resultsValidated, 1);
+  assert.equal(record.saturationDrops, 9);
+  assert.equal(record.pending, 0);
+  assert.throws(() => qualifyPureBatchOffers(record, plan));
+});
+
+test('Asynchronous check failures stay private and invalid selection flags fail before calls', async () => {
+  for (const validate of [
+    async () => false,
+    async () => {
+      throw new Error('owned-private-validation-error');
+    },
+  ]) {
+    const plan = { rate: 5, batchSize: 1, seconds: 2, asynchronousValidation: true },
+      record = await pureBatchOffers(() => 7, validate, plan, clock());
+    assert.equal(record.errors, 10);
+    assert.equal(record.resultsValidated, 0);
+    assert.equal(record.pending, 0);
+    assert.equal(JSON.stringify(record).includes('owned-private-validation-error'), false);
+    assert.throws(() => qualifyPureBatchOffers(record, plan));
+  }
+  let calls = 0;
+  for (const invalid of [null, 1, 'true'])
+    await assert.rejects(
+      pureBatchOffers(
+        () => {
+          calls++;
+          return 7;
+        },
+        () => undefined,
+        {
+          rate: 5,
+          batchSize: 1,
+          seconds: 2,
+          asynchronousValidation: invalid,
+        },
+        clock(),
+      ),
+    );
+  assert.equal(calls, 0);
+});

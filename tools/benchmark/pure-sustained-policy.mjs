@@ -57,7 +57,7 @@ export function pureSustainedPlan(args, operations) {
 export async function pureBatchOffers(
   work,
   validate,
-  { rate, batchSize, seconds, asynchronous = false },
+  { rate, batchSize, seconds, asynchronous = false, asynchronousValidation = false },
   dependencies = {},
 ) {
   assert.equal(typeof work, 'function');
@@ -66,6 +66,7 @@ export async function pureBatchOffers(
   assert.ok(Number.isSafeInteger(batchSize) && batchSize >= 1 && batchSize <= 256);
   assert.ok([1, 2, 60, 180].includes(seconds));
   assert.equal(typeof asynchronous, 'boolean');
+  assert.equal(typeof asynchronousValidation, 'boolean');
   const now = dependencies.now ?? (() => performance.now()),
     results = new Array(batchSize),
     observations = [];
@@ -95,10 +96,13 @@ export async function pureBatchOffers(
         innerElapsedMs = now() - began;
         // The fixed result vector bounds retention and consumes every actual return value.
         for (let index = 0; index < batchSize; index++) {
-          const checked = validate(results[index], index);
+          let checked = validate(results[index], index);
           if (checked && typeof checked.then === 'function') {
-            await Promise.resolve(checked).catch(() => undefined);
-            throw new Error('Result validation must be synchronous');
+            if (!asynchronousValidation) {
+              await Promise.resolve(checked).catch(() => undefined);
+              throw new Error('Result validation must be synchronous unless explicitly declared');
+            }
+            checked = await checked;
           }
           assert.ok(
             checked === undefined || checked === true,
@@ -134,6 +138,7 @@ export async function pureBatchOffers(
     rawLatencyUnit: 'end-to-end-batch-milliseconds',
     innerLatencyUnit: 'operation-batch-milliseconds',
     validationOutsideInnerTiming: true,
+    asynchronousValidation,
     maximumRetainedResultCount: batchSize,
     individualOperationTailLatencyObserved: false,
   };

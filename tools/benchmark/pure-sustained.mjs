@@ -25,7 +25,15 @@ function summarizeResources(resource) {
 }
 
 /** The worker owns a fresh private profile directory; observations contain no returned helper values. */
-export async function runPureSustained(work, validate, plan, asynchronous, mode) {
+export async function runPureSustained(
+  work,
+  validate,
+  plan,
+  asynchronous,
+  mode,
+  asynchronousValidation = false,
+) {
+  assert.equal(typeof asynchronousValidation, 'boolean');
   const directory = plan.output,
     root = await realpath(fileURLToPath(new URL('../../', import.meta.url)));
   assert.equal(await realpath(directory), directory);
@@ -42,6 +50,7 @@ export async function runPureSustained(work, validate, plan, asynchronous, mode)
         batchSize: plan.batchSize,
         seconds,
         asynchronous,
+        asynchronousValidation,
       });
     } finally {
       resource = summarizeResources(await observer.finishAsync());

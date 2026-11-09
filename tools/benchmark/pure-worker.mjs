@@ -184,6 +184,7 @@ async function run({ mode, fixture, measure, endpoint, sustained }, adapter) {
             sustainedPlan,
             adapter.asynchronous === true,
             mode,
+            adapter.asynchronousValidation === undefined ? false : adapter.asynchronousValidation,
           ),
         );
       } else if (measure && adapter.sustainedMeasure && fixture.sustainedEcho) {

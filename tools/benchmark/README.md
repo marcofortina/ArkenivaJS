@@ -402,3 +402,25 @@ reports use `releaseGate:false`: preliminary relative budgets and near-zero
 latency absolute budgets require calibration and explicit approval before they
 can become release gates. A successful command proves its recorded checks and
 measurements, without asserting production capacity or a regression budget.
+
+## Independent asynchronous result checks
+
+Checked window adapters use synchronous result checks by default. For an
+independent checker that genuinely needs asynchronous library work, declare
+`asynchronousValidation: true` in the trusted worker adapter. This is an
+internal benchmark option, not an application request setting or production
+framework contract. It does not change operation selection or offered rates.
+
+The operation's inner timer stops before checking starts. The same admission
+slot and bounded result vector remain owned until the check settles; later
+offers are dropped on saturation instead of creating queued validation work.
+A rejected check or a result other than `undefined`/`true` rejects that offer.
+Without the explicit boolean declaration, a returned Promise is drained and
+rejected as before. Invalid option types fail before work begins.
+
+Phase observations expose `asynchronousValidation` and retain the existing
+raw inner and complete offered-call timings, checked counts and private
+`UNVERIFIED` checkpoints. CPU/memory windows include independent checker work;
+they must not be described as operation-only resources. Checkers must use the
+controlled input bounds and the worker's finite lifetime; no release gate or
+calibrated throughput claim is inferred from enabling this option.
