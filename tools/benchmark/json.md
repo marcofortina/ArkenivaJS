@@ -48,3 +48,41 @@ unique physical memory. Inaccessible or truncated observations fail the comparis
 Both modes retain `releaseGate: false`; calibrated dedicated-runner budgets, five
 paired repetitions and one-hour soak acceptance remain separate work. `--full`
 remains unsupported.
+
+## Checked operation windows
+
+Use one declared operation and a fresh private output directory in an owned VM:
+
+```sh
+ARKENIVA_JSON_WINDOW_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation json --sustained-smoke --operation transform --rate 5 --batch 1 --output /private/json-window
+```
+
+Select `parse`, `stringify`, `validate` or `transform`. The short functional
+mode offers one second of warmup and two seconds of steady work in each of the
+four profiles. `--sustained-measure` selects one controlled trial with 60 seconds
+of warmup and 180 seconds of steady work. Rate is an integer from 1 to 20 and
+batch size must be 1. The long mode explicitly selects the sustained resource
+profile and its finite 300-second worker budget; existing smoke keeps its
+original profile and limits.
+
+Every returned value is checked outside the inner operation timer against the
+same fixed corpus and independently constructed expected projection. Leading
+zeros, array order, null and omitted fields retain their existing verification.
+Only one returned result is held at a time. Completion reconciles actual calls
+and checked results, rejects callbacks for unselected operations and verifies
+that the source input remains unchanged. No payload or returned value is saved
+in a report or SDK export.
+
+Warmup/steady numeric checkpoints and separate lifecycle observations retain
+`validation: UNVERIFIED` before acceptance. A refused supervised worker cannot
+produce an accepted report. All owned processes must retire and resource reads
+must remain complete. Standard sampling is 0.1, detailed sampling is 1, and SDK
+drop/export/privacy checks remain active.
+
+Inner timings, full offered-call timings, worker process windows and complete
+supervised lifecycle counters retain distinct scopes. Process CPU includes its
+worker threads and process RSS includes their memory; coordinator heap values
+are not a sum of worker-thread heaps. The Python observer, parent and collector
+remain outside the process resource coverage. No arbitrary-mapping equivalence,
+calibrated overhead, capacity, repeated-run variance or release claim is made.
+The original bounded verification and four-operation smoke remain available.

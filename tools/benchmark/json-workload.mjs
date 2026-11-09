@@ -33,6 +33,8 @@ function projection(fixture) {
   };
 }
 
+export { corpus as jsonCorpus, projection as jsonProjection };
+
 export function jsonSettings() {
   const mapping = {
     schemaVersion: '1.0.0',

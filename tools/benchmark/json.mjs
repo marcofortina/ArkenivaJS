@@ -3,21 +3,37 @@
 
 import assert from 'node:assert/strict';
 import { runPureComparison } from './pure-comparison.mjs';
+import { jsonWindowOperations } from './json-window-workload.mjs';
+import { pureSustainedPlan } from './pure-sustained-policy.mjs';
 
 const args = process.argv.slice(2);
+const checkedWindow = ['--sustained-smoke', '--sustained-measure'].includes(args[0]);
+const plan = checkedWindow ? pureSustainedPlan(args, jsonWindowOperations) : undefined;
+if (plan) {
+  assert.equal(plan.batchSize, 1, 'JSON offers require one checked operation result');
+  assert.equal(
+    process.env.ARKENIVA_JSON_WINDOW_DISPOSABLE,
+    '1',
+    'JSON windows require a disposable measurement environment',
+  );
+}
 assert.ok(
-  args.length === 2 && ['--verify', '--smoke'].includes(args[0]),
-  'Use --verify or --smoke with a fresh absolute external report directory',
+  checkedWindow || (args.length === 2 && ['--verify', '--smoke'].includes(args[0])),
+  'Use a declared JSON comparison mode with a fresh absolute external report directory',
 );
 const fixture = { marker: 'owned-json-private-value-π' };
 await runPureComparison(
   {
     scenarioId: 'json-native-schema-and-declarative-projection-verification',
-    fixture,
+    sustainedOperations: jsonWindowOperations,
+    fixture: checkedWindow ? { ...fixture, checkedWindow: true } : fixture,
     privacyValues: Object.values(fixture),
     privacyField: 'inputOccurrences',
     worker: new URL('./json-worker.mjs', import.meta.url),
     superviseProcessTree: true,
+    ...(checkedWindow
+      ? { resourceProfile: 'sustained', profileTimeoutMs: plan.measured ? 300000 : 30000 }
+      : {}),
     inputs: {
       nativeBackend: 'Node JSON and ajv@8.20.0 Draft 2020-12 with the same reviewed equality patch',
       operations: ['parse', 'stringify', 'validate', 'transform'],
