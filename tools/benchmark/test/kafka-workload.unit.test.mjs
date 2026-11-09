@@ -28,10 +28,19 @@ test('Kafka verification rejects foreign brokers, topic changes and relative cre
     { broker: '127.0.0.1:65536' },
     { broker: 'user:pass@127.0.0.1:19094' },
     { topic: 'foreign' },
+    { topic: 'orders.consumer-benchmark-22-baseline' },
+    { topic: 'orders.consumer-benchmark-22-baseline', consumerComparison: false },
+    { topic: 'orders.consumer-benchmark-22-baseline', consumerComparison: 'true' },
+    { topic: 'foreign', consumerComparison: true },
     { caFile: '../ca.pem' },
     { secretFile: '/private/../secret' },
   ])
     assert.throws(() => kafkaConnection({ ...fixture, ...change }));
+  kafkaConnection({
+    ...fixture,
+    topic: 'orders.consumer-benchmark-22-baseline',
+    consumerComparison: true,
+  });
 });
 
 const cpuFixture = () => ({

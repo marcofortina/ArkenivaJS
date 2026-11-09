@@ -1129,14 +1129,25 @@ jobs:
             --add --allow-principal User:fixture-allowed --operation IdempotentWrite --cluster
           docker exec arkenivajs-kafka-secure /opt/kafka/bin/kafka-acls.sh --bootstrap-server 127.0.0.1:19096 \
             --add --allow-principal User:fixture-allowed --operation Read --operation Describe --group owned-secure- --resource-pattern-type prefixed
+          node_major=${{ matrix.node }}
+          node_major=${node_major%%.*}
+          for mode in baseline framework standard detailed; do
+            docker exec arkenivajs-kafka-secure /opt/kafka/bin/kafka-topics.sh --bootstrap-server 127.0.0.1:19096 \
+              --create --topic "orders.consumer-benchmark-$node_major-$mode" --partitions 2 --replication-factor 1 \
+              --config cleanup.policy=compact --config min.compaction.lag.ms=3600000
+          done
+          docker exec arkenivajs-kafka-secure /opt/kafka/bin/kafka-acls.sh --bootstrap-server 127.0.0.1:19096 \
+            --add --allow-principal User:fixture-allowed --operation Read --operation Write --operation Describe \
+            --topic "orders.consumer-benchmark-$node_major-" --resource-pattern-type prefixed
       - name: Verify native Kafka behavior and enforce package coverage
         run: pnpm coverage:kafka
-      - name: Verify Kafka producer profiles and checked receipt windows
+      - name: Verify Kafka producer and consumer profiles and checked windows
         env:
           ARKENIVA_KAFKA_BENCHMARK_DISPOSABLE: '1'
         run: |
           export ARKENIVA_KAFKA_WINDOW_TEST_DIRECTORY="$ARKENIVA_TEST_REPORT_DIRECTORY/checked-windows"
-          install -d -m 700 "$ARKENIVA_KAFKA_WINDOW_TEST_DIRECTORY"
+          export ARKENIVA_KAFKA_CONSUMER_TEST_DIRECTORY="$ARKENIVA_TEST_REPORT_DIRECTORY/consumer-windows"
+          install -d -m 700 "$ARKENIVA_KAFKA_WINDOW_TEST_DIRECTORY" "$ARKENIVA_KAFKA_CONSUMER_TEST_DIRECTORY"
           pnpm --filter @arkenivajs/benchmark-foundation test:integration:kafka
       - name: Verify the compiled public Kafka example
         run: pnpm --filter @arkenivajs/example-kafka test:integration

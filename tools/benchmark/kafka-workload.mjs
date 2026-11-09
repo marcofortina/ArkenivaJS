@@ -28,7 +28,13 @@ const quiet = {
 export function kafkaConnection(fixture) {
   assert.match(fixture.broker, /^127\.0\.0\.1:[1-9][0-9]{0,4}$/);
   assert.ok(Number(fixture.broker.split(':')[1]) <= 65535);
-  assert.equal(fixture.topic, 'orders.created');
+  assert.ok(
+    fixture.topic === 'orders.created' ||
+      (fixture.consumerComparison === true &&
+        /^orders\.consumer-benchmark-(?:22|24|26)-(?:baseline|framework|standard|detailed)$/.test(
+          fixture.topic,
+        )),
+  );
   for (const path of [fixture.caFile, fixture.secretFile]) {
     assert.ok(isAbsolute(path) && resolve(path) === path);
   }
