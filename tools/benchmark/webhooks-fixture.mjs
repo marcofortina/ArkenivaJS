@@ -94,6 +94,12 @@ export async function startWebhookFixture() {
       key.fill(0);
     }
   };
+  const durableCount = async () => {
+    const result = await backend.app.sql.query('main', {
+      text: `SELECT count(*)::integer AS count FROM ${backend.schema}.security_claims WHERE namespace='webhooks.nonces.v1'`,
+    });
+    return result.rows[0].count;
+  };
   try {
     await new Promise((done, reject) => {
       server.once('error', reject);
@@ -113,11 +119,39 @@ export async function startWebhookFixture() {
         principal.subject,
       ],
       state,
-      async durableCount() {
-        const result = await backend.app.sql.query('main', {
-          text: `SELECT count(*)::integer AS count FROM ${backend.schema}.security_claims WHERE namespace='webhooks.nonces.v1'`,
+      durableCount,
+      async verifyWindowed(expected) {
+        for (const value of Object.values(expected))
+          assert.ok(Number.isSafeInteger(value) && value >= 0);
+        assert.equal(expected.actualPairedCallbacks, expected.successfulPairedVerifications);
+        assert.equal(expected.finalReplayDenials, 4);
+        const persistedClaims = await durableCount();
+        assert.equal(persistedClaims, expected.expectedAcceptedClaims);
+        assert.equal(state.acceptedClaims, expected.expectedAcceptedClaims);
+        assert.equal(state.claims, expected.expectedClaimAttempts);
+        assert.equal(state.authorizations, expected.expectedAuthorizations);
+        assert.equal(state.secretReads, expected.expectedSecretReads);
+        const tls = await backend.app.sql.queryOne('main', {
+          text: 'SELECT ssl,version,bits FROM pg_stat_ssl WHERE pid=pg_backend_pid()',
         });
-        return result.rows[0].count;
+        assert.equal(tls.ssl, true);
+        assert.ok(['TLSv1.2', 'TLSv1.3'].includes(tls.version));
+        assert.ok(Number.isSafeInteger(tls.bits) && tls.bits >= 128);
+        return {
+          persistedClaims,
+          claimAttempts: state.claims,
+          authorizations: state.authorizations,
+          secretReads: state.secretReads,
+          actualPairedCallbacks: expected.actualPairedCallbacks,
+          successfulPairedVerifications: expected.successfulPairedVerifications,
+          finalReplayDenials: expected.finalReplayDenials,
+          postgresTlsVerified: true,
+          postgresTlsVersion: tls.version,
+          validation: 'UNVERIFIED',
+          parentProviderResources: null,
+          postgresServerResources: null,
+          releaseGate: false,
+        };
       },
       close,
     };

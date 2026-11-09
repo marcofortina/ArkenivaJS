@@ -92,3 +92,37 @@ The dedicated measured integration case runs only when the explicit webhook
 smoke marker is set. Ordinary unit checks use an untimed bounded in-memory
 provider solely to test helper accounting; they provide no SQL durability or
 performance evidence.
+
+## Checked fixed-offer signing and durable verification
+
+With the existing owned PostgreSQL TLS fixture configured, check one complete
+signing/verification pair per offer:
+
+```sh
+ARKENIVA_POSTGRES_DISPOSABLE=1 ARKENIVA_WEBHOOKS_BENCHMARK_DISPOSABLE=1 \
+  node tools/benchmark/webhooks.mjs --sustained-smoke \
+  --operation sign-and-durable-verify --rate 5 --batch 1 \
+  --output /private/webhooks-window
+```
+
+Batch size is exactly 1. The short mode uses 1 second of warmup and 2 seconds
+of steady offers. Separately selected `--sustained-measure` uses one 60/180 trial.
+Both modes reuse the original nonce preparation, HMAC framing, provider calls,
+byte/metadata assertions and actual one-use SQL claims. Inner callback samples
+include those operations; the additional returned-success check is outside
+the inner timer. Every started/completed/validated pair must reconcile.
+
+At most the final private receipt is retained for an untimed replay attempt,
+which must be denied before completion. Before writing a final checked report,
+the parent independently reconciles SQL rows and accepted/attempted claims,
+authorizations and secret reads, and verifies the PostgreSQL TLS connection.
+No key, signature, nonce, body or principal is exported. Safe durable receipts
+and phase/lifecycle observations remain UNVERIFIED until independently reviewed.
+
+STANDARD/DETAILED sampling is .1/1. Worker and supervised lifecycle resources
+exclude the parent provider and PostgreSQL server; these resource costs remain
+unknown. The native baseline omits full hostile-input, rotation, timestamp and
+lifecycle policies. These observations establish no outbound delivery/retry,
+production insecure-HTTP permission, complete policy/resource equivalence,
+calibrated capacity/overhead, repeated campaign, soak or release acceptance.
+Original verification and finite smoke settings remain unchanged.

@@ -5,6 +5,7 @@ import { webhooksPlugin, WEBHOOKS_CAPABILITY } from '@arkenivajs/webhooks';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runPureWorker } from './pure-worker.mjs';
+import { webhookWindowOperations, webhookWindowWorkload } from './webhooks-window-workload.mjs';
 import {
   nativeWebhooks,
   webhookSettings,
@@ -13,8 +14,11 @@ import {
   webhookObservations,
 } from './webhooks-workload.mjs';
 
+let active;
 export const webhookAdapter = {
   name: 'webhooks',
+  sustainedOperations: webhookWindowOperations,
+  validateSample: (operation) => active.validate(operation),
   asynchronous: true,
   iterations: 100,
   warmupIterations: 20,
@@ -25,8 +29,17 @@ export const webhookAdapter = {
     key: WEBHOOKS_CAPABILITY,
   }),
   verify: verifyWebhooks,
-  workload: webhookWorkload,
-  complete: webhookObservations,
+  workload(service, fixture) {
+    if (fixture.checkedWindow) {
+      active = webhookWindowWorkload(service, fixture);
+      return active.workload;
+    }
+    return webhookWorkload(service, fixture);
+  },
+  complete: (service, state) =>
+    state.fixture?.checkedWindow
+      ? active.complete(state.records)
+      : webhookObservations(service, state),
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)

@@ -248,7 +248,7 @@ export function webhookWorkload(service, fixture) {
 }
 
 /** Cross-check actual invocations before independent parent-owned SQL readback. */
-export async function webhookObservations(service, { measure, records }) {
+export async function webhookObservations(service, { measure, records, fixture }) {
   const state = observations.get(service);
   assert.ok(state, 'Webhook corpus verification must precede completion');
   assert.equal(state.completed, state.callbacks);
@@ -256,12 +256,22 @@ export async function webhookObservations(service, { measure, records }) {
     assert.equal(records.length, 1);
     const record = records[0];
     assert.equal(record.operation, 'sign-and-durable-verify');
-    assert.equal(record.sampleCount, 100);
-    assert.equal(record.warmupIterations, 20);
-    assert.equal(record.rawLatency.unit, 'milliseconds');
+    if (fixture?.checkedWindow) {
+      assert.ok(Number.isSafeInteger(record.helperCalls) && record.helperCalls > 0);
+      assert.ok(Number.isSafeInteger(record.warmupHelperCalls) && record.warmupHelperCalls > 0);
+      assert.equal(record.sampleCount, record.helperCalls);
+      assert.equal(state.callbacks, record.helperCalls + record.warmupHelperCalls);
+    } else {
+      assert.equal(record.sampleCount, 100);
+      assert.equal(record.warmupIterations, 20);
+      assert.equal(state.callbacks, record.sampleCount + record.warmupIterations);
+    }
+    assert.equal(
+      record.rawLatency.unit,
+      fixture?.checkedWindow ? 'batch-milliseconds' : 'milliseconds',
+    );
     assert.equal(record.rawLatency.values.length, record.sampleCount);
     assert.ok(record.rawLatency.values.every((value) => Number.isFinite(value) && value >= 0));
-    assert.equal(state.callbacks, record.sampleCount + record.warmupIterations);
   } else assert.equal(records.length, 0);
   if (state.last && state.replayChecks === 0) {
     await assert.rejects(service.verify(state.last.raw, state.last.signature, state.last.context));

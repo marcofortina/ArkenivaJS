@@ -580,6 +580,10 @@ jobs:
           ARKENIVA_POSTGRES_DISPOSABLE: '1'
       - name: Verify isolated native password profiles and persisted KDF admission
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:password
+      - name: Verify checked webhook pairs and final durable replay denials
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:webhooks-sustained
+        env:
+          ARKENIVA_WEBHOOKS_BENCHMARK_DISPOSABLE: '1'
       - name: Verify native webhook signatures and durable one-use nonce claims
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:webhooks
         env:
