@@ -80,7 +80,7 @@ export function nativeCsv() {
 }
 const observations = new WeakMap();
 
-export async function verifyCsv(service) {
+export async function verifyCsv(service, fixture) {
   for (const delimiter of [',', '\t', ';']) {
     const bytes = await collectCsvBytes(
         service.stringify(csvRows(), { delimiter, outputBom: true }),
@@ -100,7 +100,8 @@ export async function verifyCsv(service) {
   }
   assert.deepEqual(await collectCsvFields(service.parse(new Uint8Array())), []);
   assert.equal((await collectCsvBytes(service.stringify([]))).length, 0);
-  observations.set(service, { corpus: csvSmallCorpus(), calls: { parse: [], stringify: [] } });
+  if (!fixture?.checkedWindow)
+    observations.set(service, { corpus: csvSmallCorpus(), calls: { parse: [], stringify: [] } });
   return { checkedDelimiters: 3, checkedRows: 6, completedStreams: true, textOnly: true };
 }
 

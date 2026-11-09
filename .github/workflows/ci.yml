@@ -70,6 +70,10 @@ jobs:
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:core-sustained
         env:
           ARKENIVA_CORE_WINDOW_DISPOSABLE: '1'
+      - name: Verify completed CSV windows with bounded stream observations
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:csv-sustained
+        env:
+          ARKENIVA_CSV_BENCHMARK_DISPOSABLE: '1'
       - name: Verify authenticated native and public routing metadata lookups
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:routing-lookup
       - name: Verify opt-in native descendant resource accounting

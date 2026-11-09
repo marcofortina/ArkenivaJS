@@ -107,3 +107,41 @@ by the runtime package tests. No full-file buffering occurs inside the native
 adapter; the test verifier collects only the small fixed fixture for assertions.
 Record contents must remain absent from telemetry and reports. No repeated
 campaign, one-hour soak or release acceptance is claimed.
+
+## Explicit checked stream windows
+
+Use an owned disposable VM and a fresh private absolute report directory:
+
+```sh
+ARKENIVA_CSV_BENCHMARK_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation csv --sustained-smoke --operation parse-stream-256-rows --rate 5 --batch 1 --output /private/csv-window
+```
+
+Select `parse-stream-256-rows` or `stringify-stream-256-rows`. Every offer must
+consume one complete stream. Rate is an integer from 1 to 20 and batch size
+must be 1. Short functional windows use one second of warmup and two seconds
+of steady work; `--sustained-measure` selects a single 60/180-second trial.
+The explicit long mode uses the sustained supervision profile and a finite
+300-second worker budget. Legacy smoke keeps its original limits and probes.
+
+The existing stream workload still verifies every row, exact bytes, row/byte
+digests and source retirement while consuming streams. Its digest/assertion
+cost remains in operation timing for both implementations. Returned metrics
+are also checked outside the inner timer. Completed-stream counters and exact
+row/byte totals must reconcile before report acceptance; input bytes remain
+unchanged. Whole stream payloads and decoded rows are not accumulated.
+
+Only bounded numeric first-output and completed-stream elapsed observations
+are retained, at most 4,800 values per array. Warmup and steady arrays remain
+separate. Serialization distinguishes the first output byte, which can be a
+BOM, from the first data byte. Raw offered-call observations and private
+lifecycle counters retain their existing `UNVERIFIED` checkpoints. Actual
+SDK sampling is 0.1 for standard and 1 for detailed mode, with mandatory
+privacy/drop/export checks and physical process retirement.
+
+The separate legacy 8 MiB lazy-source pressure probes remain functional
+regressions; they are not repeated inside the new fixed-offer windows. No
+opaque internal buffer or exact peak-memory observation is inferred. Resources
+include shared stream observation/checking costs and retain distinct worker
+window and complete supervised lifecycle scopes. This single-corpus trial
+establishes no full-policy equivalence, calibrated capacity, repeated variance,
+performance budget or release acceptance.

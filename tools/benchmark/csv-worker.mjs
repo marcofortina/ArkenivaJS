@@ -4,6 +4,7 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runPureWorker } from './pure-worker.mjs';
+import { csvWindowOperations, csvWindowWorkload } from './csv-window-workload.mjs';
 import {
   nativeCsv,
   csvSettings,
@@ -11,8 +12,11 @@ import {
   csvWorkload,
   csvObservations,
 } from './csv-workload.mjs';
+let active;
 export const csvAdapter = {
   name: 'csv',
+  sustainedOperations: csvWindowOperations,
+  validateSample: (operation) => active.validate(operation),
   asynchronous: true,
   iterations: 100,
   warmupIterations: 20,
@@ -23,8 +27,15 @@ export const csvAdapter = {
     return { plugin: dataCsvPlugin(csvSettings), key: CSV_CAPABILITY };
   },
   verify: verifyCsv,
-  workload: csvWorkload,
-  complete: csvObservations,
+  workload(service, fixture) {
+    if (fixture?.checkedWindow) {
+      active = csvWindowWorkload(service);
+      return active.workload;
+    }
+    return csvWorkload(service);
+  },
+  complete: (service, state) =>
+    state.fixture?.checkedWindow ? active.complete(state.records) : csvObservations(service, state),
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)

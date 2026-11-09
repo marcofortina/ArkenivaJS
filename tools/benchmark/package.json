@@ -156,7 +156,8 @@
     "test:integration:config-logging-sustained": "node --test test/config-sustained.integration.test.mjs",
     "test:integration:codes-sustained": "node --test test/codes-sustained.integration.test.mjs",
     "test:integration:json-sustained": "node --test test/json-sustained.integration.test.mjs",
-    "test:integration:core-sustained": "node --test test/core-sustained.integration.test.mjs"
+    "test:integration:core-sustained": "node --test test/core-sustained.integration.test.mjs",
+    "test:integration:csv-sustained": "node --test test/csv-sustained.integration.test.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",
