@@ -13,9 +13,27 @@ import { nativeCryptoOperations } from './crypto-native.mjs';
 import { quantile } from './http-analysis.mjs';
 import { observeGc } from './gc-observer.mjs';
 import { fingerprint } from './mfa-privacy.mjs';
+import { cryptoOperations, cryptoPlan } from './crypto-selection.mjs';
 
 const options = JSON.parse(process.env.ARKENIVA_CRYPTO_BENCH_WORKER ?? '{}');
 assert.ok(process.send && ['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED'].includes(options.mode));
+let sustainedPlan;
+if (options.sustained !== undefined) {
+  const input = options.sustained;
+  assert.equal(typeof input.measured, 'boolean');
+  assert.ok(Number.isSafeInteger(input.rate));
+  sustainedPlan = cryptoPlan([
+    input.measured ? '--sustained-measure' : '--sustained-smoke',
+    '--operation',
+    input.operation,
+    '--rate',
+    String(input.rate),
+    '--batch',
+    '1',
+    '--output',
+    input.output,
+  ]).sustained;
+}
 const initialization = new Promise((resolve) =>
   process.once('message', (message) => {
     assert.equal(message.type, 'initialize');
@@ -38,16 +56,7 @@ function remember(bytes) {
 remember(fixture.input);
 remember(fixture.aad);
 for (const value of fixture.values.values()) remember(value.bytes);
-const scenarios = [
-  'encrypt',
-  'decrypt',
-  'hmac',
-  'verifyMac',
-  'signEd25519',
-  'verifyEd25519',
-  'signP256',
-  'verifyP256',
-];
+const scenarios = sustainedPlan ? [sustainedPlan.operation] : cryptoOperations;
 let app,
   telemetry,
   stage = 'setup',
@@ -178,6 +187,29 @@ try {
       const exportStarted = performance.now();
       await telemetry.flush();
       exporterWarmupMs = performance.now() - exportStarted;
+    }
+    if (sustainedPlan) {
+      const { runPureSustained } = await import('./pure-sustained.mjs');
+      const record = await runPureSustained(
+        work,
+        (result) => validate(name, result),
+        sustainedPlan,
+        true,
+        options.mode,
+      );
+      records.push({
+        ...record,
+        scenarioId: 'crypto.' + name,
+        mode: options.mode,
+        inputBytes: fixture.input.length,
+        inputBytesPerSecond: record.throughputHelperCallsPerSecond * fixture.input.length,
+        offeredRatePerSecond: sustainedPlan.rate,
+        concurrency: 1,
+        runIterationCount: 1,
+        preflightOperations: 5,
+        exporterWarmupMs,
+      });
+      continue;
     }
     const latencies = [],
       pending = [];

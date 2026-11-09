@@ -132,11 +132,52 @@ not replace calibrated release evidence or remote CI.
 
 New crypto, certificate and API-key smoke reports, and foundation, SQL compiler,
 PostgreSQL and metering local explorers, declare `FUNCTIONAL_PROBE`,
-`measured: false` and `releaseGate: false`. These entrypoints have no declared
-controlled long-window mode. `timed` becomes true only for the numeric latency
+`measured: false` and `releaseGate: false`. These legacy modes have no declared
+controlled long-window mode. The explicit crypto selection below is separate.
+`timed` becomes true only for the numeric latency
 samples or elapsed resource windows actually retained in their reports.
 Per-profile/checkpoint copies preserve the original worker result and every
 provider, load, privacy, exporter and cleanup check. Resource presence does not
 establish calibrated measurement eligibility. Historical report bytes remain
 unchanged. An actual database run is still required for API-key and PostgreSQL
 producer validation; standalone helpers do not substitute for that evidence.
+
+## Explicit checked cryptographic windows
+
+```sh
+node tools/benchmark/crypto.mjs --sustained-smoke --operation hmac --rate 5 --batch 1 --output /private/crypto-checked-smoke
+node tools/benchmark/crypto.mjs --sustained-measure --operation hmac --rate 5 --batch 1 --output /private/crypto-checked-duration
+```
+
+Select one of the eight existing operation names. Rates are canonical integers
+from 1 through 20 offers/second and `--batch` must equal `1`. Every profile
+uses the same selected operation, input and rate. The short selection uses
+one-second warmup and two-second steady windows and remains a functional probe.
+The duration selection uses 60 and 180 seconds respectively per profile and
+declares `CONTROLLED_MEASUREMENT`, with a 300-second watchdog per worker.
+Neither selection executes five repetitions or an hour soak; both retain
+`releaseGate: false`.
+
+The existing five conformance calls and first SDK export remain separate
+preflight work. Every subsequent returned value passes the same conformance
+checks and binary clearing as the legacy workload. A bounded single-result
+timer includes dispatch, awaiting and result capture, while validation remains
+outside that timer and inside admission and process CPU/memory windows. The
+reported sample unit is a single-call batch; it does not establish calibrated
+individual-call tails. Steady resource observations are distinct from the
+existing whole-worker setup-through-flush resource observations.
+
+Private per-profile warmup and steady checkpoints contain only numeric
+observations and remain `UNVERIFIED` before their load gates. The parent checks
+both phase files for corpus material and comparison fingerprints before accepting
+a completed profile. Source hashes bind the selected driver and shared resource
+helpers before and after execution. Missed offers, saturation, unexpected errors,
+incomplete validation, provider-count mismatches or export failures reject the run.
+
+Provider reads include four startup reads in framework profiles, then one read
+per private-key operation including the five preflight calls and both windows.
+Public-key verification performs no secret-provider reads. STANDARD retains 0.1
+sampling: a short window may legitimately contain no sampled traces, while actual
+metrics export remains required. DETAILED requires both traces and metrics.
+In-memory provider limits and all existing policy, privacy, calibration and
+external-resource qualifications continue to apply.

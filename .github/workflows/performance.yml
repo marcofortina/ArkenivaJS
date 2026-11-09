@@ -31,6 +31,13 @@ jobs:
       - run: pnpm build
       - name: Measure native cryptography in four diagnostic profiles
         run: pnpm --filter @arkenivajs/benchmark-foundation crypto --smoke "$RUNNER_TEMP/crypto-smoke"
+      - name: Verify checked cryptographic windows and exact provider reads
+        run: |
+          mkdir -m 700 "$ARKENIVA_CRYPTO_SUSTAINED_TEST_DIRECTORY"
+          pnpm --filter @arkenivajs/benchmark-foundation test:integration:crypto-sustained
+        env:
+          ARKENIVA_CRYPTO_SUSTAINED_DISPOSABLE: '1'
+          ARKENIVA_CRYPTO_SUSTAINED_TEST_DIRECTORY: ${{ runner.temp }}/crypto-sustained
       - name: Measure certificate utilities and actual TLS revocation in four diagnostic profiles
         run: pnpm --filter @arkenivajs/benchmark-foundation x509 --smoke "$RUNNER_TEMP/x509-smoke"
       - name: Retain measured summaries without secret inputs
@@ -39,6 +46,7 @@ jobs:
           name: native-security-performance-node-${{ matrix.node }}
           path: |
             ${{ runner.temp }}/crypto-smoke/report.json
+            ${{ runner.temp }}/crypto-sustained/*/report.json
             ${{ runner.temp }}/x509-smoke/report.json
           if-no-files-found: error
 

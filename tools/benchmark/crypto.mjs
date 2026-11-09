@@ -13,13 +13,13 @@ import { captureFile } from '../../scripts/file-capture.mjs';
 import { nativeCryptoOperations } from './crypto-native.mjs';
 import { countSensitiveValues, fingerprint } from './mfa-privacy.mjs';
 import { runOrder } from './http-analysis.mjs';
+import { cryptoPlan, cryptoExpectedProviderReads } from './crypto-selection.mjs';
+import { qualifyPureBatchOffers } from './pure-sustained-policy.mjs';
 
 const args = process.argv.slice(2);
-assert.ok(
-  args.length === 2 && ['--smoke', '--profile-standard'].includes(args[0]),
-  'Use --smoke or --profile-standard with a fresh absolute external report directory',
-);
-const profiling = args[0] === '--profile-standard';
+const plan = cryptoPlan(args),
+  { profiling, sustained } = plan,
+  classification = sustained?.measured ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE';
 if (profiling) {
   assert.equal(
     process.env.ARKENIVA_CRYPTO_DIAGNOSTIC_DISPOSABLE,
@@ -29,8 +29,8 @@ if (profiling) {
   process.umask(0o077);
 }
 const root = await realpath(fileURLToPath(new URL('../../', import.meta.url))),
-  requested = resolve(args[1]);
-assert.equal(args[1], requested, 'The report path must be absolute and normalized');
+  requested = resolve(plan.output);
+assert.equal(plan.output, requested, 'The report path must be absolute and normalized');
 const parent = await realpath(dirname(requested)),
   directory = resolve(parent, basename(requested));
 assert.ok(
@@ -38,6 +38,35 @@ assert.ok(
   'Benchmark evidence must remain outside the product repository',
 );
 await mkdir(directory, { mode: 0o700 });
+const captureSources = async () => {
+  const sources = {};
+  for (const name of [
+    'crypto.mjs',
+    'crypto-worker.mjs',
+    'crypto-native.mjs',
+    'crypto-selection.mjs',
+    'pure-sustained.mjs',
+    'pure-sustained-policy.mjs',
+    'mfa-resources.mjs',
+    'csrf-policy.mjs',
+    'gc-observer.mjs',
+    'http-analysis.mjs',
+    'mfa-privacy.mjs',
+  ]) {
+    const held = await captureFile(
+      new URL(name, import.meta.url),
+      1048576,
+      'Unsafe crypto benchmark source',
+    );
+    try {
+      sources['tools/benchmark/' + name] = createHash('sha256').update(held.bytes).digest('hex');
+    } finally {
+      held.bytes.fill(0);
+    }
+  }
+  return sources;
+};
+const sourceFilesSha256 = sustained ? await captureSources() : undefined;
 const modes = profiling ? ['STANDARD'] : runOrder(1, 137).map((entry) => entry.mode),
   captures = new Map(),
   reports = [];
@@ -146,6 +175,8 @@ const startedAt = new Date().toISOString();
 try {
   for (const mode of modes) {
     activeMode = mode;
+    const profileDirectory = resolve(directory, mode.toLowerCase());
+    if (sustained) await mkdir(profileDirectory, { mode: 0o700 });
     const capture = {
       requests: 0,
       bodyBytes: 0,
@@ -171,13 +202,22 @@ try {
               '--trace-event-file-pattern=' + resolve(directory, 'crypto-standard-trace.json'),
             ]
           : [],
-        env: { ARKENIVA_CRYPTO_BENCH_WORKER: JSON.stringify({ mode, collector }) },
+        env: {
+          ARKENIVA_CRYPTO_BENCH_WORKER: JSON.stringify({
+            mode,
+            collector,
+            ...(sustained ? { sustained: { ...sustained, output: profileDirectory } } : {}),
+          }),
+        },
       });
       currentChild = child;
-      const timer = setTimeout(() => {
-        child.kill('SIGKILL');
-        reject(new Error('Crypto benchmark worker timed out'));
-      }, 60000);
+      const timer = setTimeout(
+        () => {
+          child.kill('SIGKILL');
+          reject(new Error('Crypto benchmark worker timed out'));
+        },
+        sustained?.measured ? 300000 : 60000,
+      );
       for (const stream of [child.stdout, child.stderr])
         stream.on('data', (chunk) => {
           noise += chunk.length;
@@ -257,15 +297,15 @@ try {
               encoding: 'utf8',
             }).trim().length > 0,
           validation: 'UNVERIFIED',
-          classification: 'FUNCTIONAL_PROBE',
-          measured: false,
+          classification,
+          measured: sustained?.measured ?? false,
           timed: result.report.elapsedMs > 0,
           releaseGate: false,
           ...(profiling ? { profiling: diagnostic } : {}),
           report: {
             ...result.report,
-            classification: 'FUNCTIONAL_PROBE',
-            measured: false,
+            classification,
+            measured: sustained?.measured ?? false,
             timed: result.report.elapsedMs > 0,
             releaseGate: false,
           },
@@ -276,8 +316,46 @@ try {
       { mode: 0o600, flag: 'wx' },
     );
     assert.equal(result.report.mode, mode);
-    assert.equal(result.report.records.length, 8);
+    if (sustained) {
+      const corpus = new Set(result.fingerprints),
+        comparisons = new Set(result.fingerprints.map(fingerprint));
+      for (const [phase, seconds] of [
+        ['warmup', sustained.warmupSeconds],
+        ['steady', sustained.steadySeconds],
+      ]) {
+        const held = await captureFile(
+          resolve(profileDirectory, phase + '-observations.json'),
+          2097152,
+          'Unsafe crypto phase checkpoint',
+        );
+        try {
+          assert.equal(held.info.mode & 0o777n, 0o600n);
+          assert.equal(held.info.uid, BigInt(process.getuid()));
+          assert.equal(held.info.nlink, 1n);
+          const observation = JSON.parse(held.bytes.toString('utf8'));
+          assert.equal(observation.validation, 'UNVERIFIED');
+          assert.equal(observation.releaseGate, false);
+          assert.equal(countSensitiveValues(observation, corpus), 0);
+          assert.equal(countSensitiveValues(observation, comparisons), 0);
+          qualifyPureBatchOffers(observation.load, { rate: sustained.rate, batchSize: 1, seconds });
+        } finally {
+          held.bytes.fill(0);
+        }
+      }
+    }
+    assert.equal(result.report.records.length, sustained ? 1 : 8);
     for (const record of result.report.records) {
+      if (sustained) {
+        assert.equal(record.operation, sustained.operation);
+        qualifyPureBatchOffers(record.loadProfile, {
+          rate: sustained.rate,
+          batchSize: 1,
+          seconds: sustained.steadySeconds,
+        });
+        assert.equal(record.warmupHelperCalls, sustained.rate * sustained.warmupSeconds);
+        assert.equal(record.preflightOperations, 5);
+        continue;
+      }
       assert.equal(
         record.schedulingDrops,
         0,
@@ -297,7 +375,15 @@ try {
     }
     assert.equal(
       result.report.providerReads,
-      mode === 'BASELINE' ? 330 : 334,
+      sustained
+        ? cryptoExpectedProviderReads(
+            mode,
+            sustained.operation,
+            sustained.rate * (sustained.warmupSeconds + sustained.steadySeconds),
+          )
+        : mode === 'BASELINE'
+          ? 330
+          : 334,
       'Provider reads must match the complete fixed workload without retries',
     );
     const findings = capture.bodies.reduce(
@@ -317,14 +403,16 @@ try {
     );
     if (['STANDARD', 'DETAILED'].includes(mode)) {
       assert.ok(capture.requests > 0);
-      assert.ok(capture.bodies.some((body) => body.resourceSpans));
+      // A short STANDARD window can legitimately sample no traces at ratio 0.1.
+      if (!sustained || mode === 'DETAILED')
+        assert.ok(capture.bodies.some((body) => body.resourceSpans));
       assert.ok(capture.bodies.some((body) => body.resourceMetrics));
     } else assert.equal(capture.requests, 0);
     reports.push({
       ...result.report,
       ...(profiling ? { profiling: diagnostic } : {}),
-      classification: 'FUNCTIONAL_PROBE',
-      measured: false,
+      classification,
+      measured: sustained?.measured ?? false,
       timed: result.report.elapsedMs > 0,
       releaseGate: false,
       diagnosticCapture: {
@@ -347,7 +435,12 @@ try {
     }
   };
   const report = {
-    scenarioId: profiling ? 'crypto-standard-export-diagnostic' : 'crypto-local-smoke',
+    scenarioId: sustained
+      ? 'crypto-fixed-offer-window'
+      : profiling
+        ? 'crypto-standard-export-diagnostic'
+        : 'crypto-local-smoke',
+    ...(sustained ? { sustained, sourceFilesSha256 } : {}),
     ...(profiling ? { diagnosticOnly: true, perturbsTiming: true } : {}),
     sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], {
       cwd: root,
@@ -357,8 +450,8 @@ try {
       execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim()
         .length > 0,
     startedAt,
-    classification: 'FUNCTIONAL_PROBE',
-    measured: false,
+    classification,
+    measured: sustained?.measured ?? false,
     timed: reports.some((profile) => profile.elapsedMs > 0),
     releaseGate: false,
     modeOrder: modes,
@@ -381,9 +474,13 @@ try {
         'One ephemeral binary corpus and versioned key set, cloned over closed IPC to every isolated worker',
       baseline:
         'Direct native successful operations, same provider reads, binary copying and documented envelope AAD; no framework admission/lifecycle validation emulation',
-      load: '50 fixed offers/second, concurrency one; missed and saturated offers counted without queuing or catch-up bursts',
-      timing:
-        'Individual operation promises; common result conformance checks excluded from latency but included in process resource windows',
+      load: sustained
+        ? String(sustained.rate) +
+          ' fixed offers/second with one call per offer; validation shares concurrency one; discarded offers fail qualification without queuing or retries'
+        : '50 fixed offers/second, concurrency one; missed and saturated offers counted without queuing or catch-up bursts',
+      timing: sustained
+        ? 'Single-call batch timer includes dispatch, awaiting and result capture; conformance checks are outside this timer and inside end-to-end admission. No calibrated individual-call tail claim'
+        : 'Individual operation promises; common result conformance checks excluded from latency but included in process resource windows',
       resources:
         'Worker process aggregate including setup, warmup, paced waits, SDK background exports and flush; no per-request CPU attribution',
       memory: '10ms samples plus explicit boundaries; not an exact transient allocation maximum',
@@ -401,6 +498,7 @@ try {
       ],
     },
   };
+  if (sustained) assert.deepEqual(await captureSources(), sourceFilesSha256);
   await writeFile(resolve(directory, 'report.json'), JSON.stringify(report, null, 2) + '\n', {
     mode: 0o600,
     flag: 'wx',
