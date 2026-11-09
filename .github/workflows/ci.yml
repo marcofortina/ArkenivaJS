@@ -640,6 +640,10 @@ jobs:
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:csrf
       - name: Verify four SCIM profiles with actual tenant-owned SQL and atomic ETags
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:scim
+      - name: Verify every offered SCIM read and unchanged SQL ownership
+        env:
+          ARKENIVA_SCIM_BENCHMARK_DISPOSABLE: '1'
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:scim-sustained
       - name: Verify immutable tenant SQL registry activation and existing-pool HTTP startup
         if: matrix.postgres == '17'
         run: pnpm --filter @arkenivajs/tenant-routing test:integration:postgres

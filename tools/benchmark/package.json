@@ -100,6 +100,7 @@
     "mtls": "node mtls.mjs",
     "saml": "node saml.mjs",
     "scim": "node scim.mjs",
+    "test:integration:scim-sustained": "node --test --test-concurrency=1 test/scim-window-workload.unit.test.mjs test/scim-sustained.integration.test.mjs",
     "test:integration:scim": "node --test test/scim-workload.integration.test.mjs",
     "kafka": "node kafka.mjs",
     "test:integration:kafka": "node --test test/kafka-workload.integration.test.mjs",

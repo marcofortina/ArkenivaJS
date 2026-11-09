@@ -5,6 +5,8 @@ import { apiPlugin } from '@arkenivajs/api';
 import { securityPlugin } from '@arkenivajs/security';
 import { scimPlugin, SCIM_CAPABILITY } from '@arkenivajs/security-scim';
 import { runPureWorker } from './pure-worker.mjs';
+import { scimWindowOperations, scimWindowWorkload } from './scim-window-workload.mjs';
+import { closeScimRead } from './scim-workload.mjs';
 import {
   grantScim,
   nativeScim,
@@ -18,14 +20,18 @@ import {
   scimWarmupIterations,
 } from './scim-workload.mjs';
 
+let active, activeService;
 runPureWorker({
   name: 'scim',
+  sustainedOperations: scimWindowOperations,
+  validateSample: (operation) => active.validate(operation),
   native: nativeScim,
   async framework(fixture, mode) {
     await grantScim(fixture);
     return {
       plugin: scimPlugin(scimSettings(fixture)),
       key: SCIM_CAPABILITY,
+      dispose: () => closeScimRead(activeService),
       plugins: [
         securityPlugin({
           allowInsecureLoopback: true,
@@ -40,6 +46,7 @@ runPureWorker({
     };
   },
   async verify(service, fixture) {
+    activeService = service;
     const result = await verifyScim(service, fixture);
     if (fixture.sampleReads) await prepareScimRead(service, fixture);
     return result;
@@ -48,6 +55,14 @@ runPureWorker({
   iterations: scimIterations,
   warmupIterations: scimWarmupIterations,
   retainRawSamples: true,
-  workload: scimReadWorkload,
-  complete: completeScimRead,
+  workload(service, fixture) {
+    if (fixture.checkedWindow) {
+      active = scimWindowWorkload(service, fixture);
+      return active.workload;
+    }
+    return scimReadWorkload(service);
+  },
+  complete: (service, state) =>
+    state.fixture.checkedWindow ? active.complete(state.records) : completeScimRead(service, state),
+  close: closeScimRead,
 });

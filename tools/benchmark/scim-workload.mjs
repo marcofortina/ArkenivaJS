@@ -136,6 +136,8 @@ export async function prepareScimRead(service, fixture) {
     path: '/Users/' + seeded.body.id,
     expected: JSON.parse(JSON.stringify(seeded.body)),
     responses: [],
+    checkedWindow: fixture.checkedWindow === true,
+    checked: 0,
     active: false,
     closed: false,
   });
@@ -150,13 +152,21 @@ export function scimReadWorkload(service) {
       assert.equal(state.closed, false, 'The SCIM read corpus is already complete');
       assert.equal(state.active, false, 'Only one sampled SCIM read may be active');
       assert.ok(
-        state.responses.length < scimIterations + scimWarmupIterations &&
-          state.responses.length < scimMaximumRetainedReads,
+        state.checkedWindow
+          ? state.checked < 4800
+          : state.responses.length < scimIterations + scimWarmupIterations &&
+              state.responses.length < scimMaximumRetainedReads,
         'The bounded SCIM read corpus is exhausted',
       );
       state.active = true;
       try {
         const response = await state.request('GET', state.path, undefined);
+        assert.equal(state.closed, false, 'The SCIM read corpus is already complete');
+        if (state.checkedWindow) {
+          verifyScimReadResponse(response, state.expected);
+          state.checked++;
+          return true;
+        }
         state.responses.push(response);
         return response;
       } finally {
@@ -164,6 +174,25 @@ export function scimReadWorkload(service) {
       }
     },
   };
+}
+
+function verifyScimReadResponse(response, expected) {
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.etag, '"1"');
+  assert.deepEqual(JSON.parse(JSON.stringify(response.body)), expected);
+}
+
+/** Release private seed projections even when validation or provider completion fails. */
+export function closeScimRead(service) {
+  const state = readWorkloads.get(service);
+  if (state) {
+    state.closed = true;
+    state.responses.length = 0;
+    state.expected = undefined;
+    state.request = undefined;
+    state.path = undefined;
+    readWorkloads.delete(service);
+  }
 }
 
 export function completeScimRead(service, { measure, records }) {
@@ -179,31 +208,39 @@ export function completeScimRead(service, { measure, records }) {
     assert.equal(records.length, 1);
     const record = records[0];
     assert.equal(record.operation, 'getUser');
-    assert.equal(record.sampleCount, scimIterations);
-    assert.equal(record.warmupIterations, scimWarmupIterations);
-    assert.equal(record.rawLatency.unit, 'milliseconds');
-    assert.equal(record.rawLatency.values.length, record.sampleCount);
-    assert.equal(state.responses.length, record.sampleCount + record.warmupIterations);
-    for (const response of state.responses) {
-      assert.equal(response.status, 200);
-      assert.equal(response.headers.etag, '"1"');
-      assert.deepEqual(JSON.parse(JSON.stringify(response.body)), state.expected);
+    const warmup = state.checkedWindow ? record.warmupHelperCalls : record.warmupIterations,
+      total = record.sampleCount + warmup;
+    if (state.checkedWindow) {
+      assert.ok(Number.isSafeInteger(record.helperCalls) && record.helperCalls > 0);
+      assert.ok(Number.isSafeInteger(warmup) && warmup > 0);
+      assert.equal(record.sampleCount, record.helperCalls);
+      assert.ok(total <= 4800);
+      assert.equal(state.checked, total);
+      assert.equal(state.responses.length, 0);
+    } else {
+      assert.equal(record.sampleCount, scimIterations);
+      assert.equal(warmup, scimWarmupIterations);
+      assert.equal(state.responses.length, total);
     }
+    assert.equal(
+      record.rawLatency.unit,
+      state.checkedWindow ? 'batch-milliseconds' : 'milliseconds',
+    );
+    assert.equal(record.rawLatency.values.length, record.sampleCount);
+    assert.ok(record.rawLatency.values.every((value) => Number.isFinite(value) && value >= 0));
+    for (const response of state.responses) verifyScimReadResponse(response, state.expected);
     return {
       sampledReads: record.sampleCount,
-      warmupReads: record.warmupIterations,
-      checkedReads: state.responses.length,
+      warmupReads: warmup,
+      checkedReads: total,
       unchangedBodyAndEtag: true,
       peakRetainedResponses: state.responses.length,
       maximumRetainedResponses: scimMaximumRetainedReads,
       activeCallbacks: 0,
+      ...(state.checkedWindow ? { retainedPrivateResultsAfterCompletion: 0 } : {}),
     };
   } finally {
-    if (state) {
-      state.closed = true;
-      state.responses.length = 0;
-    }
-    readWorkloads.delete(service);
+    closeScimRead(service);
   }
 }
 

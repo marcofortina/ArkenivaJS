@@ -13,8 +13,11 @@ import {
 import { createIssuer } from './http-issuer.mjs';
 
 /** Actual signed identities and the existing transactional provider remain independently parent-owned. */
-export async function startScimFixture(sampleReads = false) {
+export async function startScimFixture(sampleReads = false, { checkedWindow = false } = {}) {
   assert.equal(typeof sampleReads, 'boolean');
+  assert.equal(typeof checkedWindow, 'boolean');
+  assert.ok(!checkedWindow || sampleReads);
+  const maximumReadsPerTenant = checkedWindow ? 4800 : 120;
   assert.equal(process.env.ARKENIVA_POSTGRES_DISPOSABLE, '1');
   const backend = await securityStateFixture();
   let issuer, bridge, auth;
@@ -32,22 +35,24 @@ export async function startScimFixture(sampleReads = false) {
       privacyValues.push(value);
   };
   remember(backend.schema);
-  const close = async () => {
-    try {
-      if (bridge?.listening) {
-        bridge.closeAllConnections();
-        await new Promise((done) => bridge.close(done));
-      }
-      await Promise.allSettled([...tasks]);
+  let closePromise;
+  const close = () =>
+    (closePromise ??= (async () => {
       try {
-        await auth?.close();
+        if (bridge?.listening) {
+          bridge.closeAllConnections();
+          await new Promise((done) => bridge.close(done));
+        }
+        await Promise.allSettled([...tasks]);
+        try {
+          await auth?.close();
+        } finally {
+          await issuer?.close();
+        }
       } finally {
-        await issuer?.close();
+        await backend.close();
       }
-    } finally {
-      await backend.close();
-    }
-  };
+    })());
   try {
     issuer = await createIssuer();
     const scope = 'scim:users:read scim:users:write scim:groups:read scim:groups:write';
@@ -162,7 +167,7 @@ export async function startScimFixture(sampleReads = false) {
             }
             const seed = readSeeds.get(tenant.tenantId);
             if (input.operation === 'get' && seed?.id === input.args[0]) {
-              assert.ok(seed.reads < 120);
+              assert.ok(seed.reads < maximumReadsPerTenant);
               seed.reads++;
             }
           }
@@ -202,6 +207,7 @@ export async function startScimFixture(sampleReads = false) {
       marker,
       scope,
       sampleReads,
+      ...(checkedWindow ? { checkedWindow: true } : {}),
     };
     Object.values(fixture).forEach(remember);
     return {
@@ -215,7 +221,11 @@ export async function startScimFixture(sampleReads = false) {
       async verify(profiles, expectedReads = 0) {
         assert.equal(handedOut, profiles);
         assert.equal(profiles, 4);
-        assert.equal(expectedReads, sampleReads ? 480 : 0);
+        if (checkedWindow) {
+          assert.ok(Number.isSafeInteger(expectedReads) && expectedReads > 0);
+          assert.equal(expectedReads % profiles, 0);
+          assert.ok(expectedReads <= profiles * maximumReadsPerTenant);
+        } else assert.equal(expectedReads, sampleReads ? 480 : 0);
         const { rows } = await backend.app.sql.query('main', {
           text: `SELECT id::text,kind,body,deleted,version::text AS version,owner_key FROM ${backend.schema}.scim_resources LIMIT 9`,
         });

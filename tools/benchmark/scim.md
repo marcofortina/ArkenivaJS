@@ -75,3 +75,30 @@ not CRUD performance, a complete SCIM HTTP benchmark or end-to-end federation
 equivalence. Reports retain `releaseGate: false`; complete resource accounting,
 dedicated-runner budgets, five paired repetitions and one-hour soak acceptance
 remain separate work. Unsupported modes reject before fixture allocation.
+
+## Checked authenticated User windows
+
+The checked path validates each actual authenticated User response and its ETag
+before completing an offer. It retains one private expected seed projection and
+no response corpus. Numeric counters are bounded at 4800 callbacks per profile;
+excess, concurrent, failed, changed or unvalidated results reject completion.
+Private projections are released on success, failure and disposal, including
+late provider completions. The original 100/20 smoke corpus remains available.
+
+```sh
+ARKENIVA_SCIM_BENCHMARK_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation scim --sustained-smoke --operation getUser --rate 5 --batch 1 --output /private/scim-window
+```
+
+`--sustained-measure` uses the shared strict 60-second warmup and 180-second
+steady window. The functional path uses one and two seconds. STANDARD and
+DETAILED trace sampling are .1 and 1. Before final reporting, the parent
+reconciles every seed-specific provider read and independently verifies all
+original tombstones, live seed versions, exact stored bodies and tenant owner
+hashes, then retires its issuer, provider and owned SQL schema. Existing token
+expiry, tenant verification, provider deadlines and CRUD controls are unchanged.
+
+Whole supervised worker lifecycle resources include descendants and require
+physical retirement. Parent issuer/provider/SQL-client and PostgreSQL server
+resources remain excluded and unknown. This is a service-boundary read test;
+HTTP ingress, Group/CRUD performance, full policy equivalence, calibrated
+budgets, five repetitions and one-hour soak remain separate acceptance work.
