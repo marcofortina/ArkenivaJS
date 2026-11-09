@@ -119,3 +119,35 @@ and entry names must not appear in telemetry or reports; SDK drop/export checks
 remain active. ZIP streaming/first-byte/backpressure timing, repeated campaigns, one-hour
 soak and release performance budgets remain open; GZIP/GUNZIP smoke observations
 are limited to the scope above.
+
+## Checked fixed-offer stream windows
+
+On an explicitly disposable runner, select one completed GZIP or GUNZIP
+stream per offer using the existing finite corpus and codec settings:
+
+```sh
+ARKENIVA_COMPRESSION_BENCHMARK_DISPOSABLE=1 node tools/benchmark/compression.mjs \
+  --sustained-smoke --operation gzip-validated-byte-stream \
+  --rate 5 --batch 1 --output /private/compression-window
+```
+
+`gunzip-validated-byte-stream` selects decoding. Batch size is exactly 1.
+The functional mode uses 1 second of warmup and 2 seconds of steady offers.
+`--sustained-measure` instead selects one 60/180-second controlled trial;
+five complete repetitions and the one-hour soak remain separate campaigns.
+
+Each offer consumes the entire stream, verifies bytes and integrity, and
+requires actual source retirement. Completion reconciles actual call and
+byte counts. Only bounded numeric first-input, first-output, completed-stream
+and validation timings are retained, split between warmup and steady work.
+The existing hashing and semantic checks execute inside the measured helper;
+these observations do not describe raw zlib-only latency. No accumulating
+stream payload corpus is retained.
+
+STANDARD and DETAILED use .1/1 SDK sampling. Private phase checkpoints and
+whole-process lifecycle counters remain UNVERIFIED until independently
+reviewed. Worker-window CPU/RSS and complete supervised lifecycle resources
+have different scopes. ZIP timing, corrupt-archive policy equivalence,
+opaque-buffer measurements, maximum capacity, calibrated overhead and release
+acceptance are not inferred. Original smoke and 8 MiB pressure probes remain
+available separately and retain their original settings.

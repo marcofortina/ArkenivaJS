@@ -5,14 +5,21 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runPureWorker } from './pure-worker.mjs';
 import {
+  compressionWindowOperations,
+  compressionWindowWorkload,
+} from './compression-window-workload.mjs';
+import {
   nativeCompression,
   compressionSettings,
   verifyCompression,
   compressionWorkload,
   compressionObservations,
 } from './compression-workload.mjs';
+let active;
 export const compressionAdapter = {
   name: 'compression',
+  sustainedOperations: compressionWindowOperations,
+  validateSample: (operation) => active.validate(operation),
   asynchronous: true,
   iterations: 100,
   warmupIterations: 20,
@@ -24,8 +31,17 @@ export const compressionAdapter = {
     return { plugin: dataCompressionPlugin(compressionSettings), key: COMPRESSION_CAPABILITY };
   },
   verify: verifyCompression,
-  workload: compressionWorkload,
-  complete: compressionObservations,
+  workload(service, fixture) {
+    if (fixture?.checkedWindow) {
+      active = compressionWindowWorkload(service);
+      return active.workload;
+    }
+    return compressionWorkload(service);
+  },
+  complete: (service, state) =>
+    state.fixture?.checkedWindow
+      ? active.complete(state.records)
+      : compressionObservations(service, state),
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)
