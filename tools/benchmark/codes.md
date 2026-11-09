@@ -78,3 +78,39 @@ The explicit integration test runs only with the same disposable opt-in:
 ```sh
 ARKENIVA_CODES_BENCHMARK_DISPOSABLE=1 node --test tools/benchmark/test/codes-smoke.integration.test.mjs
 ```
+
+## Checked fixed-image decode windows
+
+Choose a fresh private absolute output directory in an owned disposable VM:
+
+```sh
+ARKENIVA_CODES_BENCHMARK_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation codes --sustained-smoke --operation fixed-qr-png-decode --rate 5 --batch 1 --output /private/codes-window
+```
+
+The short mode offers one second of warmup and two seconds of steady work per
+profile. `--sustained-measure` selects one 60/180-second controlled trial.
+Rates are integers from 1 to 20; batch size must be 1. The explicit long mode
+uses the existing sustained supervision profile and a finite 300-second total
+budget per worker; legacy smoke retains its 30-second budget. All four modes
+retain actual codec process supervision and physical child retirement checks.
+
+Every result from the same fixed PNG is checked for exact decoded text and
+symbology after its operation timer stops. Only one bounded result is retained
+at a time; no growing image/output corpus is allocated. Completion reconciles
+actual decoder calls and checked results with offered warmup and steady work,
+checks input immutability and releases the private fixture buffers. Encoding
+operations retain their original bounded smoke and verification coverage.
+
+Phase checkpoints and separate complete-lifecycle resource observations are
+written privately with `validation: UNVERIFIED` before acceptance. A refused
+worker retains safe lifecycle counters without producing a passing report.
+Standard SDK sampling is 0.1 and detailed sampling is 1. No image, decoded text
+or plaintext corpus is exported. Existing SDK drop/export/privacy checks remain
+mandatory.
+
+Inner and end-to-end timings describe one decode offer. Process-window counters
+cover the coordinator worker; the separate whole-lifecycle supervision includes
+its native codec descendants, startup, preflight, warmup, steady work, final
+export and cleanup. These resource windows are different and must not be added
+or substituted for one another. Single-trial observations do not establish
+calibrated overhead, maximum capacity, repeated-run variance or release acceptance.

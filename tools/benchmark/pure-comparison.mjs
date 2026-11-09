@@ -48,10 +48,6 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
   );
   const superviseProcessTree = declaredSupervision?.value;
   assert.ok(
-    !sustainedPlan || superviseProcessTree !== true,
-    'Sustained pure helpers require an adapter without native child supervision',
-  );
-  assert.ok(
     superviseProcessTree === undefined || typeof superviseProcessTree === 'boolean',
     'Process-tree supervision must be a captured boolean',
   );
@@ -65,6 +61,10 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
   const resourceProfile = declaredProfile?.value ?? 'standard';
   assert.ok(['standard', 'sustained'].includes(resourceProfile));
   assert.ok(resourceProfile !== 'sustained' || superviseProcessTree === true);
+  assert.ok(
+    !sustainedPlan || superviseProcessTree !== true || resourceProfile === 'sustained',
+    'Checked windows require an explicit sustained supervision profile',
+  );
   const maximumTimeoutMs = resourceProfile === 'sustained' ? 300000 : 120000;
   const configuredTimeout = declaredTimeout?.value;
   assert.ok(
@@ -79,7 +79,12 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
     'A custom profile budget requires explicit process-tree supervision',
   );
   const profileTimeoutMs = configuredTimeout === undefined ? 30000 : configuredTimeout;
-  const supervisedMeasurement = superviseProcessTree === true && args[0] === '--smoke';
+  assert.ok(
+    !sustainedPlan?.measured || superviseProcessTree !== true || profileTimeoutMs === 300000,
+    'Checked windows require the full supervised duration budget',
+  );
+  const supervisedMeasurement =
+    superviseProcessTree === true && (args[0] === '--smoke' || Boolean(sustainedPlan));
   assert.ok(
     !supervisedMeasurement || definition.trustAnchorFile === undefined,
     'Supervised comparison does not support trustAnchorFile',
@@ -150,13 +155,39 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
       if (supervise) {
         const { message, resource } = await supervise(
           definition.worker,
-          { mode, fixture, measure: true, endpoint },
+          {
+            mode,
+            fixture,
+            measure: true,
+            endpoint,
+            ...(sustainedPlan
+              ? { sustained: { ...sustainedPlan, directory: profileDirectory } }
+              : {}),
+          },
           {
             timeoutMs: profileTimeoutMs,
             profile: resourceProfile,
             ...(resourceProfile === 'sustained' ? { sampleIntervalMs: 50 } : {}),
           },
         );
+        if (sustainedPlan) {
+          const lifecycle =
+            JSON.stringify(
+              {
+                resource,
+                workerReportedOk: message?.ok === true,
+                validation: 'UNVERIFIED',
+                releaseGate: false,
+              },
+              null,
+              2,
+            ) + '\n';
+          for (const value of privacyValues) assert.equal(lifecycle.includes(value), false);
+          await writeFile(resolve(profileDirectory, 'lifecycle-observations.json'), lifecycle, {
+            mode: 0o600,
+            flag: 'wx',
+          });
+        }
         assert.equal(message?.ok, true, 'The supervised comparison workload failed');
         assert.equal(resource.scope, 'whole-supervised-lifecycle');
         assert.equal(resource.allChildrenWaited, true);
