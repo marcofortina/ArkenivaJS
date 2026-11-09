@@ -12,7 +12,23 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDnsService } from '@arkenivajs/dns';
 import { startDnsFixture } from '../../../examples/dns/dist/fixture.js';
-import { nativeDns, dnsSettings, verifyDns } from '../dns-workload.mjs';
+import {
+  nativeDns,
+  dnsSettings,
+  verifyDns,
+  dnsOperations,
+  dnsWorkload,
+  dnsResultValidator,
+} from '../dns-workload.mjs';
+
+test('DNS result checks reject absent records, altered shapes and undeclared operations', () => {
+  for (const operation of dnsOperations) {
+    const check = dnsResultValidator(operation);
+    for (const invalid of [undefined, null, [], [{ unexpected: true }]])
+      assert.throws(() => check(invalid));
+  }
+  assert.throws(() => dnsResultValidator('unknown'));
+});
 
 test('Native and public DNS execute all eleven actual record families, OS lookup and PTR without global resolver changes', async () => {
   const before = dns.getServers(),
@@ -22,11 +38,14 @@ test('Native and public DNS execute all eleven actual record families, OS lookup
     for (const client of [nativeDns(fixture), createDnsService(dnsSettings(fixture))]) {
       try {
         assert.equal((await verifyDns(client, fixture)).checkedRecordFamilies, 11);
+        const workload = dnsWorkload(client, fixture);
+        for (const operation of dnsOperations)
+          dnsResultValidator(operation)(await workload[operation]());
       } finally {
         await client.close();
       }
     }
-    assert.equal(authority.requests, 24);
+    assert.equal(authority.requests, 48);
     assert.deepEqual(dns.getServers(), before);
   } finally {
     await authority.close();

@@ -4,7 +4,14 @@
 import { runPureWorker } from './pure-worker.mjs';
 import assert from 'node:assert/strict';
 import dns from 'node:dns/promises';
-import { nativeDns, dnsSettings, dnsWorkload, verifyDns } from './dns-workload.mjs';
+import {
+  nativeDns,
+  dnsSettings,
+  dnsWorkload,
+  verifyDns,
+  dnsOperations,
+  dnsResultValidator,
+} from './dns-workload.mjs';
 const originalResolvers = dns.getServers();
 process.once('beforeExit', () => assert.deepEqual(dns.getServers(), originalResolvers));
 runPureWorker({
@@ -24,5 +31,7 @@ runPureWorker({
     return { ...result, globalResolversUnchanged: true };
   },
   workload: dnsWorkload,
+  sustainedOperations: dnsOperations,
+  validateSample: dnsResultValidator,
   close: (service) => service?.close(),
 });

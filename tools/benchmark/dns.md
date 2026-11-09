@@ -32,3 +32,37 @@ checks its global Node resolver settings before completion and exit.
 These short runs always set `releaseGate:false`. They are controlled protocol
 and measurement-tool checks, not Internet DNS performance, confidence intervals,
 production overhead budgets, DNSSEC, repeated campaigns or soak acceptance.
+
+## Explicit checked DNS windows
+
+```sh
+node tools/benchmark/dns.mjs --sustained-smoke --operation resolveA --rate 5 --batch 1 --output /private/dns-window-smoke
+node tools/benchmark/dns.mjs --sustained-measure --operation resolveA --rate 5 --batch 1 --output /private/dns-window-duration
+```
+
+Choose one of the fourteen existing operations. Rates range from 1 to 20
+offers/second and the batch must contain exactly one call. The short mode
+uses one-second warmup and two-second steady phases; the duration mode
+requires 60 and 180 seconds respectively for each of four profiles.
+Every actual returned record must match the fixed authority corpus,
+including TTLs, TXT segmentation and shaped record fields. Result checks
+remain outside the single-call batch timer and inside end-to-end admission
+and process resource observations. No response values enter observations.
+
+The coordinator captures the actual authority packet count before the final
+comparison report is accepted. The separate protocol checkpoint remains
+`UNVERIFIED`, including when its counter check fails. A selected `resolve*`
+operation uses a fresh name per call, so its exact expected authority count
+is 48 preflight packets plus the completed warmup and steady calls across
+all four profiles. Unexpected packets, missed offers, invalid records,
+export failures and resolver-global changes reject the run.
+
+`lookupOs` uses a literal local address; `resolverNames` performs no wire
+query. Reverse names cycle through reserved addresses and can exercise the
+framework cache, so reverse packet counts remain observed rather than
+equated to the number of method calls. The authority's CPU, memory and
+kernel/network byte overhead are excluded from worker resource observations.
+Reports distinguish batch latency from calibrated individual-call tails.
+Duration reports declare `CONTROLLED_MEASUREMENT`; neither mode establishes
+capacity, calibrated overhead or release acceptance. Five repetitions and
+the hour soak never start implicitly.

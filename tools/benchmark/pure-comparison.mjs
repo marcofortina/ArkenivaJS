@@ -18,6 +18,14 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
     definition && typeof definition === 'object' && !types.isProxy(definition),
     'The comparison definition must be trusted data',
   );
+  const completion = Object.getOwnPropertyDescriptor(definition, 'verifyCompletion');
+  assert.ok(
+    !completion ||
+      ('value' in completion &&
+        (completion.value === undefined || typeof completion.value === 'function')),
+    'Comparison completion verification must be a captured function',
+  );
+  const verifyCompletion = completion?.value;
   const sustainedSelection = ['--sustained-smoke', '--sustained-measure'].includes(args[0]);
   let sustainedPlan;
   if (sustainedSelection) {
@@ -280,6 +288,13 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
       });
     }
     assert.equal(rejectedExports, 0, 'The comparison collector rejected an export');
+    if (verifyCompletion) {
+      const accepted = await verifyCompletion(Object.freeze([...records]));
+      assert.ok(
+        accepted === undefined || accepted === true,
+        'A comparison completion check rejected the observed work',
+      );
+    }
     const sourceFilesSha256 = {};
     const sourceDigest = async (name) => {
       const captured = await captureFile(

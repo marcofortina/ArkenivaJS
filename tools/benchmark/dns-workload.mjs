@@ -84,8 +84,8 @@ export function dnsWorkload(service, fixture) {
   });
 }
 
-export async function verifyDns(service, fixture) {
-  const expected = {
+function dnsExpectedRecords() {
+  return {
     A: [{ address: '192.0.2.11', ttlSeconds: 30 }],
     AAAA: [{ address: '2001:db8::1', ttlSeconds: 30 }],
     CNAME: [{ hostname: 'target.internal.test' }],
@@ -117,6 +117,10 @@ export async function verifyDns(service, fixture) {
       },
     ],
   };
+}
+
+export async function verifyDns(service, fixture) {
+  const expected = dnsExpectedRecords();
   for (const type of dnsTypes)
     assert.deepEqual(await service.resolve({ hostname: fixture.hostname, type }), expected[type]);
   assert.deepEqual(await service.lookup('127.0.0.1', { family: 4, all: true }), [
@@ -125,4 +129,26 @@ export async function verifyDns(service, fixture) {
   assert.deepEqual(await service.reverse('192.0.2.25'), ['ptr.internal.test']);
   assert.deepEqual(service.getResolvers(), ['lab']);
   return { checkedRecordFamilies: dnsTypes.length, osLookupAndReverse: true, resolverNames: true };
+}
+
+/** Declare the same fixed corpus to the coordinator and each owned worker. */
+export const dnsOperations = Object.freeze([
+  ...dnsTypes.map((type) => 'resolve' + type),
+  'lookupOs',
+  'reverse',
+  'resolverNames',
+]);
+
+/** Consume each wire result without adding query names or answers to observations. */
+export function dnsResultValidator(operation) {
+  assert.ok(dnsOperations.includes(operation));
+  const type = dnsTypes.find((type) => 'resolve' + type === operation),
+    expected = type
+      ? dnsExpectedRecords()[type]
+      : operation === 'lookupOs'
+        ? [{ address: '127.0.0.1', family: 4 }]
+        : operation === 'reverse'
+          ? ['ptr.internal.test']
+          : ['lab'];
+  return (value) => assert.deepEqual(value, expected);
 }
