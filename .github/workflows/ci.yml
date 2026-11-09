@@ -800,6 +800,10 @@ jobs:
       - run: pnpm coverage:redis
       - name: Verify four portable Redis profiles and actual native server state
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:redis
+      - name: Verify every offered Redis ephemeral roundtrip and native cleanup
+        env:
+          ARKENIVA_REDIS_BENCHMARK_DISPOSABLE: '1'
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:redis-sustained
       - name: Verify realtime shared Redis delivery across independent processes
         run: pnpm --filter @arkenivajs/realtime test:integration:redis
       - run: pnpm --filter @arkenivajs/example-redis test:integration

@@ -4,6 +4,7 @@
 import { COMPONENTS } from '@arkenivajs/core';
 import { redisPlugin } from '@arkenivajs/database-redis';
 import { runPureWorker } from './pure-worker.mjs';
+import { prepareRedisWindow, redisWindowOperations } from './redis-window-workload.mjs';
 import {
   redisConnection,
   cleanupRedis,
@@ -14,7 +15,10 @@ import {
 } from './redis-workload.mjs';
 
 const key = Symbol('redis-comparison');
+let active;
 runPureWorker({
+  sustainedOperations: redisWindowOperations,
+  validateSample: (operation) => active.validate(operation),
   name: 'redis',
   retainRawSamples: true,
   asynchronous: true,
@@ -44,13 +48,29 @@ runPureWorker({
           });
         },
         async close(context) {
-          await cleanupRedis(context.require(key), fixture);
+          try {
+            await active?.close();
+          } finally {
+            await cleanupRedis(context.require(key), fixture);
+          }
         },
       },
     };
   },
-  verify: verifyRedis,
-  workload: redisWorkload,
-  complete: completeRedis,
-  close: (service) => service.close(),
+  async verify(service, fixture) {
+    const result = await verifyRedis(service, fixture);
+    if (fixture.checkedWindow) active = await prepareRedisWindow(service, fixture);
+    return result;
+  },
+  workload: (service, fixture) =>
+    fixture.checkedWindow ? active.workload : redisWorkload(service, fixture),
+  complete: (service, state) =>
+    state.fixture.checkedWindow ? active.complete(state.records) : completeRedis(service, state),
+  close: async (service) => {
+    try {
+      await active?.close();
+    } finally {
+      await service.close();
+    }
+  },
 });

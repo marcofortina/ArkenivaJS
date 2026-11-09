@@ -38,3 +38,33 @@ cancellation or lifecycle policy. Both modes retain `releaseGate: false`.
 Dedicated-runner budgets, five paired repetitions and a one-hour soak remain
 separate acceptance work. The Redis CI job also tests wrong-SAN rejection in
 the native path and through the framework comparison.
+
+## Checked ephemeral portable roundtrips
+
+The checked scenario `roundtrip-ephemeral-keys` uses two additional private keys
+per profile. Every fixed offer awaits four confirmed portable operations: SET
+of the original marker with a 30-second TTL, exact GET, INCRBY of a fresh key
+returning one, and DEL of both keys returning two. Both keys are absent before
+admission and after each roundtrip. This is a separate corpus from the legacy
+cumulative-counter smoke, whose data, TTL and 100/20 callback path are unchanged.
+No legacy counter TTL is extended, renewed or reset to permit longer windows.
+
+```sh
+ARKENIVA_REDIS_BENCHMARK_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation redis --sustained-smoke --operation roundtrip-ephemeral-keys --rate 5 --batch 1 --output /private/redis-window
+```
+
+Functional warmup/steady phases last one/two seconds. `--sustained-measure` uses
+strict 60/180-second phases with STANDARD/DETAILED sampling .1/1. At most 4800
+sequential callbacks are admitted. Changed values, wrong outcomes, unmatched
+validation or malformed counts reject completion. Closure stops further steps,
+awaits actual held work and deletes only the two preverified owned keys; it does
+not claim rollback of acknowledged commands.
+
+Native completion reads check both ephemeral keys absent. Before final reporting
+the parent independently checks all six declared keys absent after worker
+retirement. Startup refusal preserves preexisting data. Original UTF8/BOM, NX,
+TTL/expiry, counter and PubSub controls remain untimed. Whole supervised worker
+retirement is required. Portable operation counts do not describe internal Lua
+or wire-command counts. Parent/server resources, cumulative-counter equivalence,
+complete policy parity, calibrated budgets, five repetitions and one-hour soak
+remain separate acceptance work.
