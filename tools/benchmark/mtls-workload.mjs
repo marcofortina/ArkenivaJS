@@ -124,23 +124,25 @@ export async function verifyMtls(service, fixture) {
       mtlsPolicy(fixture),
     );
     assert.deepEqual([...identity.uriSans], ['spiffe://fixture/server']);
-    const request = session.request({ ':method': 'GET', ':path': '/exchange' });
+    const deadline = AbortSignal.timeout(3000),
+      request = session.request({ ':method': 'GET', ':path': '/exchange' }, { signal: deadline });
     request.setTimeout(3000, () =>
       request.destroy(new Error('The owned mTLS exchange exceeded its deadline')),
     );
-    const headers = once(request, 'response');
-    let body = '';
+    const headers = once(request, 'response', { signal: deadline });
     request.setEncoding('utf8');
-    request.on('data', (chunk) => {
-      body += chunk;
-      assert.ok(body.length <= 4096);
-    });
-    const ended = once(request, 'end');
+    const body = (async () => {
+      let value = '';
+      for await (const chunk of request) {
+        value += chunk;
+        assert.ok(value.length <= 4096);
+      }
+      return value;
+    })();
     request.end();
-    const [response] = await headers;
+    const [[response], received] = await Promise.all([headers, body]);
     assert.equal(response[':status'], 200);
-    await ended;
-    assert.equal(body, fixture.marker);
+    assert.equal(received, fixture.marker);
     return {
       actualMutualTlsHandshake: true,
       negotiatedHttp2: true,

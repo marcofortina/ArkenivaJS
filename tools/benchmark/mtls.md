@@ -62,3 +62,42 @@ there is no complete process-tree resource parity claim. The existing30-second
 profile controller limit remains unchanged. Reports retain `releaseGate: false`;
 calibrated budgets, full matched-load campaigns, five repetitions and the
 one-hour soak remain separate work.
+
+## Checked fresh TLS offer windows
+
+The explicitly disposable runner supports `--sustained-smoke` and
+`--sustained-measure`, with `--operation freshHandshake`, a canonical integer
+`--rate`, `--batch 1` and a fresh absolute external `--output` directory. The
+functional probe uses one warmup second and two steady seconds; the controlled
+window uses 60 warmup seconds and 180 steady seconds per profile.
+
+Every offer reuses the existing real exchange: prepare native/public credentials,
+open a fresh non-resumed TLS 1.3 mutual connection, negotiate HTTP/2, verify actual
+socket-derived peers through independent OpenSSL chain/purpose/CRL checks for
+both roles, read the exact authorized response and await physical session close.
+Each callback and outer result validator checks the complete result. Numeric
+accounting replaces a growing result list and permits at most 4800 checked calls
+per profile. The legacy 120-callback smoke and 128-result bound remain unchanged.
+
+The independent parent requires the exact expected request, client/server peer
+verification and fresh-session counts, one stream per session, no resumption and
+no rejected sessions or failed application requests. A checked campaign permits
+at most 19204 sessions, including four verification handshakes. Excess attempts
+remain explicit failures. Owned sessions/provider work must settle and listeners
+and private PKI retire before the final report. STANDARD and DETAILED use trace
+sampling ratios 0.1 and 1. Existing trust, revocation and request deadlines and
+active-session/provider admission bounds remain unchanged.
+
+Supervised worker lifecycle resources include the owned Node bridge, worker and
+waited descendants. Parent HTTP/2 server, private trust provider and its native
+OpenSSL descendants remain outside that process tree and explicitly unknown.
+These windows do not isolate handshake latency or establish full resource/policy
+equivalence. The short five-offer-per-second probe checks 60 exchanges plus four
+verification sessions and 128 independent peer checks across four profiles.
+Calibrated overhead, production provider equivalence, repeated trials and soak
+acceptance remain separate.
+
+Header waits and bounded response consumption share the existing three-second
+request deadline. A stream closed before response headers must reject and retire
+the owning session; it must not leave an unresolved response promise. The actual
+excess-session rejection test exercises this path alongside healthy exchanges.

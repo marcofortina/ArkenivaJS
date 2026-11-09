@@ -8,8 +8,20 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { fixture as pkiFixture } from '../../packages/security-mtls/dist-test/fixture.js';
 
 /** The parent owns actual key material, HTTP/2 mutual TLS and independent OpenSSL path/CRL checks. */
-export async function startMtlsFixture(sampleHandshakes = false) {
+export async function startMtlsFixture(
+  sampleHandshakes = false,
+  { checkedWindow = false, exchangesPerProfile } = {},
+) {
   assert.equal(typeof sampleHandshakes, 'boolean');
+  if (checkedWindow) {
+    assert.equal(sampleHandshakes, true);
+    assert.ok(
+      Number.isSafeInteger(exchangesPerProfile) &&
+        exchangesPerProfile >= 1 &&
+        exchangesPerProfile <= 4801,
+    );
+  }
+  const expectedSampledSessions = checkedWindow ? 4 * exchangesPerProfile : 484;
   const pki = await pkiFixture(),
     material = pki.materials.get('server');
   const bearer = randomBytes(32).toString('base64url'),
@@ -24,6 +36,8 @@ export async function startMtlsFixture(sampleHandshakes = false) {
     clientPeerChecks: 0,
     freshSessions: 0,
     resumedSessions: 0,
+    rejectedSessions: 0,
+    failedApplicationRequests: 0,
   };
   const policy = (role) => ({
     trustRootsRef: 'fixture',
@@ -41,6 +55,7 @@ export async function startMtlsFixture(sampleHandshakes = false) {
   });
   server.on('session', (session) => {
     if (sessions.size >= 4) {
+      if (checkedWindow) counts.rejectedSessions++;
       session.destroy();
       return;
     }
@@ -50,6 +65,8 @@ export async function startMtlsFixture(sampleHandshakes = false) {
     session.on('error', () => undefined);
     let verification;
     verification = (async () => {
+      if (checkedWindow)
+        assert.ok(counts.freshSessions + counts.resumedSessions < expectedSampledSessions);
       assert.equal(session.socket.authorized, true);
       assert.equal(session.socket.alpnProtocol, 'h2');
       assert.equal(session.socket.getProtocol(), 'TLSv1.3');
@@ -68,7 +85,10 @@ export async function startMtlsFixture(sampleHandshakes = false) {
       counts.serverPeerChecks++;
       return true;
     })()
-      .catch(() => false)
+      .catch(() => {
+        if (checkedWindow) counts.rejectedSessions++;
+        return false;
+      })
       .finally(() => work.delete(verification));
     work.add(verification);
     admitted.set(session, verification);
@@ -85,7 +105,10 @@ export async function startMtlsFixture(sampleHandshakes = false) {
       stream.respond({ ':status': 200, 'content-type': 'application/octet-stream' });
       stream.end(marker);
     })()
-      .catch(() => stream.close())
+      .catch(() => {
+        if (checkedWindow) counts.failedApplicationRequests++;
+        stream.close();
+      })
       .finally(() => work.delete(task));
     work.add(task);
   });
@@ -125,28 +148,30 @@ export async function startMtlsFixture(sampleHandshakes = false) {
       .finally(() => work.delete(task));
     work.add(task);
   });
-  const close = async () => {
-    try {
-      bridge.closeAllConnections();
-      const closed = [...sessions].map(
-        (session) =>
-          new Promise((done) => {
-            session.once('close', done);
-            session.destroy();
-          }),
-      );
-      await Promise.all([
-        new Promise((done) => bridge.close(done)),
-        new Promise((done) => server.close(done)),
-        ...closed,
-      ]);
-      await Promise.allSettled([...work]);
-      assert.equal(sessions.size, 0);
-      assert.equal(work.size, 0);
-    } finally {
-      await pki.close();
-    }
-  };
+  let closing;
+  const close = () =>
+    (closing ??= (async () => {
+      try {
+        bridge.closeAllConnections();
+        const closed = [...sessions].map(
+          (session) =>
+            new Promise((done) => {
+              session.once('close', done);
+              session.destroy();
+            }),
+        );
+        await Promise.all([
+          new Promise((done) => bridge.close(done)),
+          new Promise((done) => server.close(done)),
+          ...closed,
+        ]);
+        await Promise.allSettled([...work]);
+        assert.equal(sessions.size, 0);
+        assert.equal(work.size, 0);
+      } finally {
+        await pki.close();
+      }
+    })());
   try {
     for (const listener of [server, bridge])
       await new Promise((done, reject) => {
@@ -168,6 +193,7 @@ export async function startMtlsFixture(sampleHandshakes = false) {
         profile: JSON.stringify(pki.profiles.client),
         material: JSON.stringify(encoded),
         foreignCa: Buffer.from(pki.foreign).toString('base64'),
+        ...(checkedWindow ? { checkedWindow: true } : {}),
       },
       privacyValues: [
         ...encoded.ca,
@@ -180,17 +206,27 @@ export async function startMtlsFixture(sampleHandshakes = false) {
       close,
       unavailable: (value) => pki.unavailable(value),
       revokeServer: () => pki.revoke('server'),
+      async quiescent() {
+        for (let attempt = 0; attempt < 100 && (sessions.size || work.size); attempt++)
+          await new Promise((done) => setTimeout(done, 5));
+        assert.equal(sessions.size, 0);
+        assert.equal(work.size, 0);
+      },
       observations: () => ({
         applicationRequests: counts.applicationRequests,
         serverPeerChecks: counts.serverPeerChecks,
         clientPeerChecks: counts.clientPeerChecks,
       }),
       verify(profiles) {
+        if (checkedWindow) {
+          assert.equal(counts.rejectedSessions, 0);
+          assert.equal(counts.failedApplicationRequests, 0);
+        }
         assert.equal(counts.applicationRequests, profiles);
         assert.equal(counts.clientPeerChecks, profiles);
         assert.ok(counts.serverPeerChecks >= profiles);
         if (sampleHandshakes) {
-          assert.equal(profiles, 484);
+          assert.equal(profiles, expectedSampledSessions);
           assert.equal(counts.serverPeerChecks, profiles);
           assert.equal(counts.freshSessions, profiles);
           assert.equal(counts.resumedSessions, 0);
@@ -201,6 +237,12 @@ export async function startMtlsFixture(sampleHandshakes = false) {
           actualAuthorizedHttp2Requests: counts.applicationRequests,
           actualClientPeerCrlChecks: counts.clientPeerChecks,
           actualServerPeerCrlChecks: counts.serverPeerChecks,
+          ...(checkedWindow
+            ? {
+                rejectedSessions: counts.rejectedSessions,
+                failedApplicationRequests: counts.failedApplicationRequests,
+              }
+            : {}),
           ...(sampleHandshakes
             ? {
                 independentlyObservedFreshTls13Sessions: counts.freshSessions,

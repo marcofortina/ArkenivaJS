@@ -104,6 +104,7 @@
     "test:integration:codes": "node --test test/codes-smoke.integration.test.mjs",
     "test:integration:compression": "node --test --test-concurrency=1 test/compression-smoke.integration.test.mjs test/compression-sustained.integration.test.mjs",
     "test:integration:pdf": "node --test --test-concurrency=1 test/pdf-smoke.integration.test.mjs test/pdf-sustained.integration.test.mjs",
+    "test:integration:mtls-sustained": "node --test test/mtls-sustained.integration.test.mjs",
     "test:integration:mtls": "node --test test/mtls-workload.unit.test.mjs",
     "test:integration:socket": "node --test test/socket-smoke.integration.test.mjs",
     "test:integration:proxy": "node --test test/proxy-workload.unit.test.mjs",

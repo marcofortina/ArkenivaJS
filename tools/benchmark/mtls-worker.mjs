@@ -3,6 +3,7 @@
 
 import { mtlsPlugin, MTLS_CAPABILITY } from '@arkenivajs/security-mtls';
 import { runPureWorker } from './pure-worker.mjs';
+import { mtlsWindowOperations, mtlsWindowWorkload } from './mtls-window-workload.mjs';
 import {
   mtlsSettings,
   nativeMtls,
@@ -13,17 +14,20 @@ import {
 } from './mtls-workload.mjs';
 
 const sampling = new WeakMap();
+let activeSampling;
 
 runPureWorker({
   name: 'mtls',
+  sustainedOperations: mtlsWindowOperations,
+  validateSample: (operation) => activeSampling.validate(operation),
   native: nativeMtls,
   framework: (fixture) => ({ plugin: mtlsPlugin(mtlsSettings(fixture)), key: MTLS_CAPABILITY }),
   async verify(service, fixture) {
     const result = await verifyMtls(service, fixture);
-    sampling.set(
-      service,
-      createMtlsSampling(() => verifyMtls(service, fixture)),
+    activeSampling = (fixture.checkedWindow ? mtlsWindowWorkload : createMtlsSampling)(() =>
+      verifyMtls(service, fixture),
     );
+    sampling.set(service, activeSampling);
     return result;
   },
   asynchronous: true,
