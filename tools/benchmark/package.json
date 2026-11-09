@@ -71,6 +71,7 @@
     "test:integration:oauth": "node --test test/oauth-workload.integration.test.mjs",
     "test:integration:ldap": "node --test test/ldap-workload.integration.test.mjs",
     "test:integration:webhooks": "node --test test/webhooks-workload.integration.test.mjs",
+    "test:integration:cache-sustained": "node --test test/cache-sustained.integration.test.mjs",
     "test:integration:cache": "node --test test/cache-workload.integration.test.mjs",
     "diagnostics": "node diagnostics.mjs",
     "time": "node time.mjs",

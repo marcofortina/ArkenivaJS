@@ -41,3 +41,40 @@ five paired repetitions and a one-hour soak remain separate acceptance work.
 The Redis integration CI job runs `test:integration:cache` on all supported Node
 lines. It validates both bounded harness modes and a healthy wrong-SAN endpoint;
 those tests verify execution and TLS rejection, without accepting timing budgets.
+
+## Checked fixed-offer cache windows
+
+Use the existing explicitly disposable Redis fixture with its private
+`ARKENIVA_REDIS_URL` and verified CA. Select one acknowledged set/get/delete
+roundtrip per offer and a fresh external absolute report directory:
+
+```sh
+node tools/benchmark/cache.mjs --sustained-smoke --operation roundtrip \
+  --rate 5 --batch 1 --output /absolute/external/cache-window-probe
+
+node tools/benchmark/cache.mjs --sustained-measure --operation roundtrip \
+  --rate 5 --batch 1 --output /absolute/external/cache-window-trial
+```
+
+The disposable marker `ARKENIVA_REDIS_DISPOSABLE=1` is mandatory. The probe
+uses one second of warmup and two seconds of steady work; the single
+controlled trial uses 60/180 seconds per isolated profile. Rates are integers
+from 1 to 20 and batch size is one. Each callback reuses the existing native
+Redis/Ajv or public cache workload with the original versioned JSON envelope
+and 30-second TTL. It awaits set, checks the exact decoded get result and
+requires an acknowledged successful deletion. Every completed result must
+also pass the outer validation counter.
+
+Before completion, the actual native connection must remain ready and all
+four owned key slots must independently read back as absent. These four
+readbacks are outside the inner callback latency. Counters reconcile warmup,
+steady, completed and validated calls without retaining private results.
+STANDARD/DETAILED sampling is .1/1. Legacy verification and smoke remain
+unchanged, including actual expiry, corrupt-state preservation and wrong-SAN
+TLS rejection controls.
+
+Inner timings include actual acknowledged Redis calls and decoded-result
+checks. Whole worker/supervised lifecycle resources exclude Redis server
+CPU/memory. The fixed valid corpus does not establish complete policy or
+resource equivalence, tenant or multi-pod behavior, calibrated capacity or
+overhead, repeated campaigns, soak acceptance or release readiness.

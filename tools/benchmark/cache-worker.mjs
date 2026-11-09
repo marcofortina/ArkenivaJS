@@ -5,6 +5,7 @@ import { COMPONENTS } from '@arkenivajs/core';
 import { redisPlugin } from '@arkenivajs/database-redis';
 import { cachePlugin } from '@arkenivajs/cache';
 import { runPureWorker } from './pure-worker.mjs';
+import { cacheWindowOperations, cacheWindowWorkload } from './cache-window-workload.mjs';
 import {
   cacheKeys,
   cacheConnection,
@@ -14,8 +15,11 @@ import {
 } from './cache-workload.mjs';
 
 const key = Symbol('cache-comparison');
+let active;
 runPureWorker({
   name: 'cache',
+  sustainedOperations: cacheWindowOperations,
+  validateSample: (operation) => active.validate(operation),
   retainRawSamples: true,
   asynchronous: true,
   iterations: 100,
@@ -52,6 +56,14 @@ runPureWorker({
     };
   },
   verify: verifyCache,
-  workload: cacheWorkload,
+  workload(service, fixture) {
+    if (fixture.checkedWindow) {
+      active = cacheWindowWorkload(service, fixture);
+      return active.workload;
+    }
+    return cacheWorkload(service, fixture);
+  },
+  complete: (_service, state) =>
+    state.fixture?.checkedWindow ? active.complete(state.records) : undefined,
   close: (service) => service.close(),
 });
