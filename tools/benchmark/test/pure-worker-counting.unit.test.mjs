@@ -97,6 +97,7 @@ test(
         const measured = operation === '--smoke',
           expectedNames = [
             'pure-comparison.mjs',
+            'pure-collector.mjs',
             ...(measured
               ? [
                   'pure-worker.mjs',

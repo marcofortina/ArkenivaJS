@@ -424,3 +424,14 @@ raw inner and complete offered-call timings, checked counts and private
 they must not be described as operation-only resources. Checkers must use the
 controlled input bounds and the worker's finite lifetime; no release gate or
 calibrated throughput claim is inferred from enabling this option.
+
+A failure after the owned collector starts retains
+`collector-rejection-observations.json`, with numeric accepted-body, byte and
+rejection counts captured at the failure boundary and fixed rejection stages.
+The stages distinguish path, method, body reading, per-request capacity,
+aggregate capacity, JSON parsing, privacy and response delivery. The existing
+1 MiB request and 4 MiB aggregate limits remain mandatory. Payloads, private
+matching values, request targets and exception text are excluded. Checkpoints
+remain `UNVERIFIED` with `releaseGate: false`; a missing successful report or
+nonzero exporter quality counter still fails the comparison. Checkpoint writes
+are exclusive, and a persistence error preserves the primary failure.

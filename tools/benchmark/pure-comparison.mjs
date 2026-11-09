@@ -3,7 +3,6 @@
 
 import assert from 'node:assert/strict';
 import { fork, execFileSync } from 'node:child_process';
-import { createServer } from 'node:http';
 import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import { arch, cpus, platform, release } from 'node:os';
 import { basename, dirname, resolve, sep } from 'node:path';
@@ -12,6 +11,7 @@ import { types } from 'node:util';
 import { createHash } from 'node:crypto';
 import { captureFile } from '../../scripts/file-capture.mjs';
 import { runOrder } from './http-analysis.mjs';
+import { createPureCollector } from './pure-collector.mjs';
 
 export async function runPureComparison(definition, args = process.argv.slice(2)) {
   assert.ok(
@@ -120,35 +120,8 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
     privacyValues = definition.privacyValues;
   assert.ok(privacyValues.every((value) => typeof value === 'string' && value.length > 0));
   const records = [];
-  let active,
-    receivedBodies = 0,
-    totalBytes = 0,
-    rejectedExports = 0;
-  const collector = createServer((request, response) => {
-    void (async () => {
-      assert.ok(['/v1/metrics', '/v1/traces'].includes(request.url));
-      assert.equal(request.method, 'POST');
-      const chunks = [];
-      let bytes = 0;
-      for await (const chunk of request) {
-        bytes += chunk.length;
-        totalBytes += chunk.length;
-        assert.ok(
-          bytes <= 1048576 && totalBytes <= 4194304,
-          'The owned collector capacity is exceeded',
-        );
-        chunks.push(chunk);
-      }
-      const encoded = JSON.stringify(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-      for (const value of privacyValues)
-        assert.equal(encoded.includes(value), false, 'Input data reached telemetry');
-      receivedBodies++;
-      response.writeHead(200, { 'content-type': 'application/json' }).end('{}');
-    })().catch(() => {
-      rejectedExports++;
-      response.writeHead(500).end();
-    });
-  });
+  let active;
+  const { server: collector, snapshot: collectorSnapshot } = createPureCollector(privacyValues);
   await new Promise((done, reject) => {
     collector.once('error', reject);
     collector.listen(0, '127.0.0.1', done);
@@ -340,7 +313,11 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
           result.records.some((record) => record.sampleCount > 0),
       });
     }
-    assert.equal(rejectedExports, 0, 'The comparison collector rejected an export');
+    assert.equal(
+      collectorSnapshot().rejectedExports,
+      0,
+      'The comparison collector rejected an export',
+    );
     if (verifyCompletion) {
       const accepted = await verifyCompletion(Object.freeze([...records]));
       assert.ok(
@@ -363,6 +340,8 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
     };
     sourceFilesSha256['tools/benchmark/pure-comparison.mjs'] =
       await sourceDigest('pure-comparison.mjs');
+    sourceFilesSha256['tools/benchmark/pure-collector.mjs'] =
+      await sourceDigest('pure-collector.mjs');
     // Only workers actually using the shared measured collector declare these source inputs.
     for (const row of records)
       for (const [name, digest] of Object.entries(row.resourceSourceFilesSha256 ?? {})) {
@@ -444,7 +423,11 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
       limitations:
         definition.limitations ??
         'Local microcomparison with timer overhead; no entropy guarantee, distributed ordering guarantee, confidence interval, release budget, five repetitions or soak claim.',
-      collector: { receivedBodies, totalBytes, [definition.privacyField]: 0 },
+      collector: {
+        receivedBodies: collectorSnapshot().receivedBodies,
+        totalBytes: collectorSnapshot().totalBytes,
+        [definition.privacyField]: 0,
+      },
       records,
     };
     const encoded = JSON.stringify(report, null, 2) + '\n';
@@ -462,6 +445,25 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
       }),
     );
     return report;
+  } catch (error) {
+    try {
+      await writeFile(
+        resolve(directory, 'collector-rejection-observations.json'),
+        JSON.stringify(
+          { collector: collectorSnapshot(), validation: 'UNVERIFIED', releaseGate: false },
+          null,
+          2,
+        ) + '\n',
+        { mode: 0o600, flag: 'wx' },
+      );
+    } catch (checkpointError) {
+      throw new AggregateError(
+        [error, checkpointError],
+        'The comparison and its collector checkpoint failed',
+        { cause: checkpointError },
+      );
+    }
+    throw error;
   } finally {
     if (active) {
       const child = active;
