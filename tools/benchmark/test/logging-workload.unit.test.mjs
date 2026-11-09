@@ -84,3 +84,41 @@ test(
     }
   },
 );
+
+test('Checked offers require actual destination writes and redact each observed row', async () => {
+  for (const mode of ['native', 'framework']) {
+    const adapter = createLoggingAdapter(),
+      logger =
+        mode === 'native'
+          ? adapter.native(loggingFixture)
+          : createLogger({
+              service: { name: 'logging-comparison', version: '1.0.0', environment: 'test' },
+              ...(await adapter.framework(loggingFixture)).loggingOptions,
+            });
+    try {
+      await adapter.verify(logger, loggingFixture);
+      const work = adapter.workload(logger, loggingFixture);
+      for (const operation of ['info', 'childInfo']) {
+        const check = adapter.validateSample(operation, loggingFixture);
+        for (let index = 0; index < 3; index++) check(work[operation]());
+        assert.throws(() => check(undefined));
+      }
+      const check = adapter.validateSample('info', loggingFixture);
+      logger.setLevel('warn');
+      assert.throws(() => check(work.info()));
+      logger.setLevel('info');
+      assert.throws(() => adapter.validateSample('unknown', loggingFixture));
+      const wrongBinding = adapter.validateSample('info', loggingFixture);
+      assert.throws(() => wrongBinding(work.childInfo()));
+      const records = [{ helperCalls: 7, warmupHelperCalls: 0, loadProfile: {} }];
+      assert.equal((await adapter.complete(logger, { records })).rowsWritten, 9);
+      await assert.rejects(
+        adapter.complete(logger, {
+          records: [{ helperCalls: 6, warmupHelperCalls: 0, loadProfile: {} }],
+        }),
+      );
+    } finally {
+      await logger.close();
+    }
+  }
+});

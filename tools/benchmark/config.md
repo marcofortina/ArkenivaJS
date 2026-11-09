@@ -32,3 +32,33 @@ paths, preflight coordination, audit policy or general nested reload semantics.
 Those framework guarantees remain additional work and retain their runtime tests.
 No security-policy equivalence, loading benchmark, release budget, five-repeat
 campaign or one-hour soak evidence is claimed.
+
+## Explicit checked windows
+
+Choose one operation and a fresh private absolute report directory:
+
+```sh
+pnpm --filter @arkenivajs/benchmark-foundation config --sustained-smoke --operation reload --rate 5 --batch 1 --output /private/config-window
+```
+
+The short functional trial uses one second of warmup and two seconds of steady
+work per profile. `--sustained-measure` selects one controlled 60/180-second
+trial. Rates are integers from 1 to 20 offers per second. Four fresh process
+profiles run sequentially with the existing native/public/SDK implementations;
+standard sampling is 0.1 and detailed sampling is 1. All actual returned values
+are checked outside the inner operation timer. Complete offered-call samples
+also include result validation and scheduling ownership.
+
+Private numeric phase files retain `validation: UNVERIFIED` before acceptance.
+Errors, pending work and scheduling or saturation drops reject the trial.
+Single-trial observations do not establish calibrated capacity, production
+resource overhead, repeated-run variance, individual-call tails or release
+acceptance. Original `--verify` and `--smoke` remain available.
+
+Select `get`, `require`, `has`, `snapshot` or `reload`. Read operations permit
+batches of 1 to 256 actual calls. Reload requires batch 1 and reads the committed
+count after each awaited reload; readback is included in both baseline and
+framework operation timing. A failed reload cannot produce successful readback.
+Alternating values are verified across warmup and steady phases. Snapshot
+values must match the immutable fixed corpus; reports retain no configuration
+payloads. Legacy reload sampling keeps its original workload.

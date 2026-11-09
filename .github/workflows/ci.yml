@@ -54,6 +54,10 @@ jobs:
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:foundation-sustained
         env:
           ARKENIVA_FOUNDATION_SUSTAINED_DISPOSABLE: '1'
+      - name: Verify committed configuration and acknowledged logging offers
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:config-logging-sustained
+        env:
+          ARKENIVA_CONFIG_LOGGING_SUSTAINED_DISPOSABLE: '1'
       - name: Verify authenticated native and public routing metadata lookups
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:routing-lookup
       - name: Verify opt-in native descendant resource accounting

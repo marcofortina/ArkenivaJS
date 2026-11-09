@@ -152,7 +152,8 @@
     "test:integration:crypto-sustained": "node --test test/crypto-sustained.integration.test.mjs",
     "test:integration:dns-sustained": "node --test test/dns-sustained.integration.test.mjs",
     "test:integration:x509-sustained": "node --test test/x509-sustained.integration.test.mjs",
-    "test:integration:foundation-sustained": "node --test test/foundation-sustained.integration.test.mjs"
+    "test:integration:foundation-sustained": "node --test test/foundation-sustained.integration.test.mjs",
+    "test:integration:config-logging-sustained": "node --test test/config-sustained.integration.test.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",

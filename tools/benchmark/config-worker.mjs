@@ -3,6 +3,11 @@
 
 import { runPureWorker } from './pure-worker.mjs';
 import { nativeConfig, configOptions, verifyConfig, configWorkload } from './config-workload.mjs';
+import {
+  configWindowOperations,
+  configWindowValidator,
+  configWindowWorkload,
+} from './config-window-validation.mjs';
 runPureWorker({
   name: 'config',
   retainRawSamples: true,
@@ -17,5 +22,8 @@ runPureWorker({
     return { plugin: configPlugin(service), key: COMPONENTS.config };
   },
   verify: verifyConfig,
-  workload: configWorkload,
+  workload: (service, fixture) =>
+    fixture.checkedWindow ? configWindowWorkload(service) : configWorkload(service, fixture),
+  sustainedOperations: configWindowOperations,
+  validateSample: configWindowValidator,
 });

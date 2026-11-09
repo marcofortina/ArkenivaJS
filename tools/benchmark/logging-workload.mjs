@@ -9,6 +9,7 @@ export const loggingFixture = Object.freeze({
   message: 'Owned logging workload',
   privateValue: 'pvt-X0',
 });
+export const loggingWindowOperations = Object.freeze(['info', 'childInfo']);
 const serviceIdentity = Object.freeze({
   name: 'logging-comparison',
   version: '1.0.0',
@@ -58,6 +59,30 @@ export function createLoggingAdapter() {
     verifiedRows = 0;
   return {
     name: 'logging',
+    sustainedOperations: loggingWindowOperations,
+    validateSample(operation, fixture) {
+      assert.ok(loggingWindowOperations.includes(operation));
+      let previousRows = capture.state.rows;
+      return (value) => {
+        assert.equal(value, undefined);
+        assert.equal(
+          capture.state.rows,
+          previousRows + 1,
+          'Every offer must reach the actual log destination',
+        );
+        assert.equal(capture.state.privateOccurrences, 0);
+        const row = capture.state.last;
+        assert.equal(row.msg, fixture.message);
+        assert.equal(row.operation, 'comparison-operation');
+        assert.equal(row.credentials.password, '[REDACTED]');
+        assert.equal(row.service, serviceIdentity.name);
+        assert.equal(row.serviceVersion, serviceIdentity.version);
+        assert.equal(row.environment, serviceIdentity.environment);
+        assert.equal(row.component, operation === 'childInfo' ? 'owned-child' : undefined);
+        assert.ok(Number.isFinite(Date.parse(row.time)));
+        previousRows = capture.state.rows;
+      };
+    },
     retainRawSamples: true,
     iterations: 1000,
     warmupIterations: 100,
@@ -133,7 +158,19 @@ export function createLoggingAdapter() {
       assert.equal(capture.state.privateOccurrences, 0);
       const expected =
         verifiedRows +
-        records.reduce((sum, row) => sum + row.sampleCount + row.warmupIterations, 0);
+        records.reduce(
+          (sum, row) =>
+            sum +
+            (row.helperCalls ?? row.sampleCount) +
+            (row.warmupHelperCalls ?? row.warmupIterations),
+          0,
+        );
+      if (records.some((row) => row.loadProfile))
+        assert.equal(
+          capture.state.rows,
+          expected,
+          'Offered writes must reconcile exactly at the destination',
+        );
       assert.ok(
         capture.state.rows >= expected,
         'Completed logging work must reach the actual destination',
