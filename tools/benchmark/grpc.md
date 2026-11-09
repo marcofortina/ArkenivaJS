@@ -136,3 +136,36 @@ all original callback counts, decoded
 responses, byte counters and independent receipt digests. The internal choice
 to include these integrity details is unchanged. Existing artifacts retain
 their original source identity and qualification.
+
+## Checked unary offer windows
+
+The disposable runner also accepts `--sustained-smoke` and
+`--sustained-measure`. Select `--operation mutual-tls-unary-bounce`, a canonical
+integer `--rate`, `--batch 1` and a fresh absolute external `--output` directory.
+The functional probe uses one second of warmup and two seconds of steady offers;
+the measured window uses 60 seconds of warmup and 180 seconds of steady offers.
+Every offer awaits the real mutual-TLS unary echo and checks its decoded string,
+exact signed int64 text, binary payload and unique private fixture correlation.
+The original three-message server-stream verification remains outside retained
+samples. Streaming throughput is not measured by these unary windows.
+
+A checked client may retain at most 4801 private unary receipts, including its
+one verification unary call. The parent may retain at most 19204 across four
+profiles. These explicit checked-window bounds leave the legacy 128-client and
+512-parent receipt limits unchanged. Actual callbacks, per-result validation,
+raw batch latency samples and exact server receipts must reconcile before the
+final report. Completion clears the private receipt corpus and closes channels;
+provider work, native server, trust bridge and private PKI must also retire.
+
+Client and server independently sum the lengths produced by the existing native
+protobuf request and response serializers. Their exact totals must agree. The
+reported scope is `serialized-protobuf-only`; `http2TlsFramingBytes` remains null.
+These counters exclude HTTP/2 framing, TLS records, handshakes and stream traffic
+and must not be interpreted as total network bytes. No encoded messages are
+retained in reports. STANDARD and DETAILED use trace sampling ratios 0.1 and 1.
+
+The short integration probe offers five unary calls per second, validating
+60 callbacks across four profiles, plus four verification unary calls and twelve
+verification stream messages. It checks supervised lifecycle resources and zero
+errors or drops. It remains a functional probe, without calibrated overhead,
+full server resource attribution, five repetitions or one-hour soak acceptance.

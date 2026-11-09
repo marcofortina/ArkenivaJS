@@ -14,7 +14,14 @@ import { grpcReceiptDigest, grpcCorpusPayload } from './grpc-workload.mjs';
 import { fixture as pkiFixture } from '../../packages/security-mtls/dist-test/fixture.js';
 
 /** Real native RPCs and the existing OpenSSL path/CRL fixture remain independently owned by the parent. */
-export async function startGrpcFixture() {
+export async function startGrpcFixture({ checkedWindow = false, receiptsPerProfile } = {}) {
+  if (checkedWindow)
+    assert.ok(
+      Number.isSafeInteger(receiptsPerProfile) &&
+        receiptsPerProfile >= 1 &&
+        receiptsPerProfile <= 4801,
+    );
+  const receiptCapacity = checkedWindow ? 4 * receiptsPerProfile : 512;
   const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-grpc-comparison-'));
   const pki = await pkiFixture().catch(async (cause) => {
     await rm(directory, { recursive: true, force: true });
@@ -31,6 +38,8 @@ export async function startGrpcFixture() {
   });
   const counts = {
       unary: 0,
+      requestMessageBytes: 0,
+      responseMessageBytes: 0,
       streams: 0,
       streamedMessages: 0,
       activeHandlers: 0,
@@ -98,7 +107,7 @@ export async function startGrpcFixture() {
         try {
           counts.activeHandlers++;
           counts.peakActiveHandlers = Math.max(counts.peakActiveHandlers, counts.activeHandlers);
-          assert.ok(receipts.length < 512);
+          assert.ok(receipts.length < receiptCapacity);
           assert.deepEqual(Object.keys(call.request).sort(), ['payload', 'sequence', 'value']);
           assert.equal(call.request.sequence, '9223372036854775807');
           assert.deepEqual(Buffer.from(call.request.payload), grpcCorpusPayload());
@@ -112,7 +121,19 @@ export async function startGrpcFixture() {
             privacyValues.push(call.request.value, receipt);
           }
           const method = definition.fixture.Echo.service.Bounce,
-            decoded = method.responseDeserialize(method.responseSerialize(call.request));
+            responseBytes = method.responseSerialize(call.request),
+            decoded = method.responseDeserialize(responseBytes);
+          if (checkedWindow) {
+            const requestBytes = method.requestSerialize(call.request);
+            try {
+              for (const encoded of [requestBytes, responseBytes])
+                assert.ok(Buffer.isBuffer(encoded) && encoded.length > 0 && encoded.length <= 4096);
+              counts.requestMessageBytes += requestBytes.length;
+              counts.responseMessageBytes += responseBytes.length;
+            } finally {
+              requestBytes.fill(0);
+            }
+          }
           assert.equal(decoded.value, call.request.value);
           assert.equal(decoded.sequence, '9223372036854775807');
           assert.deepEqual(Buffer.from(decoded.payload), grpcCorpusPayload());
@@ -247,9 +268,10 @@ export async function startGrpcFixture() {
       bearer,
       marker,
       foreignCa: Buffer.from(pki.foreign).toString('base64'),
+      ...(checkedWindow ? { checkedWindow: true, receiptsPerProfile } : {}),
     };
     privacyValues.push(
-      ...Object.values(fixture),
+      ...Object.values(fixture).filter((value) => typeof value === 'string'),
       ...encoded.ca,
       encoded.cert,
       encoded.key,
@@ -266,6 +288,21 @@ export async function startGrpcFixture() {
         const expectedUnary = completions
           ? completions.reduce((sum, row) => sum + row.totalUnaryCalls, 0)
           : profiles;
+        if (checkedWindow) {
+          assert.equal(profiles, 4);
+          assert.equal(completions.length, 4);
+          assert.equal(expectedUnary, receiptCapacity);
+          assert.equal(seen.size, 4 * (receiptsPerProfile - 1));
+          assert.equal(
+            counts.requestMessageBytes,
+            completions.reduce((sum, row) => sum + row.requestMessageBytes, 0),
+          );
+          assert.equal(
+            counts.responseMessageBytes,
+            completions.reduce((sum, row) => sum + row.responseMessageBytes, 0),
+          );
+          for (const row of completions) assert.equal(row.totalUnaryCalls, receiptsPerProfile);
+        }
         assert.equal(counts.unary, expectedUnary);
         assert.equal(receipts.length, expectedUnary);
         if (completions) {
@@ -273,7 +310,12 @@ export async function startGrpcFixture() {
           for (const row of completions) {
             const next = offset + row.totalUnaryCalls;
             assert.ok(Number.isSafeInteger(next) && next <= receipts.length);
-            assert.equal(grpcReceiptDigest(receipts.slice(offset, next)), row.receiptDigest);
+            assert.equal(
+              grpcReceiptDigest(receipts.slice(offset, next), {
+                maxReceipts: checkedWindow ? receiptsPerProfile : 512,
+              }),
+              row.receiptDigest,
+            );
             offset = next;
           }
           assert.equal(offset, receipts.length);
@@ -290,6 +332,14 @@ export async function startGrpcFixture() {
           measured: false,
           timed: false,
           releaseGate: false,
+          ...(checkedWindow
+            ? {
+                requestMessageBytes: counts.requestMessageBytes,
+                responseMessageBytes: counts.responseMessageBytes,
+                messageByteScope: 'serialized-protobuf-only',
+                http2TlsFramingBytes: null,
+              }
+            : {}),
           ...(measured
             ? {
                 independentReceiptIntegrity: true,

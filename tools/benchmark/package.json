@@ -53,6 +53,7 @@
     "test:integration:soap-sustained": "node --test test/soap-sustained.integration.test.mjs",
     "test:integration:soap": "node --test test/soap-smoke.integration.test.mjs",
     "grpc": "node grpc.mjs",
+    "test:integration:grpc-sustained": "node --test test/grpc-sustained.integration.test.mjs",
     "test:integration:grpc": "node --test test/grpc-smoke.integration.test.mjs",
     "graphql": "node graphql.mjs",
     "magiclink": "node magiclink.mjs",

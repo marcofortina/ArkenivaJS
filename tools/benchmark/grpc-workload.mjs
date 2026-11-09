@@ -159,8 +159,9 @@ export function grpcUnaryReceipt(fixture, input, result) {
   };
 }
 
-export function grpcReceiptDigest(rows) {
-  assert.ok(Array.isArray(rows) && rows.length <= 512);
+export function grpcReceiptDigest(rows, { maxReceipts = 512 } = {}) {
+  assert.ok(Number.isSafeInteger(maxReceipts) && maxReceipts >= 1 && maxReceipts <= 19204);
+  assert.ok(Array.isArray(rows) && rows.length <= maxReceipts);
   const digest = createHash('sha256').update('arkenivajs.grpc.benchmark.receipts.v1\n');
   for (const row of rows) {
     assert.ok(row.receipt === 'verification' || /^[a-f0-9-]{36}$/.test(row.receipt));
@@ -173,19 +174,46 @@ export function grpcReceiptDigest(rows) {
 
 function captureUnary(state, fixture, input, result) {
   const receipt = grpcUnaryReceipt(fixture, input, result);
-  assert.ok(state.receipts.length < 128, 'The owned gRPC receipt capacity is exceeded');
+  assert.ok(
+    state.receipts.length < state.receiptLimit,
+    'The owned gRPC receipt capacity is exceeded',
+  );
   assert.equal(state.seen.has(receipt.receipt), false);
+  if (state.unaryCodec) {
+    const request = state.unaryCodec.requestSerialize(input),
+      response = state.unaryCodec.responseSerialize(result);
+    try {
+      for (const encoded of [request, response])
+        assert.ok(Buffer.isBuffer(encoded) && encoded.length > 0 && encoded.length <= 4096);
+      state.requestMessageBytes += request.length;
+      state.responseMessageBytes += response.length;
+    } finally {
+      request.fill(0);
+      response.fill(0);
+    }
+  }
   state.seen.add(receipt.receipt);
   state.receipts.push(receipt);
 }
 
 export async function verifyGrpc(service, fixture) {
+  const receiptLimit = fixture.checkedWindow ? fixture.receiptsPerProfile : 128;
+  assert.ok(Number.isSafeInteger(receiptLimit) && receiptLimit >= 1 && receiptLimit <= 4801);
   const client = service.client('Echo');
   assert.ok(client.native() instanceof Client);
   const payload = grpcCorpusPayload();
   const input = { value: fixture.marker + '-unary', sequence: '9223372036854775807', payload };
   const result = await client.unary('Bounce', input);
+  const unaryCodec = fixture.checkedWindow ? client.native().constructor.service.Bounce : undefined;
+  if (unaryCodec) {
+    assert.equal(typeof unaryCodec.requestSerialize, 'function');
+    assert.equal(typeof unaryCodec.responseSerialize, 'function');
+  }
   const state = {
+    unaryCodec,
+    requestMessageBytes: 0,
+    responseMessageBytes: 0,
+    receiptLimit,
     client,
     receipts: [],
     seen: new Set(),
@@ -252,44 +280,76 @@ export function grpcWorkload(service, fixture) {
   };
 }
 
-export async function grpcObservations(service, { measure, records }) {
+export async function grpcObservations(service, { measure, records, fixture }) {
   const state = observations.get(service);
   assert.ok(state, 'gRPC corpus verification must precede completion');
-  await service.close();
-  state.serviceClosed = true;
-  assert.equal(state.callbacks, state.completed);
-  assert.equal(state.active, 0);
-  assert.ok(state.peakActive <= 1);
-  if (measure) {
-    assert.equal(records.length, 1);
-    const record = records[0];
-    assert.equal(record.operation, 'mutual-tls-unary-bounce');
-    assert.equal(record.sampleCount, 100);
-    assert.equal(record.warmupIterations, 20);
-    assert.equal(record.rawLatency.unit, 'milliseconds');
-    assert.equal(record.rawLatency.values.length, record.sampleCount);
-    assert.ok(record.rawLatency.values.every((value) => Number.isFinite(value) && value >= 0));
-    assert.equal(state.callbacks, record.sampleCount + record.warmupIterations);
-  } else assert.equal(records.length, 0);
-  const totalUnaryCalls = state.verificationUnaryCalls + state.completed;
-  assert.equal(state.receipts.length, totalUnaryCalls);
-  assert.equal(state.seen.size, totalUnaryCalls);
-  const receiptDigest = grpcReceiptDigest(state.receipts);
+  try {
+    await service.close();
+    state.serviceClosed = true;
+    assert.equal(state.callbacks, state.completed);
+    assert.equal(state.active, 0);
+    assert.ok(state.peakActive <= 1);
+    if (measure) {
+      assert.equal(records.length, 1);
+      const record = records[0];
+      assert.equal(record.operation, 'mutual-tls-unary-bounce');
+      if (fixture?.checkedWindow) {
+        assert.ok(Number.isSafeInteger(record.helperCalls) && record.helperCalls > 0);
+        assert.ok(Number.isSafeInteger(record.warmupHelperCalls) && record.warmupHelperCalls > 0);
+        assert.equal(record.sampleCount, record.helperCalls);
+        assert.equal(state.callbacks, record.helperCalls + record.warmupHelperCalls);
+      } else {
+        assert.equal(record.sampleCount, 100);
+        assert.equal(record.warmupIterations, 20);
+        assert.equal(state.callbacks, record.sampleCount + record.warmupIterations);
+      }
+      assert.equal(
+        record.rawLatency.unit,
+        fixture?.checkedWindow ? 'batch-milliseconds' : 'milliseconds',
+      );
+      assert.equal(record.rawLatency.values.length, record.sampleCount);
+      assert.ok(record.rawLatency.values.every((value) => Number.isFinite(value) && value >= 0));
+    } else assert.equal(records.length, 0);
+    const totalUnaryCalls = state.verificationUnaryCalls + state.completed;
+    assert.equal(state.receipts.length, totalUnaryCalls);
+    assert.equal(state.seen.size, totalUnaryCalls);
+    const receiptDigest = grpcReceiptDigest(state.receipts, { maxReceipts: state.receiptLimit });
+    state.receipts.length = 0;
+    state.seen.clear();
+    return {
+      actualUnaryCallbacks: state.callbacks,
+      successfulUnaryEchoes: state.completed,
+      verificationUnaryCalls: state.verificationUnaryCalls,
+      totalUnaryCalls,
+      verificationStreams: state.verificationStreams,
+      verificationStreamMessages: state.verificationStreamMessages,
+      receiptDigest,
+      activeCallbacks: state.active,
+      peakConcurrentCallbacks: state.peakActive,
+      retainedReceipts: state.receipts.length,
+      serviceClosed: state.serviceClosed,
+      ...(fixture?.checkedWindow
+        ? {
+            receiptCapacity: state.receiptLimit,
+            requestMessageBytes: state.requestMessageBytes,
+            responseMessageBytes: state.responseMessageBytes,
+            messageByteScope: 'serialized-protobuf-only',
+            http2TlsFramingBytes: null,
+          }
+        : {}),
+    };
+  } finally {
+    closeGrpcObservations(service);
+  }
+}
+
+/** Release the bounded private unary receipt corpus on success or failure. */
+export function closeGrpcObservations(service) {
+  const state = observations.get(service);
+  if (!state) return;
   state.receipts.length = 0;
   state.seen.clear();
-  return {
-    actualUnaryCallbacks: state.callbacks,
-    successfulUnaryEchoes: state.completed,
-    verificationUnaryCalls: state.verificationUnaryCalls,
-    totalUnaryCalls,
-    verificationStreams: state.verificationStreams,
-    verificationStreamMessages: state.verificationStreamMessages,
-    receiptDigest,
-    activeCallbacks: state.active,
-    peakConcurrentCallbacks: state.peakActive,
-    retainedReceipts: state.receipts.length,
-    serviceClosed: state.serviceClosed,
-  };
+  observations.delete(service);
 }
 
 export function requireGrpcProcessTreeResource(resource) {
