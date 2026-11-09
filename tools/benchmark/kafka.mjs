@@ -6,19 +6,41 @@ import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { startKafkaFixture } from './kafka-fixture.mjs';
 import { runPureComparison } from './pure-comparison.mjs';
-import { kafkaIterations, kafkaWarmupIterations } from './kafka-workload.mjs';
+import {
+  kafkaIterations,
+  kafkaWarmupIterations,
+  kafkaWindowOperations,
+} from './kafka-workload.mjs';
+import { pureSustainedPlan } from './pure-sustained-policy.mjs';
 
 const args = process.argv.slice(2);
+const checkedWindow = ['--sustained-smoke', '--sustained-measure'].includes(args[0]);
+const plan = checkedWindow ? pureSustainedPlan(args, kafkaWindowOperations) : undefined;
+if (plan) assert.equal(plan.batchSize, 1, 'Kafka offers require one independently matched receipt');
 assert.ok(
-  args.length === 2 && ['--verify', '--smoke'].includes(args[0]),
+  checkedWindow || (args.length === 2 && ['--verify', '--smoke'].includes(args[0])),
   'Use --verify or --smoke with a fresh absolute external report directory',
 );
-const measure = args[0] === '--smoke',
-  observer = await startKafkaFixture(measure);
+if (checkedWindow)
+  assert.equal(
+    process.env.ARKENIVA_KAFKA_BENCHMARK_DISPOSABLE,
+    '1',
+    'Kafka windows require an explicitly disposable runner',
+  );
+const measure = checkedWindow || args[0] === '--smoke',
+  observer = await startKafkaFixture(measure, plan);
 try {
   const report = await runPureComparison(
     {
       scenarioId: 'kafka-native-tls-sasl-and-independent-receipt-verification',
+      sustainedOperations: kafkaWindowOperations,
+      ...(checkedWindow
+        ? {
+            superviseProcessTree: true,
+            resourceProfile: 'sustained',
+            profileTimeoutMs: plan.measured ? 300000 : 30000,
+          }
+        : {}),
       fixture: observer.fixture,
       privacyValues: observer.privacyValues,
       privacyField: 'inputOccurrences',
@@ -27,8 +49,16 @@ try {
         nativeBackend: '@confluentinc/kafka-javascript@1.11.0 with the same reviewed corrections',
         recordsPerProfile: 3,
         samplingSupported: true,
-        measuredSamplesPerProfile: measure ? kafkaIterations : 0,
-        warmupPublicationsPerProfile: measure ? kafkaWarmupIterations : 0,
+        measuredSamplesPerProfile: plan
+          ? plan.rate * plan.steadySeconds
+          : measure
+            ? kafkaIterations
+            : 0,
+        warmupPublicationsPerProfile: plan
+          ? plan.rate * plan.warmupSeconds
+          : measure
+            ? kafkaWarmupIterations
+            : 0,
         topicPolicyPrecondition:
           'Owned compacted topic with min.compaction.lag.ms=3600000; all campaign records retained through independent verification',
       },
@@ -54,7 +84,7 @@ try {
   const observation = observer.verify(expectedRecords),
     encoded = JSON.stringify(observation, null, 2) + '\n';
   for (const value of observer.privacyValues) assert.equal(encoded.includes(value), false);
-  await writeFile(resolve(args[1], 'protocol-observation.json'), encoded, {
+  await writeFile(resolve(plan?.output ?? args[1], 'protocol-observation.json'), encoded, {
     mode: 0o600,
     flag: 'wx',
   });

@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createKafkaWindowObserver } from './kafka-window-observer.mjs';
 import {
   kafkaConnection,
   nativeKafkaClient,
@@ -16,12 +17,30 @@ import {
 } from './kafka-workload.mjs';
 
 /** A separate native consumer verifies actual wire bytes and offsets before acknowledging each profile. */
-export async function startKafkaFixture(measure = false) {
+export async function startKafkaFixture(measure = false, windowPlan) {
   assert.equal(typeof measure, 'boolean');
+  if (windowPlan) {
+    assert.equal(measure, true);
+    assert.equal(windowPlan.operation, 'publishReceipt');
+    assert.equal(windowPlan.batchSize, 1);
+    assert.ok(
+      Number.isSafeInteger(windowPlan.rate) && windowPlan.rate >= 1 && windowPlan.rate <= 20,
+    );
+    assert.ok(
+      [
+        [1, 2],
+        [60, 180],
+      ].some(
+        ([warmup, steady]) =>
+          windowPlan.warmupSeconds === warmup && windowPlan.steadySeconds === steady,
+      ),
+    );
+  }
   assert.equal(process.env.ARKENIVA_KAFKA_DISPOSABLE, '1');
   assert.ok(process.env.ARKENIVA_KAFKA_SECRETS);
   const token = randomBytes(16).toString('hex');
   const fixture = {
+    ...(windowPlan ? { checkedWindow: true } : {}),
     broker: '127.0.0.1:19094',
     topic: 'orders.created',
     caFile: join(process.env.ARKENIVA_KAFKA_SECRETS, 'ca.pem'),
@@ -50,9 +69,16 @@ export async function startKafkaFixture(measure = false) {
     confirmed = new Set(),
     sampledConfirmed = new Set(),
     tasks = new Set();
-  const samplingRecords = measure ? kafkaIterations + kafkaWarmupIterations : 0,
+  const samplingRecords = windowPlan
+      ? windowPlan.rate * (windowPlan.warmupSeconds + windowPlan.steadySeconds)
+      : measure
+        ? kafkaIterations + kafkaWarmupIterations
+        : 0,
     recordsPerProfile = 3 + samplingRecords,
     observedKinds = { binary: 0, empty: 0, tombstone: 0 };
+  const windowObserver = windowPlan
+    ? createKafkaWindowObserver(fixture.markers, samplingRecords)
+    : undefined;
   let observedValueBytes = 0;
   let consumer, bridge, fault;
   const close = async () => {
@@ -87,8 +113,9 @@ export async function startKafkaFixture(measure = false) {
           const rows = observed.get(message.key?.toString());
           if (!rows) return;
           assert.equal(topic, fixture.topic);
-          assert.ok(rows.length < recordsPerProfile);
-          const expected = kafkaValues(fixture)[rows.length % 3];
+          const index = windowObserver ? windowObserver.index(message.key.toString()) : rows.length;
+          assert.ok(index < recordsPerProfile);
+          const expected = kafkaValues(fixture)[index % 3];
           assert.deepEqual(message.value, expected);
           assert.equal(Object.getPrototypeOf(message.headers), null);
           assert.deepEqual(message.headers.duplicate, [
@@ -105,7 +132,9 @@ export async function startKafkaFixture(measure = false) {
           await consumer.commitOffsets([
             { topic, partition, offset: (BigInt(message.offset) + 1n).toString() },
           ]);
-          rows.push({ partition, offset: message.offset });
+          if (windowObserver)
+            windowObserver.observe(message.key.toString(), { partition, offset: message.offset });
+          else rows.push({ partition, offset: message.offset });
           observedValueBytes += message.value?.byteLength ?? 0;
           observedKinds[
             expected === null ? 'tombstone' : expected.length === 0 ? 'empty' : 'binary'
@@ -138,6 +167,21 @@ export async function startKafkaFixture(measure = false) {
         }
         const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         assert.ok(observed.has(value.marker));
+        if (windowObserver) {
+          assert.ok(['verification', 'window'].includes(value.phase));
+          if (value.phase === 'verification') {
+            await waitKafka(() => fault || windowObserver.verificationReady(value.marker));
+            if (fault) throw fault;
+            windowObserver.confirmVerification(value.marker, value.receipts);
+          } else {
+            windowObserver.preflight(value.marker, value.receipts);
+            await waitKafka(() => fault || windowObserver.pending(value.marker));
+            if (fault) throw fault;
+            windowObserver.confirm(value.marker, value.receipts);
+          }
+          response.writeHead(200).end();
+          return;
+        }
         assert.ok(['verification', 'sampling'].includes(value.phase));
         const sampling = value.phase === 'sampling',
           phaseConfirmed = sampling ? sampledConfirmed : confirmed,
@@ -168,6 +212,20 @@ export async function startKafkaFixture(measure = false) {
       close,
       verify(expectedRecords = 4 * recordsPerProfile) {
         assert.equal(fault, undefined);
+        if (windowObserver) {
+          const summary = windowObserver.complete();
+          assert.equal(summary.actualObservedRecords, expectedRecords);
+          return {
+            ...summary,
+            observedValueBytes,
+            observedKinds: { ...observedKinds },
+            observerResources: null,
+            brokerResources: null,
+            receiptSemantics:
+              'Broker receipts and independent observer commits do not establish application commitment or end-to-end exactly once',
+            releaseGate: false,
+          };
+        }
         assert.equal(confirmed.size, 4);
         assert.equal(sampledConfirmed.size, measure ? 4 : 0);
         assert.ok([...observed.values()].every((rows) => rows.length === recordsPerProfile));

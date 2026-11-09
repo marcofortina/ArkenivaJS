@@ -77,3 +77,42 @@ multi-replica fault tolerance.
 Reports retain `releaseGate: false`; complete broker/client resource accounting,
 dedicated-runner budgets, five paired repetitions and one-hour soak acceptance
 remain separate work. Unsupported modes reject before fixture allocation.
+
+## Checked receipt windows
+
+With the same owned TLS/SASL fixture, select a single checked workload:
+
+```sh
+ARKENIVA_KAFKA_BENCHMARK_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation kafka --sustained-smoke --operation publishReceipt --rate 5 --batch 1 --output /private/kafka-window
+```
+
+The short mode uses one second of warmup and two seconds of steady work per
+profile. `--sustained-measure` selects one 60/180-second controlled trial.
+Rates are integers from 1 through 20; batch size is 1. STANDARD sampling is 0.1
+and DETAILED sampling is 1. Existing verification and bounded smoke stay available.
+
+Every timed callback waits for the broker receipt. Outside its inner timer,
+the authenticated native observer must match that exact partition and decimal
+offset after its manual commit call completes. The next offer remains refused
+until matching completes. No application publication retry is introduced.
+Binary, empty and tombstone values and repeated nullable headers cycle through
+the original fixed corpus. Wire tenant hints never establish trusted identity.
+
+The observer retains only the three initial verification rows or one pending
+window row per profile, plus last-offset cursors. It rejects replayed, unordered,
+foreign-partition or malformed receipts without widening the existing HTTP body
+or pending-request limits. Completion requires all expected records and four
+matched profiles, with no pending receipt rows. Only bounded numeric byte counts
+remain in the worker until completion; payloads and wire identities are not
+exported in reports.
+
+Complete offered-call timings include independent observation and matching.
+Separate whole-lifecycle supervision includes native publisher threads and
+process RSS; parent observer and broker resources remain unknown and separate.
+Native consumer commit completion is not application commitment or proof of
+end-to-end exactly-once delivery. No calibrated capacity, overhead, repeated
+campaign, one-hour soak or release gate is established by these trials.
+
+The existing `test:integration:kafka` command also runs checked windows and real
+negative observer cases. Private phase/lifecycle checkpoints remain unverified
+until their actual results, exporter quality and physical cleanup pass review.

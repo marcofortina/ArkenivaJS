@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 const workloads = new WeakMap();
 export const kafkaIterations = 100;
 export const kafkaWarmupIterations = 20;
+export const kafkaWindowOperations = Object.freeze(['publishReceipt']);
 const quiet = {
   info() {},
   error() {},
@@ -282,5 +283,118 @@ export async function completeKafkaWorkload(service, { fixture, measure, records
     warmupValueBytes: bytes(state.receipts.slice(0, warmup)),
     receiptSemantics:
       'Broker acknowledgment only; independent observer offset commits are not application commitment or end-to-end exactly once',
+  };
+}
+
+/** Keep one publication owned until its independently observed offset matches. */
+export function kafkaWindowWorkload(service, fixture) {
+  const verified = workloads.get(service);
+  assert.ok(verified && verified.previous, 'Kafka verification must precede window sampling');
+  let pending,
+    failed = false,
+    completed = false,
+    checking = false;
+  let submitted = 0,
+    matched = 0,
+    steadyBytes = 0,
+    warmupBytes = 0;
+  const bytes = [];
+  const healthy = () =>
+    assert.equal(failed || completed, false, 'The Kafka window is failed or completed');
+  return {
+    workload: {
+      async publishReceipt() {
+        healthy();
+        assert.equal(pending, undefined, 'The previous Kafka receipt still owns admission');
+        assert.ok(submitted < 4800, 'The Kafka window publication bound is exceeded');
+        const value = kafkaValues(fixture)[submitted % 3];
+        pending = { valueBytes: value?.byteLength ?? 0 };
+        submitted++;
+        try {
+          const receipt = await service.publish(
+            {
+              cluster: 'owned',
+              topic: fixture.topic,
+              key: Buffer.from(fixture.marker),
+              value,
+              headers: kafkaHeaders(fixture),
+              messageId: fixture.marker,
+            },
+            { timeoutMs: 10000 },
+          );
+          healthy();
+          assert.equal(receipt.status, 'acknowledged');
+          assert.equal(receipt.topic, fixture.topic);
+          assert.equal(receipt.messageId, fixture.marker);
+          assert.equal(receipt.partition, verified.previous.partition);
+          assert.ok(
+            typeof receipt.offset === 'string' && /^(?:0|[1-9][0-9]{0,18})$/.test(receipt.offset),
+          );
+          assert.ok(BigInt(receipt.offset) <= 9223372036854775807n);
+          assert.ok(BigInt(receipt.offset) > BigInt(verified.previous.offset));
+          pending.receipt = receipt;
+          return receipt;
+        } catch (error) {
+          failed = true;
+          throw error;
+        }
+      },
+    },
+    validate(operation) {
+      assert.equal(operation, 'publishReceipt');
+      return async (receipt) => {
+        healthy();
+        assert.equal(checking, false, 'The Kafka result check still owns admission');
+        checking = true;
+        try {
+          assert.ok(pending?.receipt);
+          assert.equal(receipt, pending.receipt);
+          await confirmKafkaReceipts(fixture, 'window', [
+            { partition: receipt.partition, offset: receipt.offset },
+          ]);
+          verified.previous = { partition: receipt.partition, offset: receipt.offset };
+          bytes.push(pending.valueBytes);
+          matched++;
+          pending = undefined;
+        } catch (error) {
+          failed = true;
+          throw error;
+        } finally {
+          checking = false;
+        }
+      };
+    },
+    complete(records) {
+      healthy();
+      completed = true;
+      try {
+        assert.equal(pending, undefined);
+        assert.equal(records.length, 1);
+        const record = records[0];
+        assert.equal(record.operation, 'publishReceipt');
+        const total = record.helperCalls + record.warmupHelperCalls;
+        assert.ok(Number.isSafeInteger(total) && total > 0 && total <= 4800);
+        assert.equal(submitted, total);
+        assert.equal(matched, total);
+        assert.equal(bytes.length, total);
+        for (let index = 0; index < bytes.length; index++) {
+          if (index < record.warmupHelperCalls) warmupBytes += bytes[index];
+          else steadyBytes += bytes[index];
+        }
+        return {
+          sampledBrokerAcknowledgments: record.helperCalls,
+          warmupBrokerAcknowledgments: record.warmupHelperCalls,
+          independentConsumerReceiptMatches: matched,
+          sampledValueBytes: steadyBytes,
+          warmupValueBytes: warmupBytes,
+          retainedReceiptsAfterCompletion: 0,
+          receiptSemantics:
+            'Broker acknowledgment and independent observer commit; no application commitment or end-to-end exactly once',
+        };
+      } finally {
+        bytes.length = 0;
+        workloads.delete(service);
+      }
+    },
   };
 }

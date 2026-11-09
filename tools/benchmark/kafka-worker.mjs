@@ -11,10 +11,16 @@ import {
   kafkaWarmupIterations,
   kafkaWorkload,
   completeKafkaWorkload,
+  kafkaWindowOperations,
+  kafkaWindowWorkload,
 } from './kafka-workload.mjs';
 
+let active;
 runPureWorker({
   name: 'kafka',
+  sustainedOperations: kafkaWindowOperations,
+  asynchronousValidation: true,
+  validateSample: (operation) => active.validate(operation),
   native: nativeKafka,
   framework(fixture, mode) {
     fixture.marker =
@@ -26,7 +32,16 @@ runPureWorker({
   iterations: kafkaIterations,
   warmupIterations: kafkaWarmupIterations,
   retainRawSamples: true,
-  workload: kafkaWorkload,
-  complete: completeKafkaWorkload,
+  workload(service, fixture) {
+    if (fixture.checkedWindow) {
+      active = kafkaWindowWorkload(service, fixture);
+      return active.workload;
+    }
+    return kafkaWorkload(service, fixture);
+  },
+  complete: (service, state) =>
+    state.fixture.checkedWindow
+      ? active.complete(state.records)
+      : completeKafkaWorkload(service, state),
   close: (service) => service?.close(),
 });
