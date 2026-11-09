@@ -195,11 +195,15 @@ export function realtimeObserver(fixture) {
   };
 }
 
-export async function prepareRealtimeSampling(service, fixture) {
+export async function prepareRealtimeSampling(
+  service,
+  fixture,
+  createSampling = createRealtimeSampling,
+) {
   const exchange = realtimeObserver(fixture),
     grant = await exchange('register', [realtimeOrigin(service)]);
   assert.equal(typeof grant.grantId, 'string');
-  return createRealtimeSampling(() => exchange('read', [grant.grantId]), grant.expectedUtf8Bytes);
+  return createSampling(() => exchange('read', [grant.grantId]), grant.expectedUtf8Bytes);
 }
 
 /** Compact receipts follow independently observed finite HTTP responses, not retained event bodies. */

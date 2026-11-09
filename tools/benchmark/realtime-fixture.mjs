@@ -8,8 +8,20 @@ import { createAuthService } from '@arkenivajs/security';
 import { createIssuer } from './http-issuer.mjs';
 
 /** The independent parent consumes actual finite SSE responses under signed authentication. */
-export async function startRealtimeFixture(sampleStreams = false) {
+export async function startRealtimeFixture(
+  sampleStreams = false,
+  { checkedWindow = false, streamsPerProfile } = {},
+) {
   assert.equal(typeof sampleStreams, 'boolean');
+  if (checkedWindow) {
+    assert.equal(sampleStreams, true);
+    assert.ok(
+      Number.isSafeInteger(streamsPerProfile) &&
+        streamsPerProfile >= 1 &&
+        streamsPerProfile <= 4800,
+    );
+  }
+  const maximumStreams = checkedWindow ? streamsPerProfile : 120;
   const issuer = await createIssuer(),
     grants = new Map(),
     work = new Set(),
@@ -28,6 +40,7 @@ export async function startRealtimeFixture(sampleStreams = false) {
     observerActive = false,
     registrations = 0,
     authorizations = 0,
+    parentJwksRequests = 0,
     streams = 0,
     bytes = 0;
   const remember = (value) => {
@@ -96,8 +109,12 @@ export async function startRealtimeFixture(sampleStreams = false) {
       const observerKey = randomBytes(32).toString('base64url');
       remember(observerKey);
       const authorize = async () => {
+        const before = issuer.observations().jwks;
         const identity = await auth.verifyBearer('Bearer ' + token),
           tenant = auth.tenantFrom(identity);
+        const fetched = issuer.observations().jwks - before;
+        assert.ok(fetched === 0 || fetched === 1);
+        parentJwksRequests += fetched;
         assert.equal(auth.isVerifiedTenant(tenant), true);
         assert.equal(tenant.tenantId, fixture.tenant);
         assert.equal(identity.issuer, fixture.issuer);
@@ -205,7 +222,7 @@ export async function startRealtimeFixture(sampleStreams = false) {
             const grant = grants.get(args[0]);
             assert.ok(grant);
             assert.equal(grant.active, false);
-            assert.ok(grant.completed < 120 && streams < 480);
+            assert.ok(grant.completed < maximumStreams && streams < 4 * maximumStreams);
             assert.equal(requests.size, 0);
             assert.equal(observerActive, false);
             grant.active = true;
@@ -242,6 +259,7 @@ export async function startRealtimeFixture(sampleStreams = false) {
       });
       Object.assign(fixture, {
         sampleStreams,
+        ...(checkedWindow ? { checkedWindow: true } : {}),
         observerUrl: 'http://127.0.0.1:' + bridge.address().port + '/observe',
         observerKey,
       });
@@ -258,9 +276,14 @@ export async function startRealtimeFixture(sampleStreams = false) {
         completedAuthorizations: authorizations,
       }),
       verify(expectedStreams = 0) {
-        assert.equal(expectedStreams, sampleStreams ? 480 : 0);
+        assert.equal(expectedStreams, sampleStreams ? 4 * maximumStreams : 0);
         const observed = issuer.observations();
-        assert.equal(observed.jwks, sampleStreams ? 5 : 4);
+        if (checkedWindow) {
+          assert.ok(
+            parentJwksRequests >= 1 && parentJwksRequests <= registrations + authorizations,
+          );
+          assert.equal(observed.jwks, 4 + parentJwksRequests);
+        } else assert.equal(observed.jwks, sampleStreams ? 5 : 4);
         assert.equal(observed.discovery, 0);
         assert.equal(observed.unknown, 0);
         assert.equal(streams, expectedStreams);
@@ -271,7 +294,7 @@ export async function startRealtimeFixture(sampleStreams = false) {
           assert.equal(grants.size, 4);
           assert.ok(
             [...grants.values()].every(
-              (grant) => grant.completed === 120 && grant.active === false,
+              (grant) => grant.completed === maximumStreams && grant.active === false,
             ),
           );
           assert.equal(authorizations, expectedStreams);
@@ -279,6 +302,7 @@ export async function startRealtimeFixture(sampleStreams = false) {
         }
         return {
           actualJwksRequests: observed.jwks,
+          ...(checkedWindow ? { parentJwksRequests, workerJwksRequests: 4 } : {}),
           ...(sampleStreams
             ? {
                 independentlyObservedHttpStreams: streams,
@@ -288,7 +312,7 @@ export async function startRealtimeFixture(sampleStreams = false) {
                 registeredOwnedListeners: grants.size,
                 activeObserverSockets: requests.size,
                 pendingObserverWork: work.size,
-                maximumStreamsPerProfile: 120,
+                maximumStreamsPerProfile: maximumStreams,
                 parentObserverResources: null,
                 parentAuthenticationResources: null,
                 parentIssuerResources: null,

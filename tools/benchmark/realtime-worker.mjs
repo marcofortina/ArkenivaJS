@@ -7,6 +7,7 @@ import { apiPlugin } from '@arkenivajs/api';
 import { securityPlugin } from '@arkenivajs/security';
 import { realtimePlugin } from '@arkenivajs/realtime';
 import { runPureWorker } from './pure-worker.mjs';
+import { realtimeWindowOperations, realtimeWindowWorkload } from './realtime-window-workload.mjs';
 import {
   nativeRealtime,
   realtimeSettings,
@@ -19,9 +20,12 @@ import {
 } from './realtime-workload.mjs';
 
 const sampling = new WeakMap();
+let activeSampling;
 
 runPureWorker({
   name: 'realtime',
+  sustainedOperations: realtimeWindowOperations,
+  validateSample: (operation) => activeSampling.validate(operation),
   native: nativeRealtime,
   framework(fixture, mode) {
     return {
@@ -43,8 +47,14 @@ runPureWorker({
   },
   async verify(service, fixture) {
     const result = await verifyRealtime(service, fixture);
-    if (fixture.sampleStreams)
-      sampling.set(service, await prepareRealtimeSampling(service, fixture));
+    if (fixture.sampleStreams) {
+      activeSampling = await prepareRealtimeSampling(
+        service,
+        fixture,
+        fixture.checkedWindow ? realtimeWindowWorkload : undefined,
+      );
+      sampling.set(service, activeSampling);
+    }
     return result;
   },
   asynchronous: true,

@@ -66,3 +66,36 @@ The source is a finite test catalog: there is no persistent replay, broker,
 cross-pod broadcast, exactly-once, WebSocket performance or production TLS claim.
 Reports retain `releaseGate: false`; calibrated budgets, five paired repetitions
 and one-hour soak remain separate.
+
+## Checked authenticated SSE offer windows
+
+The explicitly disposable runner accepts `--sustained-smoke` and
+`--sustained-measure`, with `--operation finiteSseResponse`, a canonical integer
+`--rate`, `--batch 1` and a fresh absolute external `--output` directory. The
+functional window uses one warmup second and two steady seconds; the measured
+window uses 60 warmup seconds and 180 steady seconds per profile.
+
+Each offer awaits the existing independent parent HTTP observer. It performs
+actual signed authentication, consumes the exact three tenant-scoped UTF8 SSE
+frames and waits for physical socket closure. Both callback and outer validator
+check every receipt. Numeric counters replace a growing receipt list, with an
+explicit maximum of 4800 calls per profile and no retained event bodies. The
+legacy 120-call smoke and 128-receipt bound remain unchanged. Existing WebSocket,
+SSE cursor, invalid authentication and foreign-tenant controls remain untimed.
+
+Before final report creation, exact worker source subscriptions/events must
+match independently observed streams, UTF8 bytes and real authorization counts;
+owned listeners, observer work and issuer/authentication clients retire. Actual
+JWKS fetches made during parent authentication are counted separately, allowing
+the existing five-minute cache to expire naturally in a long campaign. Worker
+JWKS fetches remain independently reconciled. Cache lifetimes, JWT expiration,
+cryptographic checks and tenant provenance are unchanged.
+
+Checked profiles require supervised whole-lifecycle process-tree observations.
+Their CPU/RSS excludes the independent parent HTTP observer, authentication
+service and issuer, whose resources remain explicitly unknown. STANDARD and
+DETAILED use trace sampling ratios 0.1 and 1. The short five-offer-per-second probe
+checks 60 finite streams, 180 frames and physical source retirement across four
+profiles. No production TLS, durable replay/broker, WebSocket throughput, full
+resource/policy equivalence, calibrated budget, repeated-trial or soak acceptance
+is inferred from these windows.

@@ -109,6 +109,7 @@
     "test:integration:proxy": "node --test test/proxy-workload.unit.test.mjs",
     "test:integration:xlsx": "node --test --test-concurrency=1 test/xlsx-smoke.integration.test.mjs test/xlsx-sustained.integration.test.mjs",
     "test:integration:upload": "node --test test/upload-smoke.integration.test.mjs",
+    "test:integration:realtime-sustained": "node --test test/realtime-sustained.integration.test.mjs",
     "test:integration:realtime": "node --test test/realtime-workload.unit.test.mjs",
     "test:integration:saml": "node --test test/saml-smoke.integration.test.mjs",
     "graphql-sustained": "node graphql-sustained.mjs",
