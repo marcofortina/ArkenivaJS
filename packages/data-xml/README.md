@@ -133,3 +133,15 @@ It validates real positive/negative schemas, registered imports, immutable
 snapshots, external/cyclic references, symlinks, DTD/XXE, missing storage,
 actual native process cancellation/failure and cleanup. Run system-package and
 network-namespace setup inside the integration VM or disposable CI runner.
+
+Run the package and compiled XML/XSD consumers together under the same native
+coverage process after building `@arkenivajs/example-xml...`:
+
+```sh
+ARKENIVA_XML_DISPOSABLE=1 python3 examples/xml/test/fixtures/run.py -- pnpm coverage:xml
+```
+
+The isolated job enforces 85% package line and branch coverage, including real
+libxml2 schema decisions and both standard/detailed SDK consumers. The native
+backend and network namespace are required; ordinary unit tests remain usable
+without them. Set `ARKENIVA_TEST_REPORT_DIRECTORY` to retain JUnit and LCOV files.

@@ -353,10 +353,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install --no-install-recommends libxml2=2.9.14+dfsg-1.3ubuntu3.10 libxml2-utils=2.9.14+dfsg-1.3ubuntu3.10
       - run: pnpm --filter '@arkenivajs/example-xml...' build
-      - name: Verify actual native schema decisions, offline imports, process cancellation and filesystem controls
-        run: python3 examples/xml/test/fixtures/run.py -- pnpm --filter @arkenivajs/data-xml test:integration
-      - name: Verify the compiled public XSD application and private standard/detailed SDK observations
-        run: python3 examples/xml/test/fixtures/run.py -- pnpm --filter @arkenivajs/example-xml test:integration
+      - name: Enforce native XML and XSD coverage with actual public consumers
+        env:
+          ARKENIVA_TEST_REPORT_DIRECTORY: ${{ github.workspace }}/artifacts/xml
+        run: python3 examples/xml/test/fixtures/run.py -- pnpm coverage:xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: xml-coverage-node-${{ matrix.node }}
+          path: artifacts/xml
+          if-no-files-found: error
       - name: Verify measured native XSD decisions and descendant resource cleanup
         run: python3 examples/xml/test/fixtures/run.py -- pnpm --filter @arkenivajs/benchmark-foundation test:integration:xml
       - name: Verify XSD through independently installed archives in the isolated test namespace

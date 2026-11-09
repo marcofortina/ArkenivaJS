@@ -24,6 +24,9 @@ def main():
         subprocess.run(['/usr/sbin/ip', 'link', 'set', 'lo', 'up'], check=True, capture_output=True)
         environment = {'PATH': path, 'HOME': pwd.getpwuid(uid).pw_dir, 'LANG': 'C.UTF-8',
                        'ARKENIVA_XML_DISPOSABLE': '1', 'ARKENIVA_XML_NS_ACTIVE': '1'}
+        report_directory = os.environ.get('ARKENIVA_TEST_REPORT_DIRECTORY')
+        if report_directory is not None:
+            environment['ARKENIVA_TEST_REPORT_DIRECTORY'] = report_directory
         os.setgroups([])
         os.setgid(gid)
         os.setuid(uid)
