@@ -158,3 +158,14 @@ Run `pnpm --filter @arkenivajs/security-apikey test`, strict type checks and the
 [executable PostgreSQL guide](../../examples/postgres/api-keys.md). Unit state
 models alone are not durable conformance. Production release additionally
 requires deployment/provider review, performance evidence and required CI gates.
+
+## Durable security coverage
+
+`pnpm --filter @arkenivajs/security-apikey coverage` combines package unit
+tests with the real PostgreSQL service and transactional-state tests in one
+native coverage run. It enforces 95% line and branch coverage for this
+package alone. Prepare the disposable PostgreSQL fixture and explicitly set
+`ARKENIVA_POSTGRES_DISPOSABLE=1` and `DATABASE_URL`. CI runs the gate on
+each supported Node version with PostgreSQL 17 and 18 and retains JUnit
+and LCOV reports. Performance campaigns and release acceptance remain
+separate gates.

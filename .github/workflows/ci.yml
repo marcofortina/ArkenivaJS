@@ -620,6 +620,29 @@ jobs:
       - name: Start an independently owned benchmark telemetry collector
         run: docker compose -p arkenivajs-benchmark-otel -f packages/telemetry/test/fixtures/compose.yaml up -d
       - run: pnpm coverage:postgres
+      - name: Enforce API-key security coverage with real durable state
+        run: pnpm --filter @arkenivajs/security-apikey coverage
+        env:
+          ARKENIVA_POSTGRES_DISPOSABLE: '1'
+          ARKENIVA_TEST_REPORT_DIRECTORY: ${{ runner.temp }}/credential-coverage
+      - name: Enforce session security coverage with real durable state
+        run: pnpm --filter @arkenivajs/security-sessions coverage
+        env:
+          ARKENIVA_POSTGRES_DISPOSABLE: '1'
+          ARKENIVA_TEST_REPORT_DIRECTORY: ${{ runner.temp }}/credential-coverage
+      - name: Enforce password security coverage with real durable state
+        run: pnpm --filter @arkenivajs/security-password coverage
+        env:
+          ARKENIVA_POSTGRES_DISPOSABLE: '1'
+          ARKENIVA_TEST_REPORT_DIRECTORY: ${{ runner.temp }}/credential-coverage
+      - name: Retain durable credential security coverage reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: credential-coverage-node-${{ matrix.node }}-postgres-${{ matrix.postgres }}
+          path: ${{ runner.temp }}/credential-coverage
+          retention-days: 14
+          if-no-files-found: error
       - name: Enforce TOTP security coverage with real durable state
         run: pnpm coverage:totp
         env:

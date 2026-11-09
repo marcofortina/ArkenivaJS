@@ -145,3 +145,14 @@ Run `pnpm --filter @arkenivajs/security-sessions test` and the real PostgreSQL
 integration tests. Durable conformance requires independent application
 instances and transactional backend tests. Deployment review, required CI and
 performance evidence remain separate release requirements.
+
+## Durable security coverage
+
+`pnpm --filter @arkenivajs/security-sessions coverage` combines package unit
+tests with the real PostgreSQL service and transactional-state tests in one
+native coverage run. It enforces 95% line and branch coverage for this
+package alone. Prepare the disposable PostgreSQL fixture and explicitly set
+`ARKENIVA_POSTGRES_DISPOSABLE=1` and `DATABASE_URL`. CI runs the gate on
+each supported Node version with PostgreSQL 17 and 18 and retains JUnit
+and LCOV reports. Performance campaigns and release acceptance remain
+separate gates.

@@ -155,3 +155,14 @@ reset tokens, subjects and key verifiers. No monetary cost is calculated.
 Run `pnpm --filter @arkenivajs/security-password test` and the executable SQL
 guide. Performance, native architecture evidence, required remote CI and
 production-provider review remain separate release requirements.
+
+## Durable security coverage
+
+`pnpm --filter @arkenivajs/security-password coverage` combines package unit
+tests with the real PostgreSQL service and transactional-state tests in one
+native coverage run. It enforces 95% line and branch coverage for this
+package alone. Prepare the disposable PostgreSQL fixture and explicitly set
+`ARKENIVA_POSTGRES_DISPOSABLE=1` and `DATABASE_URL`. CI runs the gate on
+each supported Node version with PostgreSQL 17 and 18 and retains JUnit
+and LCOV reports. Performance campaigns and release acceptance remain
+separate gates.
