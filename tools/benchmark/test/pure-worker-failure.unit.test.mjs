@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { mkdtemp, readFile, stat, rm, symlink, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer } from 'node:http';
 import { createPureWorkerFailureCheckpoint } from '../pure-worker-failure.mjs';
 import { runSupervisedWorker } from '../supervised-resources.mjs';
 
@@ -57,26 +58,94 @@ test(
   },
 );
 
-for (const [failAt, stage, kind] of [
+test(
+  'Quality failure checkpoints copy only fixed safe counters without invoking getters or proxies',
+  { skip: process.platform !== 'linux' },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'ak-worker-quality-policy-')),
+      checkpoint = createPureWorkerFailureCheckpoint();
+    let invoked = 0;
+    try {
+      checkpoint.selectDirectory(directory);
+      const valid = { droppedSpans: 1, droppedMetrics: 0, exportFailures: 0 };
+      for (const value of [
+        null,
+        Object.create(valid),
+        { ...valid, droppedSpans: -1 },
+        { ...valid, droppedMetrics: 1.5 },
+        { ...valid, exportFailures: Number.MAX_SAFE_INTEGER + 1 },
+        Object.defineProperty({ ...valid }, 'droppedSpans', {
+          get() {
+            invoked++;
+            return 1;
+          },
+        }),
+        new Proxy(valid, {
+          getOwnPropertyDescriptor() {
+            invoked++;
+            throw new Error(marker);
+          },
+        }),
+      ])
+        assert.equal(checkpoint.observeTelemetryQuality(value), false);
+      assert.equal(invoked, 0);
+      assert.equal(checkpoint.observeTelemetryQuality({ ...valid, privateValue: marker }), true);
+      valid.droppedSpans = 0;
+      assert.equal(checkpoint.observeTelemetryQuality(valid), false);
+      checkpoint.enter('telemetry-quality');
+      checkpoint.reject();
+      assert.equal(checkpoint.persist('rejection'), true);
+      const encoded = await readFile(join(directory, 'worker-failure-observation.json'), 'utf8');
+      assert.ok(Buffer.byteLength(encoded) <= 512);
+      assert.equal(encoded.includes(marker), false);
+      assert.equal(encoded.includes(directory), false);
+      assert.deepEqual(JSON.parse(encoded).telemetryQuality, {
+        droppedSpans: 1,
+        droppedMetrics: 0,
+        exportFailures: 0,
+      });
+      checkpoint.close();
+      assert.equal(checkpoint.observeTelemetryQuality(valid), false);
+    } finally {
+      checkpoint.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+for (const [failAt, stage, kind, mode = 'BASELINE'] of [
   ['verification', 'verification', 'rejection'],
   ['completion', 'result-completion', 'rejection'],
   ['cleanup', 'native-close', 'rejection'],
   ['uncaught', 'verification', 'uncaught-exception'],
+  ['telemetry', 'telemetry-quality', 'rejection', 'DETAILED'],
 ])
   test(
     `Actual failed worker preserves only the ${failAt} stage and still exits unsuccessfully`,
     { timeout: 15000, skip: process.platform !== 'linux' },
     async () => {
       const directory = await mkdtemp(join(tmpdir(), 'ak-worker-failure-stage-'));
+      let collector;
       try {
+        let endpoint = 'http://127.0.0.1:9';
+        if (failAt === 'telemetry') {
+          collector = createServer((request, response) => {
+            request.resume();
+            request.once('end', () =>
+              response.writeHead(200, { 'content-type': 'application/json' }).end('{}'),
+            );
+          });
+          await new Promise((done) => collector.listen(0, '127.0.0.1', done));
+          endpoint = 'http://127.0.0.1:' + collector.address().port;
+        }
         await assert.rejects(
           runSupervisedWorker(
             worker,
             {
-              mode: 'BASELINE',
+              mode,
               fixture: { failAt, marker },
               measure: true,
-              endpoint: 'http://127.0.0.1:9',
+              endpoint,
               sustained: { measured: false, operation: 'probe', rate: 1, batchSize: 1, directory },
             },
             { profile: 'sustained', timeoutMs: 10000, sampleIntervalMs: 50 },
@@ -92,7 +161,15 @@ for (const [failAt, stage, kind] of [
         assert.ok(Buffer.byteLength(encoded) <= 512);
         assert.equal(encoded.includes(marker), false);
         assert.equal(encoded.includes(directory), false);
-        assert.deepEqual(JSON.parse(encoded), {
+        const observed = JSON.parse(encoded),
+          quality = observed.telemetryQuality;
+        if (failAt === 'telemetry') {
+          assert.ok(Number.isSafeInteger(quality.droppedSpans) && quality.droppedSpans >= 1);
+          assert.equal(quality.droppedMetrics, 0);
+          assert.equal(quality.exportFailures, 0);
+          delete observed.telemetryQuality;
+        }
+        assert.deepEqual(observed, {
           failureStage: stage,
           failureKind: kind,
           validation: 'UNVERIFIED',
@@ -111,6 +188,10 @@ for (const [failAt, stage, kind] of [
           assert.equal(observation.load.errors, 0);
         }
       } finally {
+        if (collector) {
+          collector.closeAllConnections();
+          await new Promise((done) => collector.close(done));
+        }
         await rm(directory, { recursive: true, force: true });
       }
     },

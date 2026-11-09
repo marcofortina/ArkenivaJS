@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { types } from 'node:util';
 import {
   constants,
   openSync,
@@ -37,6 +38,7 @@ export function createPureWorkerFailureCheckpoint() {
   let directoryFd,
     stage = 'input-validation',
     primary,
+    telemetryQuality,
     closed = false;
   return {
     selectDirectory(directory) {
@@ -74,6 +76,19 @@ export function createPureWorkerFailureCheckpoint() {
     reject() {
       primary ??= stage;
     },
+    observeTelemetryQuality(value) {
+      if (closed || telemetryQuality || !value || typeof value !== 'object' || types.isProxy(value))
+        return false;
+      const captured = {};
+      for (const key of ['droppedSpans', 'droppedMetrics', 'exportFailures']) {
+        const field = Object.getOwnPropertyDescriptor(value, key);
+        if (!field || !('value' in field) || !Number.isSafeInteger(field.value) || field.value < 0)
+          return false;
+        captured[key] = field.value;
+      }
+      telemetryQuality = Object.freeze(captured);
+      return true;
+    },
     persist(kind) {
       assert.ok(kinds.has(kind));
       if (directoryFd === undefined || closed) return false;
@@ -83,6 +98,7 @@ export function createPureWorkerFailureCheckpoint() {
           failureKind: kind,
           validation: 'UNVERIFIED',
           releaseGate: false,
+          ...(telemetryQuality ? { telemetryQuality } : {}),
         }) + '\n';
       assert.ok(Buffer.byteLength(body) <= 512);
       let output;

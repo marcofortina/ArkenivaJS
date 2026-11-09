@@ -309,6 +309,7 @@ async function run({ mode, fixture, measure, endpoint, sustained }, adapter, fai
     await telemetry?.flush();
     failure.enter('telemetry-quality');
     const quality = telemetry?.stats() ?? null;
+    failure.observeTelemetryQuality(quality);
     if (quality)
       for (const key of ['droppedSpans', 'droppedMetrics', 'exportFailures'])
         assert.equal(quality[key], 0);
