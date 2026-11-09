@@ -32,3 +32,30 @@ typed errors; whole child CPU and sampled memory include measurement overhead.
 Both modes retain `releaseGate: false`. Full application startup/shutdown,
 export delivery, dedicated-runner performance budgets, five paired repetitions
 and a one-hour soak remain separate workloads and acceptance work.
+
+## Checked lookup windows
+
+Choose one operation and a fresh private output directory:
+
+```sh
+pnpm --filter @arkenivajs/benchmark-foundation core --sustained-smoke --operation resolve-256 --rate 5 --batch 1 --output /private/core-window
+```
+
+Select `resolve-256` or `try-resolve-256`. Each offer runs the existing batch of
+256 actual lookups and consumes its returned aggregate. The outer batch size
+must be 1. The short functional trial has one second of warmup and two seconds
+of steady work per profile; `--sustained-measure` selects one 60/180-second trial.
+Rates are integers from 1 to 20 offered lookup batches per second.
+
+Every aggregate is validated after its inner timer stops. Warmup and steady
+numeric checkpoints retain `validation: UNVERIFIED` before acceptance. Errors,
+pending work and scheduling or saturation drops reject the trial. Latency
+samples describe 256-lookup batches, and helper-call counts describe completed
+batches; multiply by 256 for logical lookup counts. Individual lookup tails
+and maximum capacity are not observed. Process resources include scheduling,
+checks and asynchronous SDK work, while parent/collector resources stay outside.
+
+Native Map/public lifecycle differences remain explicit. No synthetic lookup
+telemetry is added, and zero collector bodies are expected. Single-trial
+observations do not establish calibrated overhead, variance, release acceptance
+or the deferred repeated campaigns and soak. Original modes remain available.

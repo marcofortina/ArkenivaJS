@@ -8,6 +8,13 @@ const valueKey = Symbol('core-comparison.value'),
   serviceKey = Symbol('core-comparison.service'),
   missing = Symbol('core-comparison.missing');
 export const lookupsPerBatch = 256;
+export const coreWindowOperations = Object.freeze(['resolve-256', 'try-resolve-256']);
+
+/** Consume the aggregate from the existing 256 actual capability lookups. */
+export function coreWindowValidator(operation) {
+  assert.ok(coreWindowOperations.includes(operation));
+  return (value) => assert.equal(value, lookupsPerBatch * 7);
+}
 const lifecycle = (error) => error instanceof KitError && error.code === 'EK_LIFECYCLE_STATE';
 
 export function nativeCore(fixture) {

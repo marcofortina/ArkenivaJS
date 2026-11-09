@@ -10,7 +10,32 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createApplication } from '@arkenivajs/core';
-import { nativeCore, frameworkCore, verifyCore } from '../core-workload.mjs';
+import {
+  nativeCore,
+  frameworkCore,
+  verifyCore,
+  coreWorkload,
+  coreWindowOperations,
+  coreWindowValidator,
+  lookupsPerBatch,
+} from '../core-workload.mjs';
+
+test('Core window results consume exactly 256 lookups and reject invalid aggregates', () => {
+  let calls = 0;
+  const lookup = () => {
+      calls++;
+      return { count: 7 };
+    },
+    work = coreWorkload({ required: lookup, optional: lookup });
+  for (const operation of coreWindowOperations) {
+    const before = calls,
+      check = coreWindowValidator(operation);
+    check(work[operation]());
+    assert.equal(calls - before, lookupsPerBatch);
+    for (const invalid of [undefined, 0, 1791, NaN]) assert.throws(() => check(invalid));
+  }
+  assert.throws(() => coreWindowValidator('unknown'));
+});
 
 test('Public core lookup preserves identity only in its actual active lifecycle', async () => {
   const fixture = { marker: 'owned-core-test-value' },
