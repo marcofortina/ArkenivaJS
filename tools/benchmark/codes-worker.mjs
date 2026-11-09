@@ -7,6 +7,7 @@ import { nativeCodes, codesSettings, verifyCodes, codesWorkload } from './codes-
 let active;
 runPureWorker({
   name: 'codes',
+  asynchronousValidation: true,
   sustainedOperations: codesWindowOperations,
   validateSample: (operation) => active.validate(operation),
   asynchronous: true,

@@ -10,7 +10,7 @@ import { pureSustainedPlan } from './pure-sustained-policy.mjs';
 const args = process.argv.slice(2);
 const checkedWindow = ['--sustained-smoke', '--sustained-measure'].includes(args[0]);
 const plan = checkedWindow ? pureSustainedPlan(args, codesWindowOperations) : undefined;
-if (plan) assert.equal(plan.batchSize, 1, 'Decode offers require one checked image result');
+if (plan) assert.equal(plan.batchSize, 1, 'Codec offers require one checked result');
 assert.ok(
   checkedWindow || ['--verify', '--smoke'].includes(args[0]),
   'Use a declared barcode verification or measurement mode',

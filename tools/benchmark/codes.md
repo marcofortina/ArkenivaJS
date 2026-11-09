@@ -114,3 +114,26 @@ its native codec descendants, startup, preflight, warmup, steady work, final
 export and cleanup. These resource windows are different and must not be added
 or substituted for one another. Single-trial observations do not establish
 calibrated overhead, maximum capacity, repeated-run variance or release acceptance.
+
+## Checked encoder windows
+
+The same explicit window modes also accept `qr-png-encode`,
+`code128-png-encode` and `ean13-png-encode`, with batch 1 and the existing
+rate/duration limits. Generation calls use the original reviewed PNG dimensions,
+correction and rendering parameters. Legacy generation smoke is unchanged.
+
+Every returned PNG is bounded to 64 KiB, checked for PNG signature and metadata,
+and independently decoded through the existing Sharp/ZXing pipeline **after**
+its generation timer stops. Native and framework profiles must preserve exact
+symbol contents and dimensions. At most one encoded result is retained at a
+time; no growing generated-image corpus is allocated. Completion reconciles
+actual generation/check counts, encoded bytes and pixels without exporting
+images or symbol contents.
+
+These checks explicitly use asynchronous validation. The admission slot remains
+owned until independent decoding settles. Complete offered-call timings and
+CPU/memory include that checking work, while inner encoder samples exclude it.
+Fixed-image decode remains supported and checked with the same bounded runner.
+Independent checker costs cannot be presented as encoder-only process costs,
+maximum generation capacity or calibrated wrapper overhead. All lifecycle,
+privacy and SDK quality gates remain in force.
