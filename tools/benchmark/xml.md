@@ -95,3 +95,40 @@ The dedicated integration must use the same isolated fixture:
 ```sh
 ARKENIVA_XML_DISPOSABLE=1 python3 examples/xml/test/fixtures/run.py -- node --test tools/benchmark/test/xml-smoke.integration.test.mjs
 ```
+
+## Checked parser and writer windows
+
+Use an owned disposable VM and a fresh private absolute report directory:
+
+```sh
+ARKENIVA_XML_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation xml --sustained-smoke --operation stringify-invoice --rate 5 --batch 1 --output /private/xml-window
+```
+
+Select `parse-invoice` or `stringify-invoice` over the existing bounded invoice.
+The short functional mode uses one second of warmup and two seconds of steady
+work per profile. `--sustained-measure` selects one controlled 60/180-second
+trial with the explicit sustained supervision profile and a finite 300-second
+worker budget. Rate is an integer from 1 to 20 and batch size must be 1.
+
+Actual parsed trees are compared with the independently defined expected tree.
+Serialized documents are bounded and parsed by the existing independent native
+SAX/ordered parser **after** the writer's inner operation timer stops. These
+checks are explicitly asynchronous; admission remains occupied until they
+settle. Their cost appears in complete offered-call timings and process/lifecycle
+resources, while inner writer samples exclude that independent parse. At most
+one returned document is retained at a time. Completed calls, checked documents,
+source bytes and the input tree must reconcile before acceptance.
+
+The original three-document mixed-content, namespace, Unicode/entity, CDATA,
+comment and writer interoperability checks still precede the selected window.
+Actual standard/detailed SDK sampling is 0.1/1, without document or namespace
+payloads. Private phase and lifecycle checkpoints stay `UNVERIFIED` before
+acceptance; all owned processes must retire and resource reads remain checked.
+
+These parser/writer scenarios configure no XSD backend and make no XSD timing
+claim. Original XSD smoke retains its separately owned offline schema catalog,
+non-root network namespace requirement, backend checks and resource limits.
+Worker measurement and complete supervised lifecycle resource windows remain
+distinct. Fixed-invoice observations do not establish large-document capacity,
+full-policy equivalence, calibrated overhead, repeated variance or release
+acceptance; five-repeat campaigns and a one-hour soak remain separate work.

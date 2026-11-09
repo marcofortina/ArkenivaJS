@@ -5,11 +5,15 @@ import { dataXmlPlugin, XML_CAPABILITY } from '@arkenivajs/data-xml';
 import { runPureWorker } from './pure-worker.mjs';
 import { nativeXml, verifyXml, xmlSettings, xmlWorkload } from './xml-workload.mjs';
 import { assertXmlAssets } from './xml-xsd.mjs';
+import { xmlWindowOperations, xmlWindowWorkload } from './xml-window-workload.mjs';
 
 let active;
 
 runPureWorker({
   name: 'xml',
+  sustainedOperations: xmlWindowOperations,
+  asynchronousValidation: true,
+  validateSample: (operation) => active.validate(operation),
   asynchronous: true,
   iterations: 100,
   warmupIterations: 20,
@@ -27,7 +31,9 @@ runPureWorker({
   },
   verify: verifyXml,
   workload(service, fixture) {
-    active = xmlWorkload(service, fixture);
+    active = fixture.checkedWindow
+      ? xmlWindowWorkload(service, fixture)
+      : xmlWorkload(service, fixture);
     return active.workload;
   },
   complete(_service, { measure, records }) {
