@@ -118,5 +118,17 @@ counter updates and consumable MFA evidence with actual signed application
 identity. These synthetic key producers do not exercise physical authenticators.
 The browser package is absent from runtime
 dependencies; USB/HID drivers and browser APIs remain outside this Node.js module.
+
+`pnpm coverage:webauthn` runs package unit tests, real PostgreSQL state and
+algorithm tests, and the Chromium virtual-authenticator integration in one
+native coverage run. It enforces 95% line and branch coverage for this package
+alone, without excluding implementation files. Prepare the disposable PostgreSQL
+and browser fixtures described in the guide and explicitly set
+`ARKENIVA_POSTGRES_DISPOSABLE=1`, `DATABASE_URL`,
+`ARKENIVA_WEBAUTHN_BROWSER_DISPOSABLE=1` and `ARKENIVA_WEBAUTHN_BROWSER_URL`.
+Set `ARKENIVA_TEST_REPORT_DIRECTORY` to retain JUnit and LCOV reports.
+CI runs this functional gate on every supported Node version with PostgreSQL
+17 and 18. Performance campaigns and release acceptance remain separate.
+
 See [upstream documentation](https://simplewebauthn.dev/docs/packages/server) and
 [third-party notices](THIRD_PARTY_NOTICES.md).
