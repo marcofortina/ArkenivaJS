@@ -96,3 +96,36 @@ STARTTLS, Microsoft AD staging, normative long warmup/steady trials, five paired
 repetitions and one-hour soak remain separate and deferred. The dedicated real
 smoke integration case requires the explicit marker; ordinary unit checks make
 no LDAP connection or performance measurement.
+
+## Checked LDAPS offer windows
+
+The disposable runner also supports `--sustained-smoke` and
+`--sustained-measure`. Select `--operation verified-service-bind-and-user-search`,
+a canonical integer `--rate`, `--batch 1` and a fresh absolute external `--output`
+directory. The existing `ARKENIVA_LDAP_FIXTURE` private metadata and
+`ARKENIVA_LDAP_BENCHMARK_DISPOSABLE=1` are required. Functional windows use one
+warmup second and two steady seconds; controlled windows use 60 warmup seconds
+and 180 steady seconds per profile.
+
+Every offer reuses the existing actual verified LDAPS service bind and projected
+user search. Both callback and outer validator check the result. At most one
+callback is active, with a finite limit of 4800 calls and no growing result list.
+The original ping, absent-user, escaped-filter injection and accepted/rejected
+credential controls remain untimed. A separate final native LDAPS readback must
+match the original private projection; failure refuses completion. Projections
+are released after completion and on failure cleanup. Existing five-second
+operation and connection deadlines, explicit CA validation and fresh-client SDK
+unbind behavior remain unchanged.
+
+Checked reports require full supervised worker/descendant observations and
+physical process retirement before final report creation. A short five-offer-per-
+second probe validates 60 callbacks and four independent final readbacks across
+four profiles. STANDARD and DETAILED use trace sampling ratios 0.1 and 1; legacy
+smoke keeps its diagnostic ratio and exact 100/20 sample counts.
+
+OpenLDAP server resources remain outside the supervised client tree. This
+synthetic directory corpus does not establish policy-equivalent overhead,
+group/streamed-search performance, STARTTLS, Active Directory staging,
+calibrated capacity, repeated trials or one-hour soak acceptance. Directory
+identities, passwords, projections and CA/endpoint material remain excluded from
+reports and SDK exports.

@@ -35,6 +35,7 @@
     "cache": "node cache.mjs",
     "webhooks": "node webhooks.mjs",
     "ldap": "node ldap.mjs",
+    "test:integration:ldap-sustained": "node --test --test-concurrency=1 test/ldap-window-workload.unit.test.mjs test/ldap-sustained.integration.test.mjs",
     "oauth": "node oauth.mjs",
     "xlsx": "node xlsx.mjs",
     "pdf": "node pdf.mjs",

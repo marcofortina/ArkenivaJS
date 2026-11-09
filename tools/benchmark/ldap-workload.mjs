@@ -219,29 +219,50 @@ export function ldapWorkload(service) {
 export async function ldapObservations(service, { fixture, measure, records }) {
   const state = observations.get(service);
   assert.ok(state, 'LDAP corpus verification must precede completion');
-  assert.equal(state.callbacks, state.completed);
-  assert.equal(state.active, 0);
-  assert.ok(state.peakActive <= 1);
-  if (measure) {
-    assert.equal(records.length, 1);
-    const record = records[0];
-    assert.equal(record.operation, 'verified-service-bind-and-user-search');
-    assert.equal(record.sampleCount, 100);
-    assert.equal(record.warmupIterations, 20);
-    assert.equal(record.rawLatency.unit, 'milliseconds');
-    assert.equal(record.rawLatency.values.length, record.sampleCount);
-    assert.ok(record.rawLatency.values.every((value) => Number.isFinite(value) && value >= 0));
-    assert.equal(state.callbacks, record.sampleCount + record.warmupIterations);
-    const independent = await nativeLdap(fixture).findUser({ username: 'alice' });
-    assert.deepEqual(ldapProjection(independent), state.expected);
-    state.independentReadbacks++;
-    assert.equal(state.independentReadbacks, 1);
-  } else assert.equal(records.length, 0);
-  return {
-    actualSearchCallbacks: state.callbacks,
-    successfulProjectedSearches: state.completed,
-    activeSearchCallbacks: state.active,
-    peakConcurrentCallbacks: state.peakActive,
-    independentVerifiedReadbacks: state.independentReadbacks,
-  };
+  try {
+    assert.equal(state.callbacks, state.completed);
+    assert.equal(state.active, 0);
+    assert.ok(state.peakActive <= 1);
+    if (measure) {
+      assert.equal(records.length, 1);
+      const record = records[0];
+      assert.equal(record.operation, 'verified-service-bind-and-user-search');
+      if (fixture.checkedWindow) {
+        for (const value of [record.helperCalls, record.warmupHelperCalls])
+          assert.ok(Number.isSafeInteger(value) && value > 0);
+        assert.equal(record.sampleCount, record.helperCalls);
+        assert.equal(state.callbacks, record.helperCalls + record.warmupHelperCalls);
+      } else {
+        assert.equal(record.sampleCount, 100);
+        assert.equal(record.warmupIterations, 20);
+        assert.equal(state.callbacks, record.sampleCount + record.warmupIterations);
+      }
+      assert.equal(
+        record.rawLatency.unit,
+        fixture.checkedWindow ? 'batch-milliseconds' : 'milliseconds',
+      );
+      assert.equal(record.rawLatency.values.length, record.sampleCount);
+      assert.ok(record.rawLatency.values.every((value) => Number.isFinite(value) && value >= 0));
+      const independent = await nativeLdap(fixture).findUser({ username: 'alice' });
+      assert.deepEqual(ldapProjection(independent), state.expected);
+      state.independentReadbacks++;
+      assert.equal(state.independentReadbacks, 1);
+    } else assert.equal(records.length, 0);
+    return {
+      actualSearchCallbacks: state.callbacks,
+      successfulProjectedSearches: state.completed,
+      activeSearchCallbacks: state.active,
+      peakConcurrentCallbacks: state.peakActive,
+      independentVerifiedReadbacks: state.independentReadbacks,
+    };
+  } finally {
+    closeLdapObservations(service);
+  }
+}
+
+/** Release the private directory projection after completion or failed worker cleanup. */
+export function closeLdapObservations(service) {
+  const state = observations.get(service);
+  if (state) state.expected = undefined;
+  observations.delete(service);
 }
