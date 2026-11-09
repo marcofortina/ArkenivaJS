@@ -149,25 +149,32 @@ export async function nativeOAuth(fixture) {
   };
 }
 
+/** Check actual opaque machine-grant fields without claiming token introspection. */
+export function verifyOAuthGrant(grant, fixture, started, completed) {
+  assert.equal(grant.tokenType, 'Bearer');
+  assert.match(grant.accessToken, /^access\.[A-Za-z0-9_-]+$/);
+  assert.equal(grant.audience, fixture.audience);
+  assert.deepEqual([...grant.scopes], ['orders.read']);
+  assert.equal(grant.refreshRef, undefined);
+  assert.ok(
+    Date.parse(grant.expiresAt) >= started + 299000 &&
+      Date.parse(grant.expiresAt) <= completed + 301000,
+  );
+}
+const tokenKey = (value, checked) =>
+  checked ? createHash('sha256').update(value).digest('hex') : value;
+
 export async function verifyOAuth(service, fixture) {
   const tokens = new Set();
   for (let index = 0; index < 2; index++) {
     const started = Date.now(),
       grant = await service.clientCredentials(fixture.audience, ['orders.read']);
-    assert.equal(grant.tokenType, 'Bearer');
-    assert.match(grant.accessToken, /^access\.[A-Za-z0-9_-]+$/);
-    assert.equal(grant.audience, fixture.audience);
-    assert.deepEqual([...grant.scopes], ['orders.read']);
-    assert.equal(grant.refreshRef, undefined);
-    assert.ok(
-      Date.parse(grant.expiresAt) >= started + 299000 &&
-        Date.parse(grant.expiresAt) <= Date.now() + 301000,
-    );
-    tokens.add(grant.accessToken);
+    verifyOAuthGrant(grant, fixture, started, Date.now());
+    tokens.add(tokenKey(grant.accessToken, fixture.checkedWindow));
   }
   assert.equal(tokens.size, 2);
   await assert.rejects(service.clientCredentials(fixture.audience, ['unapproved.scope']));
-  workloads.set(service, { tokens, grants: [], closed: false });
+  workloads.set(service, { tokens, grants: [], checked: 0, closed: false });
   return {
     authenticatedMachineGrants: 2,
     distinctTokens: true,
@@ -185,12 +192,25 @@ export function oauthWorkload(service, fixture) {
     async clientCredentials() {
       assert.equal(state.closed, false, 'The OAuth sampling corpus is already complete');
       assert.ok(
-        state.grants.length < oauthIterations + oauthWarmupIterations,
+        fixture.checkedWindow
+          ? state.checked < 4800
+          : state.grants.length < oauthIterations + oauthWarmupIterations,
         'The bounded OAuth machine-grant corpus is exhausted',
       );
       const started = Date.now(),
         grant = await service.clientCredentials(fixture.audience, ['orders.read']);
-      state.grants.push({ grant, started, completed: Date.now() });
+      assert.equal(state.closed, false, 'A completed OAuth corpus cannot retain a late grant');
+      const completed = Date.now();
+      if (fixture.checkedWindow) {
+        verifyOAuthGrant(grant, fixture, started, completed);
+        const fingerprint = tokenKey(grant.accessToken, true);
+        assert.equal(state.tokens.has(fingerprint), false);
+        assert.ok(state.tokens.size < 4802);
+        state.tokens.add(fingerprint);
+        state.checked++;
+        return true;
+      }
+      state.grants.push({ grant, started, completed });
       return grant;
     },
   };
@@ -207,45 +227,59 @@ export function completeOAuthWorkload(service, { fixture, measure, records }) {
       assert.equal(records.length, 1);
       const record = records[0];
       assert.equal(record.operation, 'clientCredentials');
-      assert.equal(record.sampleCount, oauthIterations);
-      assert.equal(record.warmupIterations, oauthWarmupIterations);
-      assert.equal(record.rawLatency.unit, 'milliseconds');
+      if (fixture.checkedWindow) {
+        for (const value of [record.helperCalls, record.warmupHelperCalls])
+          assert.ok(Number.isSafeInteger(value) && value > 0);
+        assert.equal(record.sampleCount, record.helperCalls);
+      } else {
+        assert.equal(record.sampleCount, oauthIterations);
+        assert.equal(record.warmupIterations, oauthWarmupIterations);
+      }
+      assert.equal(
+        record.rawLatency.unit,
+        fixture.checkedWindow ? 'batch-milliseconds' : 'milliseconds',
+      );
       assert.equal(record.rawLatency.values.length, record.sampleCount);
+      assert.ok(record.rawLatency.values.every((value) => Number.isFinite(value) && value >= 0));
       samples = record.sampleCount;
-      warmup = record.warmupIterations;
+      warmup = fixture.checkedWindow ? record.warmupHelperCalls : record.warmupIterations;
     } else assert.deepEqual(records, []);
     assert.equal(
-      state.grants.length,
+      fixture.checkedWindow ? state.checked : state.grants.length,
       samples + warmup,
       'Actual OAuth grants must reconcile with Tinybench samples and warmup',
     );
     for (const { grant, started, completed } of state.grants) {
-      assert.equal(grant.tokenType, 'Bearer');
-      assert.match(grant.accessToken, /^access\.[A-Za-z0-9_-]+$/);
-      assert.equal(grant.audience, fixture.audience);
-      assert.deepEqual([...grant.scopes], ['orders.read']);
-      assert.equal(grant.refreshRef, undefined);
-      assert.ok(
-        Date.parse(grant.expiresAt) >= started + 299000 &&
-          Date.parse(grant.expiresAt) <= completed + 301000,
-      );
+      verifyOAuthGrant(grant, fixture, started, completed);
       assert.equal(state.tokens.has(grant.accessToken), false);
       state.tokens.add(grant.accessToken);
     }
+    if (fixture.checkedWindow) assert.equal(state.grants.length, 0);
     assert.equal(state.tokens.size, 2 + samples + warmup);
     return {
       sampledGrants: samples,
       warmupGrants: warmup,
-      checkedGrants: state.grants.length,
+      checkedGrants: fixture.checkedWindow ? state.checked : state.grants.length,
       distinctTokens: true,
       approvedScopeAndAudienceOnly: true,
       finiteExpiryVerified: true,
       refreshReferenceAbsent: true,
+      ...(fixture.checkedWindow
+        ? { retainedGrantBodies: 0, retainedTokenDigestsAfterCompletion: 0 }
+        : {}),
     };
   } finally {
-    if (state) state.closed = true;
-    state?.tokens.clear();
-    if (state) state.grants.length = 0;
-    workloads.delete(service);
+    closeOAuthWorkload(service);
   }
+}
+
+/** Release private token observations without reopening a completed sampling lifecycle. */
+export function closeOAuthWorkload(service) {
+  const state = workloads.get(service);
+  if (state) {
+    state.closed = true;
+    state.tokens.clear();
+    state.grants.length = 0;
+  }
+  workloads.delete(service);
 }

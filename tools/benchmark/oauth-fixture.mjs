@@ -11,9 +11,13 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { startServer } from '../../packages/security-oauth-client/dist-test/unit/server.js';
 import { securityStateFixture } from '../../examples/postgres/dist-test/integration/security-state-fixture.js';
+import { readPersistedOAuthBudget } from './oauth-budget-observation.mjs';
 
 /** The parent owns a verified HTTPS issuer, SQL schema and authenticated test provider bridge. */
-export async function startOAuthFixture() {
+export async function startOAuthFixture({ checkedWindow = false } = {}) {
+  assert.equal(typeof checkedWindow, 'boolean');
+  const maximumGrants = checkedWindow ? 19208 : 488,
+    maximumBudgetRows = checkedWindow ? 24 : 8;
   assert.equal(
     process.env.ARKENIVA_POSTGRES_DISPOSABLE,
     '1',
@@ -38,23 +42,25 @@ export async function startOAuthFixture() {
     });
     return result.rows[0].count;
   };
-  const close = async () => {
-    if (bridge) {
-      bridge.closeAllConnections();
-      if (bridge.listening) await new Promise((done) => bridge.close(done));
-    }
-    await Promise.allSettled([...tasks]);
-    try {
-      await issuer?.close();
-    } finally {
-      try {
-        await backend?.close();
-      } finally {
-        for (const value of material.values()) value.fill(0);
-        await rm(directory, { recursive: true, force: true });
+  let closing;
+  const close = () =>
+    (closing ??= (async () => {
+      if (bridge) {
+        bridge.closeAllConnections();
+        if (bridge.listening) await new Promise((done) => bridge.close(done));
       }
-    }
-  };
+      await Promise.allSettled([...tasks]);
+      try {
+        await issuer?.close();
+      } finally {
+        try {
+          await backend?.close();
+        } finally {
+          for (const value of material.values()) value.fill(0);
+          await rm(directory, { recursive: true, force: true });
+        }
+      }
+    })());
   try {
     await chmod(directory, 0o700);
     await promisify(execFile)(
@@ -147,7 +153,7 @@ export async function startOAuthFixture() {
             result = await backend.store.read(...args, { timeoutMs: 5000 });
             state.reads++;
             if (!budgetRows.has(args[1])) {
-              assert.ok(budgetRows.size < 8);
+              assert.ok(budgetRows.size < maximumBudgetRows);
               budgetRows.set(args[1], { initial: result?.count ?? 0, committed: 0 });
             }
           } else {
@@ -198,6 +204,7 @@ export async function startOAuthFixture() {
         clientId: issuer.clientId,
         redirectUri: issuer.redirectUri,
         audience: issuer.audience,
+        ...(checkedWindow ? { checkedWindow: true } : {}),
       },
       trustAnchorFile,
       state,
@@ -215,7 +222,9 @@ export async function startOAuthFixture() {
       durableCount,
       async verify(expectedGrants) {
         assert.ok(
-          Number.isSafeInteger(expectedGrants) && expectedGrants >= 8 && expectedGrants <= 488,
+          Number.isSafeInteger(expectedGrants) &&
+            expectedGrants >= 8 &&
+            expectedGrants <= maximumGrants,
         );
         const persistedGrants = await durableCount();
         assert.equal(persistedGrants, expectedGrants);
@@ -229,7 +238,11 @@ export async function startOAuthFixture() {
         assert.equal(state.committedWrites, expectedGrants);
         let persistedDelta = 0;
         for (const [id, baseline] of budgetRows) {
-          const record = await backend.store.read('oauth.budgets.v1', id, { timeoutMs: 5000 });
+          let record;
+          if (checkedWindow) {
+            // Audit persisted expired rows without changing application TTL or quota behavior.
+            record = await readPersistedOAuthBudget(backend, id);
+          } else record = await backend.store.read('oauth.budgets.v1', id, { timeoutMs: 5000 });
           assert.equal(record.kind, 'oauth-budget-v1');
           assert.equal(record.ownerKey, owner);
           assert.equal(record.count, baseline.initial + baseline.committed);
@@ -243,6 +256,14 @@ export async function startOAuthFixture() {
           persistedBudgetDelta: persistedDelta,
           committedBudgetWrites: state.committedWrites,
           budgetRows: budgetRows.size,
+          ...(checkedWindow
+            ? {
+                maximumBudgetRows,
+                persistedAuditIncludesExpiredRows: true,
+                configuredGrantsPerMinute: 1000,
+                budgetExpiryMinutes: 2,
+              }
+            : {}),
           discoveryRequests: issuer.counts.discovery,
           interactiveAuthorizationRequests: issuer.counts.authorize,
           refreshRequests: issuer.counts.refresh,

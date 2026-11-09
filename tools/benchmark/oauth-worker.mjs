@@ -4,6 +4,7 @@
 import { cryptoPlugin } from '@arkenivajs/security-crypto';
 import { oauthClientPlugin, OAUTH_CLIENT_CAPABILITY } from '@arkenivajs/security-oauth-client';
 import { runPureWorker } from './pure-worker.mjs';
+import { oauthWindowOperations, oauthWindowWorkload } from './oauth-window-workload.mjs';
 import {
   oauthPorts,
   oauthSettings,
@@ -13,10 +14,14 @@ import {
   oauthWarmupIterations,
   oauthWorkload,
   completeOAuthWorkload,
+  closeOAuthWorkload,
 } from './oauth-workload.mjs';
 
+let active, activeService;
 runPureWorker({
   name: 'oauth',
+  sustainedOperations: oauthWindowOperations,
+  validateSample: (operation) => active.validate(operation),
   asynchronous: true,
   native: nativeOAuth,
   framework(fixture) {
@@ -24,6 +29,7 @@ runPureWorker({
     return {
       plugin: oauthClientPlugin(oauthSettings(fixture, ports)),
       key: OAUTH_CLIENT_CAPABILITY,
+      dispose: () => closeOAuthWorkload(activeService),
       plugins: [
         cryptoPlugin({
           secrets: ports.secretProvider,
@@ -39,10 +45,23 @@ runPureWorker({
       ],
     };
   },
-  verify: verifyOAuth,
+  verify(service, fixture) {
+    activeService = service;
+    return verifyOAuth(service, fixture);
+  },
   iterations: oauthIterations,
   warmupIterations: oauthWarmupIterations,
   retainRawSamples: true,
-  workload: oauthWorkload,
-  complete: completeOAuthWorkload,
+  workload(service, fixture) {
+    if (fixture.checkedWindow) {
+      active = oauthWindowWorkload(service, fixture);
+      return active.workload;
+    }
+    return oauthWorkload(service, fixture);
+  },
+  complete: (service, state) =>
+    state.fixture.checkedWindow
+      ? active.complete(state.records)
+      : completeOAuthWorkload(service, state),
+  close: (service) => closeOAuthWorkload(service),
 });

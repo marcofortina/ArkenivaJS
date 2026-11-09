@@ -37,6 +37,7 @@
     "ldap": "node ldap.mjs",
     "test:integration:ldap-sustained": "node --test --test-concurrency=1 test/ldap-window-workload.unit.test.mjs test/ldap-sustained.integration.test.mjs",
     "oauth": "node oauth.mjs",
+    "test:integration:oauth-sustained": "node --test --test-concurrency=1 test/oauth-window-workload.unit.test.mjs test/oauth-sustained.integration.test.mjs",
     "xlsx": "node xlsx.mjs",
     "pdf": "node pdf.mjs",
     "sftp": "node sftp.mjs",

@@ -68,3 +68,40 @@ repetitions and a one-hour soak remain separate scenarios. The integration suite
 also proves untrusted TLS rejection, unauthorized provider rejection, namespace
 confinement and deletion of the temporary certificate directory. Unsupported
 modes reject before fixture allocation.
+
+## Checked machine-grant offer windows
+
+The disposable runner accepts `--sustained-smoke` and `--sustained-measure`,
+with `--operation clientCredentials`, a canonical integer `--rate`, `--batch 1`
+and a fresh absolute external `--output` directory. Require
+`ARKENIVA_OAUTH_BENCHMARK_DISPOSABLE=1` and the existing owned PostgreSQL fixture.
+Functional windows use one warmup second and two steady seconds; controlled
+windows use 60 warmup seconds and 180 steady seconds per profile.
+
+Each offer awaits the real verified-HTTPS authenticated grant and its durable
+technical-budget update. Token type, opaque-token format, audience, scope,
+finite expiry and absent refresh reference are checked immediately. At most
+4800 callbacks and 4802 private SHA256 uniqueness digests are retained per
+profile; raw grant bodies are not retained. Digests are not authentication,
+introspection or delivery receipts and never enter reports or telemetry.
+Completion and failure cleanup clear them; late provider completions cannot
+reopen a closed observation lifecycle. Legacy 100/20 smoke limits remain intact.
+
+Before the final report, actual issuer, authorization and committed SQL counts
+must agree. The short five-offer-per-second probe checks 60 callbacks plus eight
+verification grants, 68 actual token requests and 68 persisted budget mutations
+across four profiles. The quota remains 1000 grants per minute, with the same
+per-minute keys and two-minute expiry. No quotas are reset, no expiry is extended
+and no extra subjects are introduced. Longer campaigns may audit up to 24 budget
+rows. The independent read-only SQL audit includes persisted expired rows while
+normal application store reads continue to reject expired entries. A real
+PostgreSQL test verifies both observations without changing the record expiry.
+
+Owned issuer/provider work, schema and private TLS/key material retire before
+final report creation. Privacy values remain available through final report and
+durable-observation inspection. Checked profiles require supervised lifecycle
+resources and STANDARD/DETAILED sampling ratios 0.1/1. The parent HTTPS issuer,
+provider/SQL client and PostgreSQL server remain outside worker accounting.
+PKCE, interactive state/nonce, refresh and revocation are not measured by
+client-credentials traffic. Opaque-token introspection, complete policy/resource
+parity, calibrated overhead, repeated trials and soak acceptance remain separate.
