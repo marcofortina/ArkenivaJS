@@ -153,29 +153,13 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
       }
       let result;
       if (supervise) {
-        const { message, resource } = await supervise(
-          definition.worker,
-          {
-            mode,
-            fixture,
-            measure: true,
-            endpoint,
-            ...(sustainedPlan
-              ? { sustained: { ...sustainedPlan, directory: profileDirectory } }
-              : {}),
-          },
-          {
-            timeoutMs: profileTimeoutMs,
-            profile: resourceProfile,
-            ...(resourceProfile === 'sustained' ? { sampleIntervalMs: 50 } : {}),
-          },
-        );
-        if (sustainedPlan) {
+        const saveLifecycle = async (resource, workerReportedOk) => {
+          if (!sustainedPlan) return;
           const lifecycle =
             JSON.stringify(
               {
                 resource,
-                workerReportedOk: message?.ok === true,
+                workerReportedOk,
                 validation: 'UNVERIFIED',
                 releaseGate: false,
               },
@@ -187,7 +171,36 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
             mode: 0o600,
             flag: 'wx',
           });
+        };
+        let observed;
+        try {
+          observed = await supervise(
+            definition.worker,
+            {
+              mode,
+              fixture,
+              measure: true,
+              endpoint,
+              ...(sustainedPlan
+                ? { sustained: { ...sustainedPlan, directory: profileDirectory } }
+                : {}),
+            },
+            {
+              timeoutMs: profileTimeoutMs,
+              profile: resourceProfile,
+              ...(resourceProfile === 'sustained' ? { sampleIntervalMs: 50 } : {}),
+            },
+          );
+        } catch (error) {
+          const captured =
+            error && typeof error === 'object'
+              ? Object.getOwnPropertyDescriptor(error, 'resource')
+              : undefined;
+          if (captured && 'value' in captured) await saveLifecycle(captured.value, false);
+          throw error;
         }
+        const { message, resource } = observed;
+        await saveLifecycle(resource, message?.ok === true);
         assert.equal(message?.ok, true, 'The supervised comparison workload failed');
         assert.equal(resource.scope, 'whole-supervised-lifecycle');
         assert.equal(resource.allChildrenWaited, true);

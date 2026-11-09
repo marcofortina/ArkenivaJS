@@ -55,36 +55,43 @@ test('Supervised windows require an explicit resource profile and full duration 
   }
 });
 
-test(
-  'A refused supervised window retains actual lifecycle counters before rejection',
-  {
-    timeout: 15000,
-    skip: process.platform !== 'linux',
-  },
-  async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'ak-supervised-window-refused-')),
-      output = join(directory, 'reports');
-    try {
-      await assert.rejects(
-        runPureComparison(definition(), selection(output)),
-        /supervised comparison workload failed/,
-      );
-      await assert.rejects(stat(join(output, 'report.json')), { code: 'ENOENT' });
-      const profiles = (await readdir(output)).filter((name) =>
-        ['baseline', 'framework', 'standard', 'detailed'].includes(name),
-      );
-      assert.equal(profiles.length, 1);
-      const saved = JSON.parse(
-        await readFile(join(output, profiles[0], 'lifecycle-observations.json'), 'utf8'),
-      );
-      assert.equal(saved.validation, 'UNVERIFIED');
-      assert.equal(saved.releaseGate, false);
-      assert.equal(saved.workerReportedOk, false);
-      assert.equal(saved.resource.allChildrenWaited, true);
-      assert.equal(saved.resource.remainingOwnedProcesses, 0);
-      for (const pid of saved.resource.observedPids) await assert.rejects(access('/proc/' + pid));
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  },
-);
+for (const [worker, expected] of [
+  ['supervised-window-refusal-worker.mjs', /supervised comparison workload failed/],
+  ['supervised-window-failed-exit-worker.mjs', { code: 'ERR_BENCHMARK_WORKER' }],
+])
+  test(
+    `A refused supervised window retains lifecycle counters for ${worker}`,
+    {
+      timeout: 15000,
+      skip: process.platform !== 'linux',
+    },
+    async () => {
+      const directory = await mkdtemp(join(tmpdir(), 'ak-supervised-window-refused-')),
+        output = join(directory, 'reports');
+      try {
+        await assert.rejects(
+          runPureComparison(
+            { ...definition(), worker: new URL('./fixtures/' + worker, import.meta.url) },
+            selection(output),
+          ),
+          expected,
+        );
+        await assert.rejects(stat(join(output, 'report.json')), { code: 'ENOENT' });
+        const profiles = (await readdir(output)).filter((name) =>
+          ['baseline', 'framework', 'standard', 'detailed'].includes(name),
+        );
+        assert.equal(profiles.length, 1);
+        const saved = JSON.parse(
+          await readFile(join(output, profiles[0], 'lifecycle-observations.json'), 'utf8'),
+        );
+        assert.equal(saved.validation, 'UNVERIFIED');
+        assert.equal(saved.releaseGate, false);
+        assert.equal(saved.workerReportedOk, false);
+        assert.equal(saved.resource.allChildrenWaited, true);
+        assert.equal(saved.resource.remainingOwnedProcesses, 0);
+        for (const pid of saved.resource.observedPids) await assert.rejects(access('/proc/' + pid));
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
