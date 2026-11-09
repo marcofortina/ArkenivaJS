@@ -12,15 +12,18 @@ import { basename, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { countSensitiveValues, fingerprint } from './mfa-privacy.mjs';
 import { runOrder } from './http-analysis.mjs';
+import { createHash } from 'node:crypto';
+import { captureFile } from '../../scripts/file-capture.mjs';
+import { certificatePlan, certificateExpectedTrustChecks } from './x509-selection.mjs';
+import { qualifyPureBatchOffers } from './pure-sustained-policy.mjs';
 
 const args = process.argv.slice(2);
-assert.ok(
-  args.length === 2 && args[0] === '--smoke',
-  'Use --smoke with a fresh absolute external report directory',
-);
+const plan = certificatePlan(args),
+  sustained = plan.sustained,
+  classification = sustained?.measured ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE';
 const root = await realpath(fileURLToPath(new URL('../../', import.meta.url))),
-  requested = resolve(args[1]);
-assert.equal(args[1], requested, 'The report path must be absolute and normalized');
+  requested = resolve(plan.output);
+assert.equal(plan.output, requested, 'The report path must be absolute and normalized');
 const parent = await realpath(dirname(requested)),
   directory = resolve(parent, basename(requested));
 assert.ok(
@@ -28,6 +31,36 @@ assert.ok(
   'Benchmark evidence must remain outside the product repository',
 );
 await mkdir(directory, { mode: 0o700 });
+const captureSources = async () => {
+  const sources = {};
+  for (const name of [
+    'x509.mjs',
+    'x509-worker.mjs',
+    'x509-native.mjs',
+    'x509-selection.mjs',
+    'x509-privacy.mjs',
+    'pure-sustained.mjs',
+    'pure-sustained-policy.mjs',
+    'mfa-resources.mjs',
+    'csrf-policy.mjs',
+    'gc-observer.mjs',
+    'http-analysis.mjs',
+    'mfa-privacy.mjs',
+  ]) {
+    const held = await captureFile(
+      new URL(name, import.meta.url),
+      1048576,
+      'Unsafe certificate benchmark source',
+    );
+    try {
+      sources['tools/benchmark/' + name] = createHash('sha256').update(held.bytes).digest('hex');
+    } finally {
+      held.bytes.fill(0);
+    }
+  }
+  return sources;
+};
+const sourceFilesSha256 = sustained ? await captureSources() : undefined;
 const modes = runOrder(1, 137).map((entry) => entry.mode),
   captures = new Map(),
   reports = [];
@@ -111,6 +144,8 @@ try {
   const collector = 'http://127.0.0.1:' + address.port;
   for (const mode of modes) {
     activeMode = mode;
+    const profileDirectory = resolve(directory, mode.toLowerCase());
+    if (sustained) await mkdir(profileDirectory, { mode: 0o700 });
     const capture = {
       requests: 0,
       bodyBytes: 0,
@@ -132,13 +167,22 @@ try {
         stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
         serialization: 'advanced',
         execArgv: [],
-        env: { ARKENIVA_X509_BENCH_WORKER: JSON.stringify({ mode, collector }) },
+        env: {
+          ARKENIVA_X509_BENCH_WORKER: JSON.stringify({
+            mode,
+            collector,
+            ...(sustained ? { sustained: { ...sustained, output: profileDirectory } } : {}),
+          }),
+        },
       });
       currentChild = child;
-      const timer = setTimeout(() => {
-        child.kill('SIGKILL');
-        reject(new Error('Certificate benchmark worker timed out'));
-      }, 60000);
+      const timer = setTimeout(
+        () => {
+          child.kill('SIGKILL');
+          reject(new Error('Certificate benchmark worker timed out'));
+        },
+        sustained?.measured ? 300000 : 60000,
+      );
       for (const stream of [child.stdout, child.stderr])
         stream.on('data', (chunk) => {
           noise += chunk.length;
@@ -232,16 +276,16 @@ try {
             execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim()
               .length > 0,
           validation: 'UNVERIFIED',
-          classification: 'FUNCTIONAL_PROBE',
-          measured: false,
+          classification,
+          measured: sustained?.measured ?? false,
           timed: result.report.elapsedMs > 0,
           releaseGate: false,
           observedTrustChecks: backend.checks() - checksBefore,
           pendingTrustTasks: trustTasks.size,
           report: {
             ...result.report,
-            classification: 'FUNCTIONAL_PROBE',
-            measured: false,
+            classification,
+            measured: sustained?.measured ?? false,
             timed: result.report.elapsedMs > 0,
             releaseGate: false,
           },
@@ -252,8 +296,46 @@ try {
       { mode: 0o600, flag: 'wx' },
     );
     assert.equal(result.report.mode, mode);
-    assert.equal(result.report.records.length, 4);
+    if (sustained) {
+      const corpus = new Set(result.fingerprints),
+        comparisons = new Set(result.fingerprints.map(fingerprint));
+      for (const [phase, seconds] of [
+        ['warmup', sustained.warmupSeconds],
+        ['steady', sustained.steadySeconds],
+      ]) {
+        const held = await captureFile(
+          resolve(profileDirectory, phase + '-observations.json'),
+          2097152,
+          'Unsafe certificate phase checkpoint',
+        );
+        try {
+          assert.equal(held.info.mode & 0o777n, 0o600n);
+          assert.equal(held.info.uid, BigInt(process.getuid()));
+          assert.equal(held.info.nlink, 1n);
+          const value = JSON.parse(held.bytes.toString('utf8'));
+          assert.equal(value.validation, 'UNVERIFIED');
+          assert.equal(value.releaseGate, false);
+          assert.equal(countSensitiveValues(value, corpus), 0);
+          assert.equal(countSensitiveValues(value, comparisons), 0);
+          qualifyPureBatchOffers(value.load, { rate: sustained.rate, batchSize: 1, seconds });
+        } finally {
+          held.bytes.fill(0);
+        }
+      }
+    }
+    assert.equal(result.report.records.length, sustained ? 1 : 4);
     for (const record of result.report.records) {
+      if (sustained) {
+        assert.equal(record.operation, sustained.operation);
+        assert.equal(record.preflightOperations, 5);
+        assert.equal(record.warmupHelperCalls, sustained.rate * sustained.warmupSeconds);
+        qualifyPureBatchOffers(record.loadProfile, {
+          rate: sustained.rate,
+          batchSize: 1,
+          seconds: sustained.steadySeconds,
+        });
+        continue;
+      }
       assert.equal(
         record.schedulingDrops,
         0,
@@ -273,10 +355,23 @@ try {
     }
     assert.equal(
       result.report.providerReads,
-      55,
+      sustained
+        ? certificateExpectedTrustChecks(
+            sustained.operation,
+            sustained.rate * (sustained.warmupSeconds + sustained.steadySeconds),
+          )
+        : 55,
       'Trust reads must match the complete workload without retries',
     );
-    assert.equal(backend.checks() - checksBefore, 55);
+    assert.equal(
+      backend.checks() - checksBefore,
+      sustained
+        ? certificateExpectedTrustChecks(
+            sustained.operation,
+            sustained.rate * (sustained.warmupSeconds + sustained.steadySeconds),
+          )
+        : 55,
+    );
     assert.equal(trustTasks.size, 0);
     const findings = capture.bodies.reduce(
       (count, body) => count + countSensitiveValues(body, new Set(result.fingerprints)),
@@ -295,13 +390,14 @@ try {
     );
     if (['STANDARD', 'DETAILED'].includes(mode)) {
       assert.ok(capture.requests > 0);
-      assert.ok(capture.bodies.some((body) => body.resourceSpans));
+      if (!sustained || mode === 'DETAILED')
+        assert.ok(capture.bodies.some((body) => body.resourceSpans));
       assert.ok(capture.bodies.some((body) => body.resourceMetrics));
     } else assert.equal(capture.requests, 0);
     reports.push({
       ...result.report,
-      classification: 'FUNCTIONAL_PROBE',
-      measured: false,
+      classification,
+      measured: sustained?.measured ?? false,
       timed: result.report.elapsedMs > 0,
       releaseGate: false,
       parentProcessResources: {
@@ -330,7 +426,8 @@ try {
     }
   };
   const report = {
-    scenarioId: 'x509-local-smoke',
+    scenarioId: sustained ? 'x509-fixed-offer-window' : 'x509-local-smoke',
+    ...(sustained ? { sustained, sourceFilesSha256 } : {}),
     sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], {
       cwd: root,
       encoding: 'utf8',
@@ -339,8 +436,8 @@ try {
       execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim()
         .length > 0,
     startedAt,
-    classification: 'FUNCTIONAL_PROBE',
-    measured: false,
+    classification,
+    measured: sustained?.measured ?? false,
     timed: reports.some((profile) => profile.elapsedMs > 0),
     releaseGate: false,
     modeOrder: modes,
@@ -363,9 +460,13 @@ try {
         'One ephemeral CA and server certificate, identical public DER cloned over closed IPC to every isolated worker; private keys remain in the parent fixture',
       baseline:
         'Direct X509Certificate construction/date/fingerprint utilities and the same independently verified TLS/CRL authority; no emulation of framework admission or metadata validation',
-      load: '50 fixed offers/second, concurrency one; missed and saturated offers counted without queuing or catch-up bursts',
-      timing:
-        'Individual operation promises; common result conformance checks excluded from latency but included in process resource windows',
+      load: sustained
+        ? String(sustained.rate) +
+          ' fixed offers/second with one call per offer; validation shares concurrency one; discarded offers fail qualification without queuing or retries'
+        : '50 fixed offers/second, concurrency one; missed and saturated offers counted without queuing or catch-up bursts',
+      timing: sustained
+        ? 'Single-call batch timer includes dispatch, awaiting and result capture; conformance checks remain outside this timer and inside end-to-end admission. No calibrated individual-call tail claim'
+        : 'Individual operation promises; common result conformance checks excluded from latency but included in process resource windows',
       resources:
         'Worker process aggregate including setup, warmup, paced waits, SDK background exports and flush; no per-request CPU attribution',
       memory: '10ms samples plus explicit boundaries; not an exact transient allocation maximum',
@@ -383,6 +484,7 @@ try {
       ],
     },
   };
+  if (sustained) assert.deepEqual(await captureSources(), sourceFilesSha256);
   await writeFile(resolve(directory, 'report.json'), JSON.stringify(report, null, 2) + '\n', {
     mode: 0o600,
     flag: 'wx',

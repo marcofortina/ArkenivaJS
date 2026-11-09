@@ -12,10 +12,28 @@ import { createTelemetry } from '@arkenivajs/telemetry';
 import { nativeCertificateOperations } from './x509-native.mjs';
 import { quantile } from './http-analysis.mjs';
 import { observeGc } from './gc-observer.mjs';
-import { fingerprint } from './mfa-privacy.mjs';
+import { certificatePrivacyCorpus } from './x509-privacy.mjs';
+import { certificatePlan, certificateOperations } from './x509-selection.mjs';
 
 const options = JSON.parse(process.env.ARKENIVA_X509_BENCH_WORKER ?? '{}');
 assert.ok(process.send && ['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED'].includes(options.mode));
+let sustainedPlan;
+if (options.sustained !== undefined) {
+  const input = options.sustained;
+  assert.equal(typeof input.measured, 'boolean');
+  assert.ok(Number.isSafeInteger(input.rate));
+  sustainedPlan = certificatePlan([
+    input.measured ? '--sustained-measure' : '--sustained-smoke',
+    '--operation',
+    input.operation,
+    '--rate',
+    String(input.rate),
+    '--batch',
+    '1',
+    '--output',
+    input.output,
+  ]).sustained;
+}
 const initialization = new Promise((resolve) =>
   process.once('message', (message) => {
     assert.equal(message.type, 'initialize');
@@ -28,24 +46,9 @@ assert.ok(fixture.leafDer instanceof Uint8Array && fixture.rootDer instanceof Ui
 const service = { name: 'x509-benchmark', version: '1.0.0', environment: 'test' };
 const enabled = ['STANDARD', 'DETAILED'].includes(options.mode),
   detailed = options.mode === 'DETAILED';
-const sensitive = new Set();
-const remember = (value) => sensitive.add(fingerprint(value));
-const certificate = new X509Certificate(fixture.leafDer);
-for (const value of [
-  certificate.subject,
-  certificate.issuer,
-  certificate.subjectAltName,
-  certificate.fingerprint256,
-  certificate.fingerprint512,
-  certificate.validFromDate.toISOString(),
-  certificate.validToDate.toISOString(),
-  'localhost',
-])
-  if (value) remember(value);
-for (const bytes of [fixture.leafDer, fixture.rootDer])
-  for (const encoding of ['hex', 'base64', 'base64url'])
-    remember(Buffer.from(bytes).toString(encoding));
-const scenarios = ['parse', 'daysUntilExpiry', 'getFingerprints', 'inspectChain'];
+const sensitive = certificatePrivacyCorpus(fixture),
+  certificate = new X509Certificate(fixture.leafDer);
+const scenarios = sustainedPlan ? [sustainedPlan.operation] : certificateOperations;
 let requestId = 0;
 const pendingRequests = new Map();
 process.on('message', (message) => {
@@ -182,6 +185,26 @@ try {
       const exportStarted = performance.now();
       await telemetry.flush();
       exporterWarmupMs = performance.now() - exportStarted;
+    }
+    if (sustainedPlan) {
+      const { runPureSustained } = await import('./pure-sustained.mjs');
+      const record = await runPureSustained(
+        work,
+        (result) => validate(name, result),
+        sustainedPlan,
+        true,
+        options.mode,
+      );
+      records.push({
+        ...record,
+        scenarioId: 'x509.' + name,
+        mode: options.mode,
+        inputBytes: fixture.leafDer.length,
+        inputBytesPerSecond: record.throughputHelperCallsPerSecond * fixture.leafDer.length,
+        preflightOperations: 5,
+        exporterWarmupMs,
+      });
+      continue;
     }
     const latencies = [],
       pending = [];
