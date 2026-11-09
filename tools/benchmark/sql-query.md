@@ -31,3 +31,25 @@ measurement machinery; database-server CPU is not measured.
 Both modes retain `releaseGate: false`. This small SELECT corpus does not establish
 transaction correctness, write outcomes, all-driver equivalence, dedicated-runner
 performance budgets, five paired repetitions or one-hour soak acceptance.
+
+## Checked verified-TLS SELECT windows
+
+The checked path validates each actual bound row before completing a fixed
+offer. It preserves the named/repeated bindings, quoted marker, native session
+reset, two-row cursor bound and two-connection pool. No row corpus is retained.
+At most 4800 sequential callbacks are admitted per profile; overflow, changed
+rows, unmatched validation, malformed counts or occupied pool checkouts reject
+completion. Disposal also closes observation admission and rejects late rows.
+
+```sh
+pnpm --filter @arkenivajs/benchmark-foundation sql-query --sustained-smoke --operation queryOne --rate 5 --batch 1 --output /private/sql-window
+```
+
+The existing explicit disposable PostgreSQL environment and verified CA remain
+mandatory. Functional windows use one-second warmup and two-second steady
+phases. `--sustained-measure` uses strict 60/180-second phases. STANDARD/DETAILED
+sampling is .1/1. Original bigint precision, named binding and wrong-SAN
+controls remain separate from timing. Whole supervised lifecycle observations
+must prove actual worker retirement. Parent collector and PostgreSQL server
+costs remain excluded; transactions, writes, all-driver parity, calibrated
+budgets, five repetitions and one-hour soak remain separate acceptance work.

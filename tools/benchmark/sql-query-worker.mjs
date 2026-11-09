@@ -4,6 +4,7 @@
 import { COMPONENTS } from '@arkenivajs/core';
 import { postgresPlugin } from '@arkenivajs/database-postgres';
 import { runPureWorker } from './pure-worker.mjs';
+import { sqlQueryWindowOperations, sqlQueryWindowWorkload } from './sql-query-window-workload.mjs';
 import {
   sqlQueryConnection,
   nativeSqlQuery,
@@ -12,7 +13,10 @@ import {
   completeSqlQuery,
 } from './sql-query-workload.mjs';
 
+let active;
 runPureWorker({
+  sustainedOperations: sqlQueryWindowOperations,
+  validateSample: (operation) => active.validate(operation),
   name: 'sql-query',
   retainRawSamples: true,
   asynchronous: true,
@@ -25,6 +29,7 @@ runPureWorker({
     return {
       plugin: postgresPlugin(),
       key: COMPONENTS.sql,
+      dispose: () => active?.close(),
       databases: {
         main: {
           driver: 'postgresql',
@@ -35,7 +40,17 @@ runPureWorker({
     };
   },
   verify: verifySqlQuery,
-  workload: sqlQueryWorkload,
-  complete: completeSqlQuery,
-  close: (service) => service.close(),
+  workload(service, fixture) {
+    if (fixture.checkedWindow) {
+      active = sqlQueryWindowWorkload(service, fixture);
+      return active.workload;
+    }
+    return sqlQueryWorkload(service, fixture);
+  },
+  complete: (service, state) =>
+    state.fixture.checkedWindow ? active.complete(state.records) : completeSqlQuery(service),
+  close: async (service) => {
+    active?.close();
+    await service.close();
+  },
 });
