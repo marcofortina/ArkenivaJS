@@ -107,3 +107,36 @@ operation ceiling, native isolation and input/output bounds remain active.
 
 This is finite functional and lifecycle evidence, without throughput,
 exact peak-memory, hostile-PDF, font fidelity or release-budget claims.
+
+## Checked fixed-offer inspections
+
+An explicitly disposable runner can check one fixed-document metadata result
+per offer without accumulating private metadata reports:
+
+```sh
+ARKENIVA_PDF_BENCHMARK_DISPOSABLE=1 node tools/benchmark/pdf.mjs \
+  --sustained-smoke --operation inspect-fixed-one-page-pdf \
+  --rate 1 --batch 1 --output /private/pdf-window
+```
+
+Batch size is exactly 1. The functional mode uses 1 second of warmup and
+2 seconds of steady offers. The example's rate of 1 is a functional test load,
+not certified capacity. Separately selected `--sustained-measure` uses a single
+60/180-second trial. Drops and unverified results fail qualification.
+
+Every actual result must match the fixed document's pages, encryption/signature
+flags and private metadata. Validation and incremental report hashing run after
+the inner inspection timer, while offered-call timings include that work.
+One result is retained until validation settles; private reports do not grow
+with the number of calls. Completion reconciles actual calls, input/report
+bytes and digests, independently checks PDFLib metadata and PDFJS text, verifies
+the unchanged input and clears owned input buffers even on failure.
+
+STANDARD and DETAILED use .1/1 SDK sampling. Private phase and lifecycle
+checkpoints remain UNVERIFIED pending independent review. Independent final
+checks are included in supervised lifecycle resources, outside worker phase
+resource windows. The native valid-document baseline omits public isolation,
+complete security policy and limits. These results do not establish policy
+equivalence, rendering/OCR, hostile-document safety, exact peak memory or opaque
+buffers, calibrated capacity/overhead, repeated campaigns, soak or release
+acceptance. Original interoperability and finite read smoke remain unchanged.
