@@ -26,6 +26,7 @@
     "coverage:totp": "node scripts/test-totp-coverage.mjs",
     "coverage:webauthn": "node scripts/test-webauthn-coverage.mjs",
     "coverage:grpc": "node scripts/test-grpc-coverage.mjs",
+    "coverage:kafka": "node scripts/test-kafka-coverage.mjs",
     "coverage:xml": "node scripts/test-xml-coverage.mjs",
     "coverage:pdf": "node scripts/test-pdf-coverage.mjs",
     "smoke": "node scripts/smoke.mjs",

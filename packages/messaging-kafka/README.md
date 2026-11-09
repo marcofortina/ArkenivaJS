@@ -65,4 +65,12 @@ retains safe offset and completion metadata. A later correct offset never turns
 the original failure into a pass. This offset diagnostic does not emit keys,
 headers, payloads or the contents of a failed diagnostic-provider error.
 
+Run `pnpm coverage:kafka` inside that same owned live fixture to execute all
+unit and integration cases, both public example cases and the additional
+lifecycle, native acknowledgement and health admission boundary tests in
+one sequential run. The command requires at least 85% package line and
+branch coverage and retains JUnit/LCOV reports when
+`ARKENIVA_TEST_REPORT_DIRECTORY` is configured. The native Kafka CI matrix
+enforces this gate on each supported Node version.
+
 See [third-party notices](THIRD_PARTY_NOTICES.md).

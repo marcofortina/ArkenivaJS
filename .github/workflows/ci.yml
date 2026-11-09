@@ -1116,8 +1116,8 @@ jobs:
             --add --allow-principal User:fixture-allowed --operation IdempotentWrite --cluster
           docker exec arkenivajs-kafka-secure /opt/kafka/bin/kafka-acls.sh --bootstrap-server 127.0.0.1:19096 \
             --add --allow-principal User:fixture-allowed --operation Read --operation Describe --group owned-secure- --resource-pattern-type prefixed
-      - name: Verify actual native offsets, durable commits, ownership, failures, TLS/SASL and SDK privacy
-        run: pnpm --filter @arkenivajs/messaging-kafka test:integration
+      - name: Verify native Kafka behavior and enforce package coverage
+        run: pnpm coverage:kafka
       - name: Verify four Kafka producer profiles against independent native TLS consumption
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:kafka
       - name: Verify the compiled public Kafka example
