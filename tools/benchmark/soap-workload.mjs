@@ -120,8 +120,9 @@ export async function nativeSoap(fixture, wrongName = false) {
 const observations = new WeakMap();
 
 /** Aggregate private fixture receipts, never individual correlation IDs in public evidence. */
-export function soapReceiptDigest(rows) {
-  assert.ok(Array.isArray(rows) && rows.length <= 512);
+export function soapReceiptDigest(rows, { maxReceipts = 512 } = {}) {
+  assert.ok(Number.isSafeInteger(maxReceipts) && maxReceipts >= 1 && maxReceipts <= 19208);
+  assert.ok(Array.isArray(rows) && rows.length <= maxReceipts);
   const digest = createHash('sha256').update('arkenivajs.soap.benchmark.receipts.v1\n');
   for (const row of rows) {
     assert.match(row.receipt, /^[a-f0-9-]{36}$/);
@@ -145,7 +146,10 @@ export function verifySoapResult(result) {
 
 function captureResult(state, result, index) {
   const receipt = verifySoapResult(result);
-  assert.ok(state.receipts.length < 128, 'The owned SOAP receipt capacity is exceeded');
+  assert.ok(
+    state.receipts.length < state.receiptLimit,
+    'The owned SOAP receipt capacity is exceeded',
+  );
   assert.equal(state.localCorrelations.has(result.correlationId), false);
   assert.equal(state.serverReceipts.has(receipt), false);
   state.localCorrelations.add(result.correlationId);
@@ -161,7 +165,10 @@ export async function verifySoap(service, fixture) {
     const description = client.describe();
     assert.equal(description.protocol, '1.1');
     assert.deepEqual([...description.operations], ['ReadStock']);
+    const receiptLimit = fixture.checkedWindow ? fixture.receiptsPerProfile : 128;
+    assert.ok(Number.isSafeInteger(receiptLimit) && receiptLimit >= 2 && receiptLimit <= 4802);
     const state = {
+      receiptLimit,
       receipts: [],
       localCorrelations: new Set(),
       serverReceipts: new Set(),
@@ -223,7 +230,7 @@ export function soapWorkload(service, fixture) {
   };
 }
 
-export async function soapObservations(service, { measure, records }) {
+export async function soapObservations(service, { measure, records, fixture }) {
   const state = observations.get(service);
   assert.ok(state, 'SOAP corpus verification must precede completion');
   if (state.lease) {
@@ -237,18 +244,28 @@ export async function soapObservations(service, { measure, records }) {
     assert.equal(records.length, 1);
     const record = records[0];
     assert.equal(record.operation, 'read-stock-verified-https');
-    assert.equal(record.sampleCount, 100);
-    assert.equal(record.warmupIterations, 20);
-    assert.equal(record.rawLatency.unit, 'milliseconds');
+    if (fixture?.checkedWindow) {
+      assert.ok(Number.isSafeInteger(record.helperCalls) && record.helperCalls > 0);
+      assert.ok(Number.isSafeInteger(record.warmupHelperCalls) && record.warmupHelperCalls > 0);
+      assert.equal(record.sampleCount, record.helperCalls);
+      assert.equal(state.callbacks, record.helperCalls + record.warmupHelperCalls);
+    } else {
+      assert.equal(record.sampleCount, 100);
+      assert.equal(record.warmupIterations, 20);
+      assert.equal(state.callbacks, record.sampleCount + record.warmupIterations);
+    }
+    assert.equal(
+      record.rawLatency.unit,
+      fixture?.checkedWindow ? 'batch-milliseconds' : 'milliseconds',
+    );
     assert.equal(record.rawLatency.values.length, record.sampleCount);
     assert.ok(record.rawLatency.values.every((value) => Number.isFinite(value) && value >= 0));
-    assert.equal(state.callbacks, record.sampleCount + record.warmupIterations);
   } else assert.equal(records.length, 0);
   const totalCalls = state.verificationCalls + state.completed;
   assert.equal(state.receipts.length, totalCalls);
   assert.equal(state.localCorrelations.size, totalCalls);
   assert.equal(state.serverReceipts.size, totalCalls);
-  const receiptDigest = soapReceiptDigest(state.receipts);
+  const receiptDigest = soapReceiptDigest(state.receipts, { maxReceipts: state.receiptLimit });
   state.receipts.length = 0;
   state.localCorrelations.clear();
   state.serverReceipts.clear();
@@ -265,6 +282,13 @@ export async function soapObservations(service, { measure, records }) {
     peakConcurrentCallbacks: state.peakActive,
     retainedReceipts: state.receipts.length,
     ownedWorkloadLeases: Number(!!state.lease),
+    ...(fixture?.checkedWindow
+      ? {
+          receiptCapacity: state.receiptLimit,
+          retainedLocalCorrelations: state.localCorrelations.size,
+          retainedServerReceipts: state.serverReceipts.size,
+        }
+      : {}),
   };
 }
 
@@ -294,4 +318,19 @@ export function requireSoapProcessTreeResource(resource) {
     'sampledLargestSingleRssBytes',
   ])
     assert.ok(Number.isFinite(resource[key]) && resource[key] >= 0);
+}
+
+/** Release the remaining private comparison observations on success or failure. */
+export async function closeSoapObservations(service) {
+  const state = observations.get(service);
+  if (!state) return;
+  try {
+    if (state.lease) await (await state.lease).close();
+  } finally {
+    state.lease = undefined;
+    state.receipts.length = 0;
+    state.localCorrelations.clear();
+    state.serverReceipts.clear();
+    observations.delete(service);
+  }
 }

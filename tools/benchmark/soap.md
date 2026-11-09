@@ -118,3 +118,42 @@ Normative long warmup/steady trials, five paired repetitions and one-hour soak
 remain separate and deferred. Unsupported full campaigns and unmarked smoke
 are rejected before evidence creation; only the explicitly marked integration
 case performs measured traffic.
+
+## Checked fixed-offer SOAP windows
+
+The checked path reuses the existing node-soap/Axios native workload,
+conformance WSDL, verified HTTPS fixture and public SOAP capability. Select
+one completed call per offer and a fresh external absolute report directory:
+
+```sh
+ARKENIVA_SOAP_BENCHMARK_DISPOSABLE=1 node tools/benchmark/soap.mjs \
+  --sustained-smoke --operation read-stock-verified-https \
+  --rate 1 --batch 1 --output /absolute/external/soap-window-probe
+
+ARKENIVA_SOAP_BENCHMARK_DISPOSABLE=1 node tools/benchmark/soap.mjs \
+  --sustained-measure --operation read-stock-verified-https \
+  --rate 1 --batch 1 --output /absolute/external/soap-window-trial
+```
+
+The functional probe uses one second of warmup and two seconds of steady
+work; a single controlled trial uses 60/180 seconds per isolated profile.
+Rates are explicit integers from 1 to 20; batch size is one. Every returned
+result must preserve the numeric scalar, HTTP status, fresh local correlation
+and private server receipt. Inputs alternate between the original Unicode
+values. Odd callback counts retain their exact unequal input distribution.
+
+Private receipt/correlation corpora are bounded by the planned number of
+calls: at most 4802 per profile and 19208 server receipts per campaign,
+including two verification calls per profile. Reports retain counts and an
+ordered aggregate digest. Client corpora are cleared on completion/cleanup;
+server records and the bounded late privacy-audit values retire with the
+fixture. Legacy paths retain their original 128/512 receipt limits.
+
+Independent server XML decoding, input distribution, receipt order and
+physical parser/session retirement must reconcile before a final report is
+written. Client lease preparation occurs in warmup. Inner latency includes
+actual HTTPS, decoding and result/correlation checks. Whole supervised
+lifecycle resources include native parser descendants and exclude the parent
+server. STANDARD/DETAILED sampling is .1/1. This path does not establish
+SOAP 1.2/RPC/WS-Security parity, calibrated capacity or overhead, repeated
+campaigns, soak acceptance or release readiness.

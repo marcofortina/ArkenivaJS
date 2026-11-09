@@ -15,7 +15,14 @@ import { contract } from '../../packages/soap/dist-test/fixture.js';
 import { soapReceiptDigest } from './soap-workload.mjs';
 
 /** Reuse the conformance WSDL; the independent native server owns bounded TLS/XML observations. */
-export async function startSoapFixture() {
+export async function startSoapFixture({ checkedWindow = false, receiptsPerProfile } = {}) {
+  if (checkedWindow)
+    assert.ok(
+      Number.isSafeInteger(receiptsPerProfile) &&
+        receiptsPerProfile >= 2 &&
+        receiptsPerProfile <= 4802,
+    );
+  const receiptCapacity = checkedWindow ? 4 * receiptsPerProfile : 512;
   const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-soap-comparison-')),
     certificateFile = join(directory, 'server.pem'),
     keyFile = join(directory, 'server.key'),
@@ -35,7 +42,9 @@ export async function startSoapFixture() {
       activeConnections: 0,
       peakConnections: 0,
     };
-  let server, nativeServer;
+  let server,
+    nativeServer,
+    privateReceipts = 0;
   const quiescent = async () => {
     for (let attempt = 0; attempt < 500; attempt++) {
       if (state.activeRequests === 0 && sockets.size === 0) return;
@@ -53,6 +62,7 @@ export async function startSoapFixture() {
       await quiescent();
     } finally {
       records.length = 0;
+      privacyValues.length = 0;
       await rm(directory, { recursive: true, force: true });
     }
   };
@@ -123,6 +133,11 @@ export async function startSoapFixture() {
                   context.receipt = randomUUID();
                   context.decoded = true;
                   state.decodedCalls++;
+                  assert.ok(
+                    privateReceipts < receiptCapacity,
+                    'The private SOAP receipt audit capacity is exceeded',
+                  );
+                  privateReceipts++;
                   privacyValues.push(context.receipt);
                   response.setHeader('x-owned-soap-receipt', context.receipt);
                   return { quantity: 12 };
@@ -151,7 +166,7 @@ export async function startSoapFixture() {
         request.headers['transfer-encoding'] !== undefined ||
         request.headers['content-encoding'] !== undefined ||
         state.activeRequests >= 4 ||
-        records.length + state.activeRequests >= 512
+        records.length + state.activeRequests >= receiptCapacity
       ) {
         state.failedRequests++;
         response.statusCode = 400;
@@ -256,8 +271,13 @@ export async function startSoapFixture() {
       certificateFile,
       wsdlFile,
       marker,
+      ...(checkedWindow ? { checkedWindow: true, receiptsPerProfile } : {}),
     };
-    privacyValues.push(...Object.values(fixture), '127.0.0.1', 'localhost');
+    privacyValues.push(
+      ...Object.values(fixture).filter((value) => typeof value === 'string'),
+      '127.0.0.1',
+      'localhost',
+    );
     return {
       fixture,
       privacyValues,
@@ -268,8 +288,21 @@ export async function startSoapFixture() {
         assert.equal(records.length, expectedCalls);
         assert.equal(state.decodedCalls, expectedCalls);
         assert.equal(state.completedReplies, expectedCalls);
-        assert.equal(records.filter((row) => row.index === 0).length, expectedCalls / 2);
-        assert.equal(records.filter((row) => row.index === 1).length, expectedCalls / 2);
+        if (checkedWindow) {
+          assert.equal(expectedCalls, receiptCapacity);
+          assert.equal(
+            records.filter((row) => row.index === 0).length,
+            4 * (1 + Math.ceil((receiptsPerProfile - 2) / 2)),
+          );
+          assert.equal(
+            records.filter((row) => row.index === 1).length,
+            4 * (1 + Math.floor((receiptsPerProfile - 2) / 2)),
+          );
+          assert.equal(profiles.length, 4);
+        } else {
+          assert.equal(records.filter((row) => row.index === 0).length, expectedCalls / 2);
+          assert.equal(records.filter((row) => row.index === 1).length, expectedCalls / 2);
+        }
         assert.equal(new Set(records.map((row) => row.receipt)).size, expectedCalls);
         if (profiles) {
           let offset = 0;
@@ -277,7 +310,10 @@ export async function startSoapFixture() {
             const next = offset + profile.totalCalls;
             assert.ok(Number.isSafeInteger(next) && next <= records.length);
             const rows = records.slice(offset, next);
-            assert.equal(soapReceiptDigest(rows), profile.receiptDigest);
+            assert.equal(
+              soapReceiptDigest(rows, { maxReceipts: checkedWindow ? receiptsPerProfile : 512 }),
+              profile.receiptDigest,
+            );
             assert.deepEqual(
               [
                 rows.filter((row) => row.index === 0).length,
