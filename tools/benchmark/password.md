@@ -55,3 +55,40 @@ credentials or bridge authorization. All reports retain `releaseGate: false`.
 Production KDF calibration, controlled saturation, full process memory and
 equivalent end-to-end performance measurement remain separate release work;
 no repeated campaign or one-hour soak is claimed.
+
+## Checked fixed-offer current-password verification
+
+With the existing owned PostgreSQL fixture configured, select one actual
+Argon2id verification per offer:
+
+```sh
+ARKENIVA_POSTGRES_DISPOSABLE=1 node tools/benchmark/password.mjs \
+  --sustained-smoke --operation verifyCurrentPassword --rate 5 --batch 1 \
+  --output /private/password-window
+```
+
+Batch size is exactly 1. Positive windows accept rates 1 through 16 per second,
+keeping the existing limit of 1000 KDF reservations per minute unchanged.
+This is a bounded valid-load scenario, not a capacity or production-policy
+recommendation. Functional windows use 1 second of warmup and 2 seconds of
+steady offers; separately selected `--sustained-measure` uses one 60/180 trial.
+
+The fixed current PHC is generated outside timing. Existing KDF parameters,
+preflight salt/legacy checks, failed-reset authority and public durable budget
+policy remain unchanged. Every actual result must be positive without rehash,
+and started/completed/validated/active counts must reconcile without retaining
+an accumulating result corpus. Before a final checked report is written, the
+parent independently verifies the current PHC, wrong-password rejection,
+exact SQL read/CAS/commit counts, persisted quotas and an encrypted PostgreSQL
+connection. The fixture client uses a verified TLS configuration.
+
+Inner verification samples include real public bridge and SQL awaits; result
+validation runs after the inner timer. Worker and supervised lifecycle CPU/RSS
+exclude the parent provider and PostgreSQL server, whose resource costs remain
+unknown. Native Argon2 omits public admission/storage policy. No PHC, password,
+provider credential or endpoint is exported. STANDARD and DETAILED use .1/1
+sampling. Private phase/lifecycle observations stay UNVERIFIED until independently
+reviewed. Existing smoke still requires exactly 375 durable reservations and
+750 store calls; its settings and checks remain unchanged. No production KDF
+calibration, complete policy/resource equivalence, queue capacity, repeated
+campaign, soak or release acceptance is inferred.

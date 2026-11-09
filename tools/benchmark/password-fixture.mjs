@@ -75,6 +75,36 @@ export async function startPasswordFixture(sampleVerifies = false) {
     });
     const currentPhc = sampleVerifies ? (await nativePassword().hash(plain)).phc : undefined;
     if (sampleVerifies) assert.equal(await argon2.verify(currentPhc, plain), true);
+    const verifyBudget = async (expectedBudget) => {
+      assert.ok(Number.isSafeInteger(expectedBudget) && expectedBudget > 0);
+      assert.equal(sampleVerifies, true);
+      assert.equal(state.completedCalls, 2 * expectedBudget);
+      assert.equal(state.readCalls, expectedBudget);
+      assert.equal(state.compareAndSetCalls, expectedBudget);
+      assert.equal(state.committedWrites, expectedBudget);
+      assert.equal(await argon2.verify(currentPhc, plain), true);
+      assert.equal(await argon2.verify(currentPhc, plain + 'x'), false);
+      const quotas = await backend.app.sql.queryOne('main', {
+        text: `SELECT COALESCE(sum((body::jsonb->>'count')::integer),0)::integer AS count,max((body::jsonb->>'count')::integer) AS maximum,bool_and(body::jsonb->>'kind'='kdf') AS kinds_valid,count(*)::integer AS buckets FROM ${backend.schema}.security_records WHERE namespace='password.budgets.v1'`,
+      });
+      assert.equal(quotas.kinds_valid, true);
+      assert.ok(quotas.buckets > 0 && quotas.buckets <= expectedBudget);
+      assert.ok(quotas.maximum > 0 && quotas.maximum <= 1000);
+      const persistedBudget = quotas.count;
+      assert.equal(persistedBudget, expectedBudget);
+      return {
+        persistedBudget,
+        completedStoreCalls: state.completedCalls,
+        successfulReadCalls: state.readCalls,
+        successfulCompareAndSetCalls: state.compareAndSetCalls,
+        committedBudgetWrites: state.committedWrites,
+        independentlyVerifiedCurrentPhc: true,
+        technicalLimitPerMinute: 1000,
+        parentProviderResources: null,
+        postgresServerResources: null,
+        releaseGate: false,
+      };
+    };
     return {
       backend,
       state,
@@ -92,34 +122,19 @@ export async function startPasswordFixture(sampleVerifies = false) {
         return result.rows[0].count;
       },
       async verifySampled(expectedBudget) {
-        assert.equal(sampleVerifies, true);
         assert.equal(expectedBudget, 375);
-        assert.equal(state.completedCalls, 2 * expectedBudget);
-        assert.equal(state.readCalls, expectedBudget);
-        assert.equal(state.compareAndSetCalls, expectedBudget);
-        assert.equal(state.committedWrites, expectedBudget);
-        assert.equal(await argon2.verify(currentPhc, plain), true);
-        assert.equal(await argon2.verify(currentPhc, plain + 'x'), false);
-        const quotas = await backend.app.sql.queryOne('main', {
-          text: `SELECT COALESCE(sum((body::jsonb->>'count')::integer),0)::integer AS count,max((body::jsonb->>'count')::integer) AS maximum,bool_and(body::jsonb->>'kind'='kdf') AS kinds_valid,count(*)::integer AS buckets FROM ${backend.schema}.security_records WHERE namespace='password.budgets.v1'`,
+        return verifyBudget(expectedBudget);
+      },
+      async verifyWindowed(expectedBudget) {
+        assert.ok(Number.isSafeInteger(expectedBudget) && expectedBudget > 15);
+        const observation = await verifyBudget(expectedBudget);
+        const tls = await backend.app.sql.queryOne('main', {
+          text: 'SELECT ssl,version,bits FROM pg_stat_ssl WHERE pid=pg_backend_pid()',
         });
-        assert.equal(quotas.kinds_valid, true);
-        assert.ok(quotas.buckets > 0 && quotas.buckets <= expectedBudget);
-        assert.ok(quotas.maximum > 0 && quotas.maximum <= 1000);
-        const persistedBudget = quotas.count;
-        assert.equal(persistedBudget, expectedBudget);
-        return {
-          persistedBudget,
-          completedStoreCalls: state.completedCalls,
-          successfulReadCalls: state.readCalls,
-          successfulCompareAndSetCalls: state.compareAndSetCalls,
-          committedBudgetWrites: state.committedWrites,
-          independentlyVerifiedCurrentPhc: true,
-          technicalLimitPerMinute: 1000,
-          parentProviderResources: null,
-          postgresServerResources: null,
-          releaseGate: false,
-        };
+        assert.equal(tls.ssl, true);
+        assert.ok(['TLSv1.2', 'TLSv1.3'].includes(tls.version));
+        assert.ok(Number.isSafeInteger(tls.bits) && tls.bits >= 128);
+        return { ...observation, postgresTlsVerified: true, postgresTlsVersion: tls.version };
       },
       async close() {
         server.closeAllConnections();
