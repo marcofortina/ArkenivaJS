@@ -3,6 +3,7 @@
 
 import { dataXlsxPlugin, XLSX_CAPABILITY } from '@arkenivajs/data-xlsx';
 import { runPureWorker } from './pure-worker.mjs';
+import { xlsxWindowOperations, xlsxWindowWorkload } from './xlsx-window-workload.mjs';
 import {
   xlsxSettings,
   nativeXlsx,
@@ -12,8 +13,11 @@ import {
   completeXlsxRead,
 } from './xlsx-workload.mjs';
 
+let active;
 runPureWorker({
   name: 'xlsx',
+  sustainedOperations: xlsxWindowOperations,
+  validateSample: (operation) => active.validate(operation),
   asynchronous: true,
   native: nativeXlsx,
   framework: () => ({ plugin: dataXlsxPlugin(xlsxSettings), key: XLSX_CAPABILITY }),
@@ -25,6 +29,13 @@ runPureWorker({
   iterations: 100,
   warmupIterations: 20,
   retainRawSamples: true,
-  workload: xlsxReadWorkload,
-  complete: completeXlsxRead,
+  workload(service, fixture) {
+    if (fixture.checkedWindow) {
+      active = xlsxWindowWorkload(service, fixture);
+      return active.workload;
+    }
+    return xlsxReadWorkload(service);
+  },
+  complete: (service, state) =>
+    state.fixture.checkedWindow ? active.complete(state.records) : completeXlsxRead(service, state),
 });

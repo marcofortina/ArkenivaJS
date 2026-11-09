@@ -102,7 +102,7 @@
     "test:integration:mtls": "node --test test/mtls-workload.unit.test.mjs",
     "test:integration:socket": "node --test test/socket-smoke.integration.test.mjs",
     "test:integration:proxy": "node --test test/proxy-workload.unit.test.mjs",
-    "test:integration:xlsx": "node --test test/xlsx-smoke.integration.test.mjs",
+    "test:integration:xlsx": "node --test --test-concurrency=1 test/xlsx-smoke.integration.test.mjs test/xlsx-sustained.integration.test.mjs",
     "test:integration:upload": "node --test test/upload-smoke.integration.test.mjs",
     "test:integration:realtime": "node --test test/realtime-workload.unit.test.mjs",
     "test:integration:saml": "node --test test/saml-smoke.integration.test.mjs",

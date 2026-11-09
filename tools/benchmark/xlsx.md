@@ -119,3 +119,36 @@ close, a two-row workbook must succeed on the same single lane and pass
 independent native verification. The ten-second operation deadline, default
 row/cell/expansion limits and native isolation remain active. This is finite
 functional evidence, without a calibrated throughput or peak-memory claim.
+
+## Checked fixed-offer workbook reads
+
+An explicitly disposable runner can select one complete fixed-workbook read
+per offer. The existing two-sheet/five-row corpus, seven-byte source fragments,
+style/date/formula checks and physical reader closure remain unchanged:
+
+```sh
+ARKENIVA_XLSX_BENCHMARK_DISPOSABLE=1 node tools/benchmark/xlsx.mjs \
+  --sustained-smoke --operation readFiveRows --rate 1 --batch 1 \
+  --output /private/xlsx-window
+```
+
+Batch size is exactly 1. The short functional mode uses 1 second of warmup and
+2 seconds of steady offers; the example's rate of 1 is a functional test load,
+not a certified capacity. The separately selected `--sustained-measure` mode
+uses one 60/180-second trial. Drops or incomplete reads fail qualification.
+
+Each returned observation must reconcile exact rows, sheets, input bytes,
+one-shot source traversal and reader closure. Completion verifies the fixed
+input fingerprint, splits bounded numeric first-row and reader-lifetime
+observations by phase, and retires the owned input copy. Row payloads are not
+accumulated between calls. Private lifecycle/phase checkpoints stay UNVERIFIED
+pending independent review.
+
+Hashing, exact cell checks and physical closure remain inside helper latency.
+The native object-model baseline and the public isolated streaming reader
+have different policy and buffering costs. Worker-window CPU/RSS and complete
+supervised lifecycle resources have different scopes. These observations do
+not establish write performance, large-workbook backpressure, formula
+execution, opaque-buffer usage, exact peak memory, calibrated capacity or
+wrapper overhead, repeated-run variance, soak or release acceptance. Original
+read smoke and large read/write probes remain separate and unchanged.

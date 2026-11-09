@@ -252,6 +252,8 @@ async function writeWorkbook(service, fixture) {
   }
 }
 
+export { readWorkbook as checkedXlsxRead };
+
 async function readWorkbook(service, bytes, fixture, fragmented) {
   const started = performance.now();
   let traversals = 0,
