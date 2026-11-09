@@ -68,6 +68,7 @@
     "test:integration:sessions": "node --test test/sessions-workload.integration.test.mjs",
     "test:integration:magiclink": "node --test test/magiclink-workload.integration.test.mjs",
     "test:integration:mariadb-query": "node --test test/mariadb-query-workload.integration.test.mjs",
+    "test:integration:mysql-query-sustained": "node --test --test-concurrency=1 test/mysql-query-window-workload.unit.test.mjs test/mysql-query-sustained.integration.test.mjs",
     "test:integration:mysql-query": "node --test test/mysql-query-workload.integration.test.mjs",
     "test:integration:amqp": "node --test test/amqp-workload.integration.test.mjs",
     "test:integration:nats": "node --test test/nats-workload.integration.test.mjs",

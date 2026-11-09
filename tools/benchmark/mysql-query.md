@@ -34,3 +34,26 @@ both native and framework startup.
 Reports retain `releaseGate: false`. This read-only SELECT corpus does not prove
 transaction behavior, write outcomes, cross-driver normalization, database-server
 CPU, dedicated-runner budgets, five paired repetitions or one-hour soak acceptance.
+
+## Checked verified-TLS prepared-query windows
+
+The checked path validates every actual prepared row, including repeated bound
+Unicode marker text and exact native bigint text. It retains bounded numeric
+counters and no row corpus. At most 4800 callbacks and one active offer are
+allowed per profile. Changed rows, unvalidated results, malformed counts,
+pending acquisitions, active checkouts, observer or cleanup failures reject
+completion. Disposal rejects late completions and clears observer admission.
+
+```sh
+pnpm --filter @arkenivajs/benchmark-foundation mysql-query --sustained-smoke --operation queryOne --rate 5 --batch 1 --output /private/mysql-window
+```
+
+Use the original owned disposable MySQL TLS environment. Functional phases are
+one-second warmup and two-second steady; `--sustained-measure` uses strict
+60/180-second phases. STANDARD/DETAILED sampling is .1/1. Native session reset,
+UTF8/UTC/sql_mode policy, prepared stream cleanup and original precision/TLS
+controls remain unchanged. Whole supervised worker retirement is mandatory.
+MySQL has no stable public pool total/idle/queue counters: tracked ownership
+does not invent them. Server resources, transactions, write outcomes, complete
+policy parity, calibrated budgets, five repetitions and one-hour soak remain
+separate acceptance work.
