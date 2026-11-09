@@ -77,3 +77,12 @@ imports and is compiled/tested against packed artifacts. Tests cover Rome and
 New York gaps/folds, leap days, month ends, explicit locales, malformed input,
 runtime policy enforcement and shutdown. Performance measurements and remote
 compatibility evidence remain separate release gates.
+
+## Isolated functional coverage
+
+`pnpm --filter @arkenivajs/data-time coverage` runs this package’s unit,
+contract and property suites that contain executable tests. It enforces
+85% line and branch coverage for this package alone. Set
+`ARKENIVA_TEST_REPORT_DIRECTORY` to retain JUnit and LCOV reports.
+Executable guide checks, performance campaigns and release acceptance
+remain separate gates.

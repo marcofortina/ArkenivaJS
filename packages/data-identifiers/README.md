@@ -48,3 +48,12 @@ native-library interoperability, malformed data, policy isolation, bounded
 collision sanity and lifecycle behavior. The
 [utilities example](../../examples/utilities/README.md) runs through public
 artifacts. Performance measurements remain a separate release gate.
+
+## Isolated functional coverage
+
+`pnpm --filter @arkenivajs/data-identifiers coverage` runs this package’s unit,
+contract and property suites that contain executable tests. It enforces
+85% line and branch coverage for this package alone. Set
+`ARKENIVA_TEST_REPORT_DIRECTORY` to retain JUnit and LCOV reports.
+Executable guide checks, performance campaigns and release acceptance
+remain separate gates.

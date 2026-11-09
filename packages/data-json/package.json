@@ -25,6 +25,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "node ../../scripts/test.mjs all",
     "test:unit": "node ../../scripts/test.mjs unit",
+    "coverage": "node ../../scripts/test-data-package-coverage.mjs data-json",
     "lint": "eslint src test"
   },
   "dependencies": {

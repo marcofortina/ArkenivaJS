@@ -137,3 +137,12 @@ Standalone factories and applications without telemetry create no RSS sampler.
 Sampling stops on cancellation or application shutdown, including abandoned
 iterators. See the [four-profile verification](../../tools/benchmark/csv.md)
 for functional native interoperability; performance acceptance remains separate.
+
+## Isolated functional coverage
+
+`pnpm --filter @arkenivajs/data-csv coverage` runs this package’s unit,
+contract and property suites that contain executable tests. It enforces
+85% line and branch coverage for this package alone. Set
+`ARKENIVA_TEST_REPORT_DIRECTORY` to retain JUnit and LCOV reports.
+Executable guide checks, performance campaigns and release acceptance
+remain separate gates.

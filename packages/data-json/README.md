@@ -110,3 +110,12 @@ Tests cover actual Draft 2020-12 decisions, offline references, malicious data,
 every mapping operator, cumulative limits, deployment immutability, native
 deadline interruption, worker failure/cleanup and private standard/detailed SDK
 exports. No database or external service is needed.
+
+## Isolated functional coverage
+
+`pnpm --filter @arkenivajs/data-json coverage` runs this package’s unit,
+contract and property suites that contain executable tests. It enforces
+85% line and branch coverage for this package alone. Set
+`ARKENIVA_TEST_REPORT_DIRECTORY` to retain JUnit and LCOV reports.
+Executable guide checks, performance campaigns and release acceptance
+remain separate gates.

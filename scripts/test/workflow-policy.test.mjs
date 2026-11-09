@@ -53,6 +53,27 @@ test('Native fixture opt-ins stay on each CI command that requires them', () => 
   }
 });
 
+test('DNS coverage builds its real authority and SDK example before executing the gate', () => {
+  const workflow = parse(
+    readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'),
+  );
+  const steps = workflow.jobs['standard-apis-unit'].steps;
+  const build = steps.findIndex(
+    (step) => step.run === "pnpm --filter '@arkenivajs/example-dns...' build",
+  );
+  const coverage = steps.findIndex(
+    (step) => step.name === 'Enforce isolated data and DNS coverage',
+  );
+  assert.ok(build >= 0 && coverage > build, 'Build the DNS fixture before package coverage');
+  assert.equal(steps[build].if, "matrix.package == 'dns'");
+  const example = JSON.parse(
+    readFileSync(new URL('../../examples/dns/package.json', import.meta.url), 'utf8'),
+  );
+  assert.equal(example.name, '@arkenivajs/example-dns');
+  assert.equal(example.dependencies['@arkenivajs/dns'], 'workspace:*');
+  assert.ok(example.scripts.build.includes('tsconfig.test.json'));
+});
+
 test('Job environment rejects unavailable runner contexts while step environment may resolve them', () => {
   for (const expression of [
     '${{ runner.temp }}',

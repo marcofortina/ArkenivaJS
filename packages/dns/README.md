@@ -116,3 +116,15 @@ Tests include real loopback A/AAAA/all structured records, TXT segments, reverse
 lookup, contradictory named servers, OS-hosts differences, IDNA, failure replies,
 deadline/cancellation, shutdown, native work retention and observer privacy.
 Performance measurements and remote compatibility are separate release gates.
+
+## Isolated functional coverage
+
+`pnpm --filter @arkenivajs/dns coverage` runs this package’s unit,
+contract and property suites that contain executable tests. It enforces
+85% line and branch coverage for this package alone. Set
+`ARKENIVA_TEST_REPORT_DIRECTORY` to retain JUnit and LCOV reports.
+Performance campaigns and release acceptance remain separate gates.
+
+DNS coverage also includes the executable UDP authority and real SDK
+observation tests from the DNS example, so all supported wire record
+families participate in the same coverage run.

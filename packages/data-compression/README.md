@@ -84,3 +84,12 @@ Observer errors cannot replace results, reread a producer or retry an operation.
 Native interoperability, adversarial paths/CRC/bombs, backpressure, cancellation,
 lifecycle and strict contract fixtures accompany the package. Performance campaigns
 and remote architecture acceptance remain separate release gates.
+
+## Isolated functional coverage
+
+`pnpm --filter @arkenivajs/data-compression coverage` runs this package’s unit,
+contract and property suites that contain executable tests. It enforces
+85% line and branch coverage for this package alone. Set
+`ARKENIVA_TEST_REPORT_DIRECTORY` to retain JUnit and LCOV reports.
+Executable guide checks, performance campaigns and release acceptance
+remain separate gates.

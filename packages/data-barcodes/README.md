@@ -74,3 +74,12 @@ encoded/decoded UTF-8 bytes, not process RSS, CPU or tenant allocation.
 
 Native interoperability, lifecycle, security and contract tests accompany this
 package. Performance campaigns and remote compatibility remain separate release gates.
+
+## Isolated functional coverage
+
+`pnpm --filter @arkenivajs/data-barcodes coverage` runs this package’s unit,
+contract and property suites that contain executable tests. It enforces
+85% line and branch coverage for this package alone. Set
+`ARKENIVA_TEST_REPORT_DIRECTORY` to retain JUnit and LCOV reports.
+Executable guide checks, performance campaigns and release acceptance
+remain separate gates.

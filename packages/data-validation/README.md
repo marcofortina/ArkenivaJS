@@ -98,3 +98,12 @@ and is recompiled/tested against packed artifacts. Tests cover IDNA/EAI, IP mapp
 native URL normalization, literal private destinations, schema immutability,
 pollution, limits, malformed policies and isolated lifecycle. Performance and
 remote compatibility evidence are separate release gates.
+
+## Isolated functional coverage
+
+`pnpm --filter @arkenivajs/data-validation coverage` runs this package’s unit,
+contract and property suites that contain executable tests. It enforces
+85% line and branch coverage for this package alone. Set
+`ARKENIVA_TEST_REPORT_DIRECTORY` to retain JUnit and LCOV reports.
+Executable guide checks, performance campaigns and release acceptance
+remain separate gates.
