@@ -77,3 +77,41 @@ do not establish policy-equivalent overhead, capacity, representative backpressu
 durable delivery, calibrated production budgets or production readiness.
 `--full` remains refused before fixture access. Reports retain `releaseGate:false`;
 five paired repetitions and one-hour soak acceptance remain separate work.
+
+## Checked confirm windows
+
+The same owned AMQPS fixture supports one declared operation with bounded
+per-result readback:
+
+```sh
+ARKENIVA_AMQP_BENCHMARK_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation amqp --sustained-smoke --operation publishConfirmed --rate 5 --batch 1 --output /private/amqp-window
+```
+
+The short mode uses one second of warmup and two seconds of steady work per
+profile. `--sustained-measure` selects one 60/180-second controlled trial.
+Rates must be integers from 1 through 20 and batch size must be 1. STANDARD
+uses sampling ratio 0.1; DETAILED uses 1. Full repeated campaigns and soak
+acceptance remain separate.
+
+Each callback waits for its actual publisher confirm. After that inner timer
+stops, a separate native AMQPS connection reads the exact message, checks its
+identity, body, headers, routing and nonpersistent delivery mode, then submits
+its acknowledgment. The admission slot stays occupied until that check settles.
+Missing, corrupted, repeated or unconfirmed results fail the profile without
+retry. Only one result is retained at a time; the existing queue limits of
+128 messages and 128 KiB are unchanged. Completion requires exact callback and
+readback counts, empty queues and closed observers.
+
+Inner timings cover publication and confirm checks. Complete offered-call
+timings and process-window CPU include independent readback and validation.
+Separate process-tree resources cover the full supervised worker lifecycle;
+broker and parent/collector resources remain excluded. These windows cannot
+be substituted for one another or described as publisher-only CPU costs.
+A local acknowledgment submission and final queue observation do not establish
+an acknowledgment receipt or business commitment.
+
+Private phase and lifecycle checkpoints remain `validation: UNVERIFIED` until
+acceptance. All four profiles must pass privacy, exporter quality and physical
+process retirement checks. `pnpm --filter @arkenivajs/benchmark-foundation
+test:integration:amqp` runs the existing verification/smoke cases and the checked
+window integration test inside the owned fixture.

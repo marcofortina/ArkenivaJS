@@ -7,13 +7,18 @@ import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { runPureComparison } from './pure-comparison.mjs';
 import { connectAmqp, amqpConnection } from './amqp-workload.mjs';
+import { amqpWindowOperations } from './amqp-window-workload.mjs';
+import { pureSustainedPlan } from './pure-sustained-policy.mjs';
 
 const args = process.argv.slice(2);
+const checkedWindow = ['--sustained-smoke', '--sustained-measure'].includes(args[0]);
+const plan = checkedWindow ? pureSustainedPlan(args, amqpWindowOperations) : undefined;
+if (plan) assert.equal(plan.batchSize, 1, 'AMQP offers require one independently checked message');
 assert.ok(
-  args.length === 2 && ['--verify', '--smoke'].includes(args[0]),
+  checkedWindow || (args.length === 2 && ['--verify', '--smoke'].includes(args[0])),
   'Use --verify or --smoke with a fresh absolute external report directory; full AMQP campaigns remain separate',
 );
-if (args[0] === '--smoke')
+if (checkedWindow || args[0] === '--smoke')
   assert.equal(
     process.env.ARKENIVA_AMQP_BENCHMARK_DISPOSABLE,
     '1',
@@ -27,6 +32,7 @@ const metadata = JSON.parse(await readFile(process.env.ARKENIVA_AMQP_FIXTURE, 'u
 assert.match(metadata.container, /^arkenivajs-amqp-[a-z0-9_-]+$/);
 const suffix = randomBytes(16).toString('hex');
 const fixture = {
+  ...(checkedWindow ? { checkedWindow: true } : {}),
   url: metadata.uris.service,
   caFile: metadata.caFile,
   exchange: 'fixture.comparison.exchange.' + suffix,
@@ -64,9 +70,17 @@ try {
   await runPureComparison(
     {
       scenarioId: 'amqp-native-confirm-and-return-verification',
+      sustainedOperations: amqpWindowOperations,
+      ...(checkedWindow
+        ? {
+            superviseProcessTree: true,
+            resourceProfile: 'sustained',
+            profileTimeoutMs: plan.measured ? 300000 : 30000,
+          }
+        : {}),
       fixture,
       privacyValues: [
-        ...Object.values(fixture),
+        ...Object.values(fixture).filter((value) => typeof value === 'string'),
         decodeURIComponent(url.username),
         decodeURIComponent(url.password),
         metadata.uris.admin,
@@ -78,25 +92,32 @@ try {
       worker: new URL('./amqp-worker.mjs', import.meta.url),
       inputs: {
         nativeBackend: 'amqplib@2.2.0 with the same reviewed upstream codec patch',
-        messagesPerProfile: args[0] === '--smoke' ? 123 : 3,
+        messagesPerProfile: plan
+          ? plan.rate * (plan.warmupSeconds + plan.steadySeconds) + 3
+          : args[0] === '--smoke'
+            ? 123
+            : 3,
         verificationPublicationsPerProfile: 3,
         prefetch: 1,
         maxInFlightPublishes: 2,
         samplingSupported: true,
-        smokeScenarios: 1,
-        measuredIterationsPerScenario: 100,
-        warmupIterationsPerScenario: 20,
+        ...(checkedWindow ? { checkedScenarios: 1 } : { smokeScenarios: 1 }),
+        measuredIterationsPerScenario: plan ? plan.rate * plan.steadySeconds : 100,
+        warmupIterationsPerScenario: plan ? plan.rate * plan.warmupSeconds : 20,
         smokeBodyBytes: 1024,
         smokePersistentMessages: false,
         ownedQueueMessageLimit: 128,
         ownedQueueBodyByteLimit: 131072,
         concurrency: 1,
-        traceSamplingRatio: 1,
+        ...(checkedWindow
+          ? { samplingRatioStandard: 0.1, samplingRatioDetailed: 1 }
+          : { traceSamplingRatio: 1 }),
       },
-      observationCoverage:
-        'Four real AMQPS profiles use restricted service credentials and pre-existing trusted topology. An independent native observer verifies byte/header interoperability, actual publisher confirms, mandatory returns, manual acknowledgments and drained queues. Optional sequential smoke awaits each publisher confirm, then independently drains exactly120 owned messages per profile after timing. Actual SDK exports exclude topology and message data; samplingRatio1 is diagnostic sampling.',
+      observationCoverage: checkedWindow
+        ? 'Four real AMQPS profiles retain publisher-confirm timings and independently read every exact message outside its inner timer before admitting another offer. Fixed byte/header/identity checks, native queue observations and physical process retirement remain mandatory. Whole-worker resources include the independent observer; broker and parent collector resources remain separate.'
+        : 'Four real AMQPS profiles use restricted service credentials and pre-existing trusted topology. An independent native observer verifies byte/header interoperability, actual publisher confirms, mandatory returns, manual acknowledgments and drained queues. Optional sequential smoke awaits each publisher confirm, then independently drains exactly120 owned messages per profile after timing. Actual SDK exports exclude topology and message data; samplingRatio1 is diagnostic sampling.',
       limitations:
-        'Bounded valid binary and scalar-header corpus. Parent administrator provisions and removes only random owned test resources; child profiles cannot provision topology. Smoke is closed-loop100 measured plus20 warmup nonpersistent1024byte publications to a nondurable owned queue, one publish outstanding. Tinybench latency includes body/header construction, service/native validation, AMQPS network and broker confirm plus receipt assertions; independent queue readback is outside timing. Whole-worker resources include client/warmup/sampling/SDK but exclude RabbitMQ server and independent parent/collector processes. Native baseline omits framework hostile-field validation, single-use acknowledgment guards, admission, recovery and lifecycle policy. A broker confirm is not consumer/business commitment; local ack submission is not an acknowledgment receipt. No policy-equivalent overhead, capacity, durable delivery, unknown-outcome retry, broker restart, multi-pod, representative backpressure, calibrated production budget, five repetitions or one-hour soak acceptance.',
+        'Bounded valid binary and scalar-header corpus. Parent administrator provisions and removes only random owned test resources; child profiles cannot provision topology. Fixed nonpersistent1024byte publications use nondurable owned queues, one publish outstanding. Inner latency includes construction, validation, AMQPS network, broker confirm and receipt assertions; independent readback is outside that timer. Complete offered-call latency and worker CPU include window readback/checking work. Broker and parent/collector resources remain separate. Native baseline omits framework hostile-field validation, single-use acknowledgment guards, admission, recovery and lifecycle policy. A broker confirm is not consumer/business commitment; local ack submission is not an acknowledgment receipt. No policy-equivalent overhead, capacity, durable delivery, unknown-outcome retry, broker restart, multi-pod, representative backpressure, calibrated production budget, five repetitions or one-hour soak acceptance.',
     },
     args,
   );
@@ -141,7 +162,7 @@ try {
   }
 }
 await writeFile(
-  resolve(args[1], 'protocol-observation.json'),
+  resolve(plan?.output ?? args[1], 'protocol-observation.json'),
   JSON.stringify(
     {
       ownedMessagesRemaining: 0,

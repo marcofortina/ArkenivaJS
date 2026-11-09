@@ -113,3 +113,64 @@ test('AMQP smoke requires a disposable runner and full campaigns fail before fix
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('AMQP window selection rejects malformed plans before fixture or output access', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'ak-amqp-window-policy-'));
+  const script = fileURLToPath(new URL('../amqp.mjs', import.meta.url));
+  try {
+    const output = join(directory, 'reports');
+    const base = [
+      '--sustained-smoke',
+      '--operation',
+      'publishConfirmed',
+      '--rate',
+      '5',
+      '--batch',
+      '1',
+      '--output',
+      output,
+    ];
+    const env = {
+      ...process.env,
+      ARKENIVA_AMQP_FIXTURE: join(directory, 'missing-fixture.json'),
+      ARKENIVA_AMQP_BENCHMARK_DISPOSABLE: '1',
+    };
+    for (const [index, value] of [
+      [2, 'unknown'],
+      [4, '05'],
+      [6, '2'],
+      [8, 'relative'],
+    ]) {
+      const args = [...base];
+      args[index] = value;
+      const error = await promisify(execFile)(process.execPath, [script, ...args], {
+        env,
+        timeout: 5000,
+        maxBuffer: 65536,
+      }).then(
+        () => assert.fail('An invalid AMQP window was accepted'),
+        (cause) => cause,
+      );
+      assert.doesNotMatch(error.stderr, /ENOENT/);
+      await assert.rejects(access(output));
+    }
+    const denied = { ...env, ARKENIVA_AMQP_BENCHMARK_DISPOSABLE: '0' };
+    for (const mode of ['--sustained-smoke', '--sustained-measure']) {
+      const args = [...base];
+      args[0] = mode;
+      const error = await promisify(execFile)(process.execPath, [script, ...args], {
+        env: denied,
+        timeout: 5000,
+        maxBuffer: 65536,
+      }).then(
+        () => assert.fail('An unowned AMQP window was accepted'),
+        (cause) => cause,
+      );
+      assert.match(error.stderr, /explicitly disposable/);
+      assert.doesNotMatch(error.stderr, /ENOENT/);
+      await assert.rejects(access(output));
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
