@@ -2,15 +2,16 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import { runPureComparison } from './pure-comparison.mjs';
-import { timeFixture } from './time-workload.mjs';
+import { timeFixture, timeOperations } from './time-workload.mjs';
 await runPureComparison({
   scenarioId: 'time-temporal-comparison',
+  sustainedOperations: timeOperations,
   fixture: timeFixture,
   privacyValues: Object.values(timeFixture),
   privacyField: 'inputOccurrences',
   worker: new URL('./time-worker.mjs', import.meta.url),
   inputs: {
-    operations: ['parseInstant', 'toZoned', 'addElapsedHours', 'format'],
+    operations: timeOperations,
     nativeBackend: '@js-temporal/polyfill0.5.1 and nativeIntl',
     fixedValidCorpus: true,
     elapsedHoursOnly: true,

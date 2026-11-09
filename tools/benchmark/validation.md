@@ -33,3 +33,26 @@ Both modes set `releaseGate:false`. Neither establishes production overhead,
 request CPU/RSS attribution, a confidence interval, repeated release campaigns or
 soak acceptance. Retain complete comparative measurements separately when those
 campaigns are authorized.
+
+## Explicit checked batch windows
+
+```sh
+node tools/benchmark/validation.mjs --sustained-smoke --operation schema --rate 5 --batch 8 --output /private/validation-batches
+```
+
+Select any of the nine declared operations. The explicit driver follows
+[the identifier batch rules](identifiers.md#explicit-sustained-operation-batches):
+1 through 20 offered batches/second, 1 through 256 calls/batch and
+concurrency one. Short windows use 1-second warmup and 2-second steady
+phases; `--sustained-measure` uses 60 and 180 seconds respectively for
+each of the four isolated profiles. Discarded offers and unexpected errors
+fail qualification after private numeric checkpoints are retained.
+
+Every measured predicate must return its exact expected boolean. Successful
+schema validation must return `undefined`; expected schema rejection must
+produce the existing recognized rejection outcome. These checks run outside
+the inner batch timer and remain inside process resource observations.
+Input values and error objects never enter observations. Batch percentiles
+do not establish individual-call tail latency. STANDARD defaults to sampling
+0.1 and DETAILED to 1 without artificial per-call spans. Native policy
+differences and all original release limitations continue to apply.

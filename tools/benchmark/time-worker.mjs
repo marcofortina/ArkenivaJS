@@ -3,7 +3,14 @@
 
 import assert from 'node:assert/strict';
 import { runPureWorker } from './pure-worker.mjs';
-import { nativeTime, timeSettings, verifyTime, timeWorkload } from './time-workload.mjs';
+import {
+  nativeTime,
+  timeSettings,
+  verifyTime,
+  timeWorkload,
+  timeOperations,
+  timeResultValidator,
+} from './time-workload.mjs';
 const originalZone = process.env.TZ;
 process.once('beforeExit', () => assert.equal(process.env.TZ, originalZone));
 runPureWorker({
@@ -22,4 +29,6 @@ runPureWorker({
     return { ...result, processZoneUnchanged: true };
   },
   workload: timeWorkload,
+  sustainedOperations: timeOperations,
+  validateSample: timeResultValidator,
 });

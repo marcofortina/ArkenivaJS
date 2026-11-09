@@ -160,3 +160,23 @@ export function verifyValidation(service, fixture) {
   assert.throws(() => service.assertSchema(fixture.invalidDocument, 'shape'));
   return { checkedCases: 18, positiveFamilies: 6, invalidInputsRejected: true };
 }
+
+export const validationOperations = Object.freeze([
+  'email',
+  'url',
+  'ipv4',
+  'ipv6',
+  'uuid',
+  'schema',
+  'denyEmail',
+  'denyIp',
+  'denySchema',
+]);
+
+/** Check the selected semantic outcome without retaining input or error values. */
+export function validationResultValidator(operation) {
+  assert.ok(validationOperations.includes(operation));
+  const expected =
+    operation === 'schema' ? undefined : !['denyEmail', 'denyIp'].includes(operation);
+  return (value) => assert.equal(value, expected);
+}

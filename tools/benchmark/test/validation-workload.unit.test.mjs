@@ -16,7 +16,27 @@ import {
   validationSettings,
   validationWorkload,
   verifyValidation,
+  validationOperations,
+  validationResultValidator,
 } from '../validation-workload.mjs';
+
+test('Sustained validation requires strict predicate, rejection and schema completion outcomes', () => {
+  const workload = validationWorkload(nativeValidation(), validationFixture),
+    framework = validationWorkload(createValidationService(validationSettings), validationFixture);
+  for (const operation of validationOperations) {
+    const check = validationResultValidator(operation),
+      value = workload[operation]();
+    check(value);
+    check(framework[operation]());
+    for (const invalid of [null, 0, 1, 'true', 'false', {}]) assert.throws(() => check(invalid));
+    if (operation !== 'schema') assert.throws(() => check(!value));
+    else {
+      assert.throws(() => check(true));
+      assert.throws(() => check(false));
+    }
+  }
+  assert.throws(() => validationResultValidator('unknown'));
+});
 
 test('Bare native and public validation preserve semantic outcomes on the same fixed inert corpus', () => {
   const native = nativeValidation(),

@@ -7,6 +7,8 @@ import {
   validationSettings,
   validationWorkload,
   verifyValidation,
+  validationOperations,
+  validationResultValidator,
 } from './validation-workload.mjs';
 runPureWorker({
   name: 'validation',
@@ -19,4 +21,6 @@ runPureWorker({
   },
   verify: verifyValidation,
   workload: validationWorkload,
+  sustainedOperations: validationOperations,
+  validateSample: validationResultValidator,
 });

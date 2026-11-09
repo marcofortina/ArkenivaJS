@@ -148,7 +148,7 @@
     "test:integration:socket-tls-incomplete": "node --test test/socket-tls-incomplete.integration.test.mjs",
     "test:integration:socket-slow-reader": "node --test test/socket-slow-reader.integration.test.mjs",
     "test:integration:mfa-offered": "node --test test/mfa-offered.integration.test.mjs",
-    "test:integration:pure-sustained": "node --test test/pure-sustained.integration.test.mjs"
+    "test:integration:pure-sustained": "node --test --test-concurrency=1 test/pure-sustained.integration.test.mjs test/pure-adapters-sustained.integration.test.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",

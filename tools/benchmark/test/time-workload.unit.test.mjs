@@ -16,7 +16,28 @@ import {
   timeSettings,
   verifyTime,
   timeWorkload,
+  timeOperations,
+  timeResultValidator,
 } from '../time-workload.mjs';
+
+test('Sustained time validation rejects changed values, extra fields and mutable zoned results', () => {
+  const workload = timeWorkload(nativeTime()),
+    framework = timeWorkload(createTimeService(timeSettings));
+  for (const operation of timeOperations) {
+    const check = timeResultValidator(operation),
+      value = workload[operation]();
+    check(value);
+    check(framework[operation]());
+    assert.throws(() => check(undefined));
+    assert.throws(() => check('incorrect'));
+    if (typeof value === 'object') {
+      assert.throws(() => check({ ...value }));
+      assert.throws(() => check(Object.freeze({ ...value, extra: true })));
+      assert.throws(() => check(Object.freeze({ ...value, zone: 'UTC' })));
+    }
+  }
+  assert.throws(() => timeResultValidator('unknown'));
+});
 
 test('Native Temporal and public time preserve nanoseconds and elapsed DST transitions without global zone changes', () => {
   const zone = process.env.TZ,

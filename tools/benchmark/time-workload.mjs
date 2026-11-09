@@ -63,3 +63,20 @@ export function timeWorkload(service, fixture = timeFixture) {
     format: () => service.format(zoned, fixture.locale, timeFormat),
   };
 }
+
+export const timeOperations = Object.freeze([
+  'parseInstant',
+  'toZoned',
+  'addElapsedHours',
+  'format',
+]);
+
+/** Bind the expected value to this runtime's Temporal and ICU data before timing. */
+export function timeResultValidator(operation, fixture = timeFixture) {
+  assert.ok(timeOperations.includes(operation));
+  const expected = timeWorkload(nativeTime(), fixture)[operation]();
+  return (value) => {
+    assert.deepEqual(value, expected);
+    if (expected !== null && typeof expected === 'object') assert.ok(Object.isFrozen(value));
+  };
+}

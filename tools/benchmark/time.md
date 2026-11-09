@@ -30,3 +30,25 @@ values. Trivial time operations receive no artificial spans or counters. SDK
 quality checks remain active. Process resource results cannot be attributed to
 tenants or requests. No cross-image ICU/TZDB equivalence, five-repetition run,
 one-hour soak or production overhead budget is claimed.
+
+## Explicit checked batch windows
+
+```sh
+node tools/benchmark/time.mjs --sustained-smoke --operation toZoned --rate 5 --batch 8 --output /private/time-batches
+```
+
+All four declared operations support the explicit batch driver described in
+[the identifier guide](identifiers.md#explicit-sustained-operation-batches).
+Use `--sustained-measure` for one 60-second warmup and 180-second steady
+phase per profile. Rates range from 1 to 20 batches/second and batch sizes
+from 1 to 256, with concurrency one and counted discarded offers.
+
+Each returned value must equal the native Temporal/Intl result computed
+before timing on the same Node runtime and fixed corpus. Zoned results
+must also remain frozen with exact fields. This validates this runtime's
+output; it does not establish cross-image locale or timezone equivalence.
+Result checks occur outside the inner batch timer, while process resource
+windows include validation work. Reports retain numeric observations and
+no converted values. Percentiles describe batches, never individual-call
+tails. STANDARD defaults to sampling 0.1 and DETAILED to 1. No artificial
+per-call telemetry, calibrated overhead or release acceptance is claimed.
