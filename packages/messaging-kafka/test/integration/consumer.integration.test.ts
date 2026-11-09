@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { setTimeout } from 'node:timers/promises';
 import { managedService } from '../../dist/service.js';
 import { settings } from '../../dist/settings.js';
@@ -459,6 +460,54 @@ test(
       assert.equal((await observed(redelivered.promise, f.reports)).offset, receipt.offset);
       await replacement.close();
       assert.ok(!JSON.stringify(f.reports).includes('Private application failure'));
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test(
+  'Sequential bounded-queue deliveries do not stall behind the native fetch backoff',
+  { timeout: 30000 },
+  async (t) => {
+    const f = fixture(),
+      marker = randomUUID(),
+      group = 'owned-prefetch-' + randomUUID();
+    const waiting = new Map<number, ReturnType<typeof gate<void>>>();
+    const latencyMs: number[] = [];
+    try {
+      await f.init();
+      const subscription = await f.service.consume(config(group), async (record) => {
+        if (Buffer.from(record.key ?? []).toString() !== marker) return;
+        assert.ok(record.value && record.value.byteLength === 1);
+        const pending = waiting.get(record.value[0]!);
+        assert.ok(pending, 'An unsolicited prefetch regression record was received');
+        pending.resolve();
+      });
+      // Initial records establish the real group assignment before collecting samples.
+      for (let index = 0; index < 8; index++) {
+        const pending = gate<void>();
+        waiting.set(index, pending);
+        const began = performance.now();
+        await f.service.publish({ ...publication(marker), value: Buffer.from([index]) });
+        await observed(pending.promise, f.reports);
+        if (index >= 3) latencyMs.push(performance.now() - began);
+        waiting.delete(index);
+      }
+      await subscription.close();
+      assert.equal(latencyMs.length, 5);
+      assert.deepEqual(f.reports, []);
+      t.diagnostic(
+        JSON.stringify({
+          scope: 'sequential-publish-to-consumer-callback',
+          latencyMs,
+          releaseGate: false,
+        }),
+      );
+      assert.ok(
+        latencyMs.reduce((sum, value) => sum + value, 0) < 2500,
+        'Sequential deliveries stalled behind the native fetch backoff',
+      );
     } finally {
       await f.close();
     }

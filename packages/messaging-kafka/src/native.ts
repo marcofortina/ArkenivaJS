@@ -277,6 +277,8 @@ export class Connection {
       'session.timeout.ms': 10000,
       'heartbeat.interval.ms': 3000,
       'queued.min.messages': 1,
+      // Keep bounded queues responsive instead of waiting the native one-second backoff.
+      'fetch.queue.backoff.ms': 10,
       'queued.max.messages.kbytes': Math.max(
         1,
         Math.ceil((this.config.maxBufferedMessages * (this.config.maxMessageBytes + 16384)) / 1024),
