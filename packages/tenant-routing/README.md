@@ -335,3 +335,7 @@ coverage is never combined across separate executions. Set
 gate with PostgreSQL 18 on every supported Node.js line and separately retains
 the PostgreSQL 17 activation test. Run the command as an unprivileged user on the
 disposable Linux runner with passwordless sudo for the owned file fixture.
+
+The security coverage corpus also checks catalog metadata immutability, real
+authentication provenance and refusal after application shutdown through the
+public service on an actual running application.

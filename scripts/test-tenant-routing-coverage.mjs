@@ -24,6 +24,7 @@ for (const suite of ['unit', 'contract', 'integration']) {
   files.push(...names.map((name) => fileURLToPath(new URL(name, location))));
 }
 files.push(
+  fileURLToPath(new URL('../scripts/test/tenant-routing-catalog.test.mjs', import.meta.url)),
   fileURLToPath(new URL('../examples/tenant-routing/dist-test/example.test.js', import.meta.url)),
 );
 
