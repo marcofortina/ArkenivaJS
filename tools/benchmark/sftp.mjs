@@ -6,6 +6,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { runPureComparison } from './pure-comparison.mjs';
+import { sftpWindowOperations } from './sftp-window-workload.mjs';
+import { pureSustainedPlan } from './pure-sustained-policy.mjs';
 import {
   sftpSettings,
   nativeSftp,
@@ -16,13 +18,16 @@ import {
   sftpPressureBytes,
 } from './sftp-workload.mjs';
 
-const args = process.argv.slice(2);
+const args = process.argv.slice(2),
+  checkedWindow = ['--sustained-smoke', '--sustained-measure'].includes(args[0]),
+  plan = checkedWindow ? pureSustainedPlan(args, sftpWindowOperations) : undefined;
+if (plan) assert.equal(plan.batchSize, 1, 'SFTP offers require one completed validated download');
 assert.ok(
-  args.length === 2 && ['--verify', '--smoke'].includes(args[0]),
+  checkedWindow || (args.length === 2 && ['--verify', '--smoke'].includes(args[0])),
   'Use --verify or --smoke with a fresh absolute external report directory; full SFTP campaigns remain separate',
 );
 const measured = args[0] === '--smoke';
-if (measured)
+if (measured || checkedWindow)
   assert.equal(
     process.env.ARKENIVA_SFTP_BENCHMARK_DISPOSABLE,
     '1',
@@ -46,7 +51,7 @@ try {
   };
   const owner = sftpSettings(fixture);
   owner.close();
-  if (measured) {
+  if (measured || checkedWindow) {
     const preparation = await nativeSftp(fixture);
     try {
       const client = preparation.files.native('owned');
@@ -75,11 +80,55 @@ try {
       await preparation.close();
     }
   }
+  const inspectAndRetire = async () => {
+    const inspection = await nativeSftp(fixture);
+    try {
+      const client = inspection.files.native('owned');
+      if (measured || checkedWindow)
+        for (const pressure of [false, true])
+          readbacks.push({
+            phase: 'after-profiles',
+            ...(await inspectSftpFile(client, fixture, pressure)),
+          });
+      for (const suffix of ['.part', '.ready'])
+        assert.equal(
+          await inspection.files
+            .native('owned')
+            .exists(fixture.root + '/' + fixture.fileStem + suffix),
+          false,
+        );
+      for (const path of prepared) {
+        await client.delete(path, true);
+        assert.equal(await client.exists(path), false);
+      }
+      prepared.clear();
+    } finally {
+      await inspection.close();
+    }
+    return {
+      ownedFilesRemaining: 0,
+      releaseGate: false,
+      ...(measured || checkedWindow
+        ? { independentReadbacks: readbacks, externalServerResourcesIncluded: false }
+        : {}),
+    };
+  };
+  let checkedProtocol;
   await runPureComparison(
     {
       scenarioId: 'sftp-ssh-native-server-verification',
       superviseProcessTree: true,
-      fixture,
+      sustainedOperations: sftpWindowOperations,
+      ...(checkedWindow
+        ? {
+            resourceProfile: 'sustained',
+            profileTimeoutMs: plan.measured ? 300000 : 30000,
+            async verifyCompletion() {
+              checkedProtocol = await inspectAndRetire();
+            },
+          }
+        : {}),
+      fixture: checkedWindow ? { ...fixture, checkedWindow: true } : fixture,
       privacyValues: [
         fixture.encodedKey,
         fixture.username,
@@ -104,60 +153,34 @@ try {
         measuredScenarios: ['download-validated-byte-stream'],
         measuredSamplesPerScenario: measured ? 100 : null,
         warmupCallbacksPerScenario: measured ? 20 : null,
-        measuredFileBytes: measured ? sftpSampleBytes : null,
+        measuredFileBytes: measured || checkedWindow ? sftpSampleBytes : null,
         downloadHighWaterMarkBytes: 65536,
         expectedCorpusPreparedOutsideTiming: true,
-        clientTcpNoDelay: measured ? true : null,
-        pressureFileBytes: measured ? sftpPressureBytes : null,
-        pressureConsumerHoldMs: measured ? 50 : null,
+        clientTcpNoDelay: measured || checkedWindow ? true : null,
+        pressureFileBytes: measured || checkedWindow ? sftpPressureBytes : null,
+        pressureConsumerHoldMs: measured || checkedWindow ? 50 : null,
         uploadTimingSupported: false,
         readAheadObservationScope: 'client-sdk-readable-only',
-        traceSamplingRatio: { BASELINE: 0, FRAMEWORK: 0, STANDARD: 1, DETAILED: 1 },
+        traceSamplingRatio: {
+          BASELINE: 0,
+          FRAMEWORK: 0,
+          STANDARD: checkedWindow ? 0.1 : 1,
+          DETAILED: 1,
+        },
       },
-      observationCoverage:
-        'Actual pinned-key OpenSSH uploads/downloads, remote size/readback, exact hashes, acknowledged rename and literal allowed command in four isolated profiles; real SDK export privacy. Explicit smoke retains actual Tinybench download samples, first delivered byte, total duration, actual byte/chunk counters and receipt integrity. Separate pressure probe holds only a real destination callback and passively observes a pre-EOF plateau in the pinned SDK Readable byte counter/queue. All profiles require supervised client lifecycle resources and physical stream retirement.',
-      limitations:
-        'Synthetic files and owned test account only. Native baseline uses SDK streams and quoting but omits framework path/metadata, admission, cancellation and lifecycle policy. All measured clients explicitly use documented ssh2 Client.setNoDelay(true) before callbacks; these tuned diagnostic results are not default socket performance. Download latency includes bounded consumer equality/SHA checks; setup uploads and independent native readbacks are outside timing. STANDARD and DETAILED both force diagnostic sampling1. Passively sampled SDK readableLength is not exact peak memory: opaque SSH/socket/server buffers remain null and remote producer pressure is not established. External OpenSSH/container CPU/RSS, parent observer and collector are excluded. Standard rename acknowledgement is not atomic or durable publication. Upload timing, full policy equivalence, calibrated throughput/memory budgets, five repetitions and one-hour soak remain separate.',
+      observationCoverage: checkedWindow
+        ? 'Every offered callback reuses the actual pinned-key 64 KiB SFTP download and checks every byte, SHA-256 receipt, total duration and first-byte observation. Numeric stream observations are bounded at 4800 callbacks. Callback validation reconciles before the existing untimed pressure and healthy probes. Independent before/after remote readbacks and removal of exact owned files must pass before the final report. STANDARD/DETAILED sampling is .1/1.'
+        : 'Actual pinned-key OpenSSH uploads/downloads, remote size/readback, exact hashes, acknowledged rename and literal allowed command in four isolated profiles; real SDK export privacy. Explicit smoke retains actual Tinybench download samples, first delivered byte, total duration, actual byte/chunk counters and receipt integrity. Separate pressure probe holds only a real destination callback and passively observes a pre-EOF plateau in the pinned SDK Readable byte counter/queue. All profiles require supervised client lifecycle resources and physical stream retirement.',
+      limitations: checkedWindow
+        ? 'Synthetic files and an owned test account only. Native SDK streams omit framework path/metadata, admission, cancellation and lifecycle policy. All clients use the existing documented setNoDelay(true) tuning outside callbacks. Download latency includes destination equality/SHA checks. Pressure and healthy probes and independent remote readbacks are outside the retained callbacks. Observed SDK readableLength is not exact peak memory; opaque SSH/socket/server buffers remain null and remote producer pressure is not established. External server and parent/collector resources are excluded. STANDARD/DETAILED sampling is .1/1. No upload timing, complete policy/resource equivalence, calibrated capacity/overhead, repeated campaign, soak or release claim.'
+        : 'Synthetic files and owned test account only. Native baseline uses SDK streams and quoting but omits framework path/metadata, admission, cancellation and lifecycle policy. All measured clients explicitly use documented ssh2 Client.setNoDelay(true) before callbacks; these tuned diagnostic results are not default socket performance. Download latency includes bounded consumer equality/SHA checks; setup uploads and independent native readbacks are outside timing. STANDARD and DETAILED both force diagnostic sampling1. Passively sampled SDK readableLength is not exact peak memory: opaque SSH/socket/server buffers remain null and remote producer pressure is not established. External OpenSSH/container CPU/RSS, parent observer and collector are excluded. Standard rename acknowledgement is not atomic or durable publication. Upload timing, full policy equivalence, calibrated throughput/memory budgets, five repetitions and one-hour soak remain separate.',
     },
     args,
   );
-  const inspection = await nativeSftp(fixture);
-  try {
-    const client = inspection.files.native('owned');
-    if (measured)
-      for (const pressure of [false, true])
-        readbacks.push({
-          phase: 'after-profiles',
-          ...(await inspectSftpFile(client, fixture, pressure)),
-        });
-    for (const suffix of ['.part', '.ready'])
-      assert.equal(
-        await inspection.files
-          .native('owned')
-          .exists(fixture.root + '/' + fixture.fileStem + suffix),
-        false,
-      );
-    for (const path of prepared) {
-      await client.delete(path, true);
-      assert.equal(await client.exists(path), false);
-    }
-    prepared.clear();
-  } finally {
-    await inspection.close();
-  }
+  const protocol = checkedWindow ? checkedProtocol : await inspectAndRetire();
   await writeFile(
-    resolve(args[1], 'protocol-observation.json'),
-    JSON.stringify(
-      {
-        ownedFilesRemaining: 0,
-        releaseGate: false,
-        ...(measured
-          ? { independentReadbacks: readbacks, externalServerResourcesIncluded: false }
-          : {}),
-      },
-      null,
-      2,
-    ) + '\n',
+    resolve(plan?.output ?? args[1], 'protocol-observation.json'),
+    JSON.stringify(protocol, null, 2) + '\n',
     { mode: 0o600, flag: 'wx' },
   );
 } finally {

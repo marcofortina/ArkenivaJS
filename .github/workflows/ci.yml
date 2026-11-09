@@ -408,6 +408,10 @@ jobs:
       - run: pnpm --filter '@arkenivajs/telemetry...' build
       - name: Verify host pinning, streaming, atomic rename and native ownership
         run: pnpm --filter @arkenivajs/sftp test:integration
+      - name: Verify checked SFTP byte windows and remote cleanup
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:sftp-sustained
+        env:
+          ARKENIVA_SFTP_BENCHMARK_DISPOSABLE: '1'
       - name: Verify four native SFTP/SSH profiles and exact remote cleanup
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:sftp
         env:

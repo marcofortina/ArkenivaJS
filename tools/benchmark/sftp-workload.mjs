@@ -364,10 +364,13 @@ export function sftpWorkload(service, fixture) {
   const tuning = configureSftpSmokeClient(service),
     state = [],
     expected = sftpCorpus(fixture, sftpSampleBytes);
-  observations.set(service, { values: state, tuning });
+  observations.set(service, { values: state, tuning, expected });
   return {
     'download-validated-byte-stream': async () => {
-      assert.ok(state.length < 128, 'The SFTP observation capacity is exceeded');
+      assert.ok(
+        state.length < (fixture.checkedWindow ? 4800 : 128),
+        'The SFTP observation capacity is exceeded',
+      );
       const value = await sftpSmallDownload(service, fixture, expected);
       state.push(value);
       return value.bytes;
@@ -543,21 +546,30 @@ export async function sftpPressureProbe(service, fixture) {
   }
 }
 
-export function summarizeSftpMeasurements(values, record) {
+export function summarizeSftpMeasurements(values, record, { checkedWindow = false } = {}) {
   assert.equal(record.operation, 'download-validated-byte-stream');
-  assert.equal(record.sampleCount, 100);
-  assert.equal(record.warmupIterations, 20);
-  assert.equal(values.length, record.sampleCount + record.warmupIterations);
+  const warmupCount = checkedWindow ? record.warmupHelperCalls : record.warmupIterations;
+  if (checkedWindow) {
+    assert.ok(Number.isSafeInteger(record.helperCalls) && record.helperCalls > 0);
+    assert.ok(Number.isSafeInteger(warmupCount) && warmupCount > 0);
+    assert.equal(record.sampleCount, record.helperCalls);
+    assert.ok(record.helperCalls + warmupCount <= 4800);
+    assert.equal(record.rawLatency.unit, 'batch-milliseconds');
+  } else {
+    assert.equal(record.sampleCount, 100);
+    assert.equal(record.warmupIterations, 20);
+  }
+  assert.equal(values.length, record.sampleCount + warmupCount);
   assert.equal(record.rawLatency.values.length, record.sampleCount);
   return {
     actualCallbacks: values.length,
-    warmupCallbacks: record.warmupIterations,
+    warmupCallbacks: warmupCount,
     measuredCallbacks: record.sampleCount,
     downloadBytes: values.reduce((total, value) => total + value.bytes, 0),
     destinationCallbacks: values.reduce((total, value) => total + value.callbacks, 0),
     measurements: values.map((value, index) => ({
       ...value,
-      phase: index < record.warmupIterations ? 'warmup' : 'measured',
+      phase: index < warmupCount ? 'warmup' : 'measured',
     })),
   };
 }
@@ -566,10 +578,16 @@ export async function sftpObservations(service, { fixture, measure, records }) {
   if (!measure) return undefined;
   const state = observations.get(service);
   assert.ok(state);
-  observations.delete(service);
-  assert.equal(records.length, 1);
-  const streams = summarizeSftpMeasurements(state.values, records[0]),
-    pressure = await sftpPressureProbe(service, fixture),
+  let streams;
+  try {
+    assert.equal(records.length, 1);
+    streams = summarizeSftpMeasurements(state.values, records[0], {
+      checkedWindow: fixture.checkedWindow === true,
+    });
+  } finally {
+    closeSftpObservations(service);
+  }
+  const pressure = await sftpPressureProbe(service, fixture),
     healthy = await sftpSmallDownload(service, fixture);
   assert.equal(healthy.bytes, sftpSampleBytes);
   return {
@@ -579,4 +597,13 @@ export async function sftpObservations(service, { fixture, measure, records }) {
     postProbeHealthy: true,
     uploadTimingSupported: false,
   };
+}
+
+/** Clear bounded stream observations and the owned expected corpus on every exit path. */
+export function closeSftpObservations(service) {
+  const state = observations.get(service);
+  if (!state) return;
+  state.expected.fill(0);
+  state.values.length = 0;
+  observations.delete(service);
 }

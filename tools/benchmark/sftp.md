@@ -122,3 +122,45 @@ This is a short valid-corpus component smoke with `FUNCTIONAL_PROBE`,
 calibrated throughput/memory or instrumentation budgets, remote durability,
 atomic publication or exactly-once transfer. Performance budgets, five repeated
 trials and a one-hour soak remain separate.
+
+## Checked fixed-offer download windows
+
+Use the existing explicitly owned OpenSSH fixture metadata and a fresh
+external absolute report directory. The private key, host-key pins and
+approved remote root remain unchanged.
+
+```sh
+ARKENIVA_SFTP_BENCHMARK_DISPOSABLE=1 node tools/benchmark/sftp.mjs \
+  --sustained-smoke --operation download-validated-byte-stream \
+  --rate 5 --batch 1 --output /absolute/external/sftp-window-probe
+
+ARKENIVA_SFTP_BENCHMARK_DISPOSABLE=1 node tools/benchmark/sftp.mjs \
+  --sustained-measure --operation download-validated-byte-stream \
+  --rate 5 --batch 1 --output /absolute/external/sftp-window-trial
+```
+
+The functional probe uses one second of warmup and two seconds of steady
+work; a single controlled trial uses 60/180 seconds per profile. Rates are
+explicit integers from 1 to 20 and batch size is one. Each callback reuses
+the existing 64 KiB download with exact byte equality and SHA-256 receipt
+checks. Every returned byte count must also pass the outer validation.
+Numeric stream observations are bounded at 4800 callbacks and preserve the
+actual first delivered byte, duration, chunks and throughput for each call.
+The owned expected corpus is erased on completion or cleanup.
+
+The existing native `setNoDelay(true)` tuning remains outside callbacks.
+The separate pressure probe still holds a real destination callback and
+observes the pinned SDK readable queue without claiming exact opaque
+SSH/socket/server buffer sizes or remote producer pressure. A healthy
+post-probe download must succeed. Independent remote readbacks before and
+after all profiles and removal of exact owned files must pass before the
+final report is written. Legacy smoke retains its 100/20 sample counts,
+128-observation limit, pressure controls and diagnostic sampling.
+
+Inner latency includes destination byte/hash checks. Preparation uploads,
+independent readbacks and pressure/healthy probes are outside retained
+callbacks; whole supervised client lifecycle resources include those
+client phases and exclude the external OpenSSH server. STANDARD/DETAILED
+sampling is .1/1. Upload timings, complete policy/resource equivalence,
+calibrated capacity or overhead, repeated campaigns, soak and release
+acceptance remain separate.

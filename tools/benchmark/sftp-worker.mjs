@@ -3,17 +3,22 @@
 
 import { sftpPlugin, SFTP_CAPABILITY, SSH_CAPABILITY } from '@arkenivajs/sftp';
 import { runPureWorker } from './pure-worker.mjs';
+import { sftpWindowOperations, sftpWindowWorkload } from './sftp-window-workload.mjs';
 import {
   sftpSettings,
   nativeSftp,
   verifySftp,
   sftpWorkload,
   sftpObservations,
+  closeSftpObservations,
 } from './sftp-workload.mjs';
 
 const key = Symbol('sftp-comparison');
+let active, activeService;
 runPureWorker({
   name: 'sftp',
+  sustainedOperations: sftpWindowOperations,
+  validateSample: (operation) => active.validate(operation),
   asynchronous: true,
   iterations: 100,
   warmupIterations: 20,
@@ -24,7 +29,13 @@ runPureWorker({
     return {
       plugins: [sftpPlugin(owner.settings)],
       key,
-      dispose: owner.close,
+      dispose() {
+        try {
+          closeSftpObservations(activeService);
+        } finally {
+          owner.close();
+        }
+      },
       plugin: {
         id: 'sftp-comparison',
         version: '1.0.0',
@@ -41,7 +52,23 @@ runPureWorker({
     };
   },
   verify: verifySftp,
-  workload: sftpWorkload,
-  complete: sftpObservations,
-  close: (service) => service.close(),
+  workload(service, fixture) {
+    activeService = service;
+    if (fixture.checkedWindow) {
+      active = sftpWindowWorkload(service, fixture);
+      return active.workload;
+    }
+    return sftpWorkload(service, fixture);
+  },
+  complete: (service, state) =>
+    state.fixture?.checkedWindow
+      ? active.complete(state.records)
+      : sftpObservations(service, state),
+  async close(service) {
+    try {
+      await service.close();
+    } finally {
+      closeSftpObservations(service);
+    }
+  },
 });
