@@ -9,8 +9,14 @@ import { createHash } from 'node:crypto';
 import { captureFile } from '../../scripts/file-capture.mjs';
 import { quantile } from './http-analysis.mjs';
 import { observeGc } from './gc-observer.mjs';
+import { createPureWorkerFailureCheckpoint } from './pure-worker-failure.mjs';
 
-const resourceSources = ['pure-worker.mjs', 'gc-observer.mjs', 'http-analysis.mjs'];
+const resourceSources = [
+  'pure-worker.mjs',
+  'gc-observer.mjs',
+  'http-analysis.mjs',
+  'pure-worker-failure.mjs',
+];
 async function resourceProvenance(additional = []) {
   const result = {};
   for (const name of [...resourceSources, ...additional]) {
@@ -30,11 +36,23 @@ async function resourceProvenance(additional = []) {
 
 export function runPureWorker(adapter) {
   process.once('message', (input) => {
-    void run(input, adapter).then(
+    const failure = createPureWorkerFailureCheckpoint();
+    // Monitoring never intercepts or suppresses the default fatal exception behavior.
+    process.on('uncaughtExceptionMonitor', () => failure.persist('uncaught-exception'));
+    process.once('exit', (code) => {
+      try {
+        if (code !== 0) failure.persist('nonzero-exit');
+      } finally {
+        failure.close();
+      }
+    });
+    void run(input, adapter, failure).then(
       (result) => {
+        failure.enter('response-delivery');
         process.send({ ok: true, result }, () => process.disconnect());
       },
       () => {
+        failure.persist('rejection');
         process.exitCode = 1;
         process.send({ ok: false }, () => process.disconnect());
       },
@@ -42,7 +60,7 @@ export function runPureWorker(adapter) {
   });
 }
 
-async function run({ mode, fixture, measure, endpoint, sustained }, adapter) {
+async function run({ mode, fixture, measure, endpoint, sustained }, adapter, failure) {
   assert.ok(['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED'].includes(mode));
   assert.equal(typeof measure, 'boolean');
   let sustainedPlan;
@@ -65,6 +83,7 @@ async function run({ mode, fixture, measure, endpoint, sustained }, adapter) {
       ],
       adapter.sustainedOperations,
     );
+    failure.selectDirectory(sustainedPlan.output);
   }
 
   const standardSamplingRatio =
@@ -85,6 +104,7 @@ async function run({ mode, fixture, measure, endpoint, sustained }, adapter) {
   });
   const loop = monitorEventLoopDelay({ resolution: 10 });
   try {
+    failure.enter('service-startup');
     if (mode === 'BASELINE') service = await adapter.native(fixture);
     else {
       const { createApplication } = await import('@arkenivajs/core'),
@@ -141,8 +161,10 @@ async function run({ mode, fixture, measure, endpoint, sustained }, adapter) {
       service = app.resolve(key);
       if (mode === 'STANDARD' || mode === 'DETAILED') telemetry = app.telemetry;
     }
+    failure.enter('verification');
     const verification = await adapter.verify(service, fixture),
       records = [];
+    failure.enter('source-provenance');
     const resourceSourceFilesSha256 = measure
       ? await resourceProvenance(
           sustainedPlan
@@ -172,6 +194,7 @@ async function run({ mode, fixture, measure, endpoint, sustained }, adapter) {
     const gcOwnership = { observer: measure ? observeGc(started) : undefined };
     let resource = null;
     try {
+      failure.enter('measurement');
       if (sustainedPlan) {
         const workload = adapter.workload(service, fixture);
         assert.equal(typeof workload[sustainedPlan.operation], 'function');
@@ -253,7 +276,11 @@ async function run({ mode, fixture, measure, endpoint, sustained }, adapter) {
       }
       await new Promise((resolve) => setImmediate(resolve));
       sampleMemory();
+    } catch (error) {
+      failure.reject();
+      throw error;
     } finally {
+      failure.enter('resource-finalization');
       clearInterval(interval);
       loop.disable();
       if (gcOwnership.observer) {
@@ -276,8 +303,11 @@ async function run({ mode, fixture, measure, endpoint, sustained }, adapter) {
         };
       }
     }
+    failure.enter('result-completion');
     const completion = await adapter.complete?.(service, { fixture, measure, records });
+    failure.enter('telemetry-flush');
     await telemetry?.flush();
+    failure.enter('telemetry-quality');
     const quality = telemetry?.stats() ?? null;
     if (quality)
       for (const key of ['droppedSpans', 'droppedMetrics', 'exportFailures'])
@@ -312,10 +342,28 @@ async function run({ mode, fixture, measure, endpoint, sustained }, adapter) {
       ...(resourceSourceFilesSha256 === undefined ? {} : { resourceSourceFilesSha256 }),
       quality,
     };
+  } catch (error) {
+    failure.reject();
+    throw error;
   } finally {
+    await closeWorker(app, disposeFramework, mode, adapter, service, sink, failure);
+  }
+}
+
+async function closeWorker(app, disposeFramework, mode, adapter, service, sink, failure) {
+  try {
+    failure.enter('application-stop');
     await app?.stop();
+    failure.enter('framework-dispose');
     await disposeFramework?.();
-    if (mode === 'BASELINE') await adapter.close?.(service);
+    if (mode === 'BASELINE') {
+      failure.enter('native-close');
+      await adapter.close?.(service);
+    }
+    failure.enter('sink-close');
     sink.destroy();
+  } catch (error) {
+    failure.reject();
+    throw error;
   }
 }

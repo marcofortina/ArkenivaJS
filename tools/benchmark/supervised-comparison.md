@@ -45,3 +45,26 @@ The dedicated synthetic integration exercises real native child CPU/memory/IPC,
 four profiles, preserved default/verification behavior, private environment controls,
 and an actual inaccessible-RSS refusal. It runs no real codec or external service;
 its tiny loopback collector is limited to existing SDK correctness observations.
+
+## Private worker failure-stage observations
+
+On Linux, a checked-window worker captures its already validated private
+output directory through a held directory descriptor. A rejected worker
+may write `worker-failure-observation.json` there with a fixed stage and
+failure category, `validation: UNVERIFIED` and `releaseGate: false`.
+The file is exclusive, mode 0600 and at most 512 bytes. Directory aliases,
+nonprivate ownership/permissions and source-repository destinations are
+refused. An existing observation is never overwritten.
+
+Only predefined stage/category names are serialized. Exception messages,
+stacks, payloads, credentials, fixture paths and developer-supplied error
+objects never enter this observation. The first observed failing stage is
+preserved through later cleanup. Passive fatal-exception monitoring does
+not intercept the default unsuccessful process exit. Diagnostic write
+failure does not convert a rejected workload into a successful result.
+Successful workers create no failure file and preserve their report shape.
+
+These observations locate a failure boundary for investigation; they do
+not establish the underlying exception or its cause. The original worker,
+load, privacy, exporter and resource checks remain mandatory. A failed
+worker still prevents the final passing comparison report.

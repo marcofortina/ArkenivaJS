@@ -97,7 +97,14 @@ test(
         const measured = operation === '--smoke',
           expectedNames = [
             'pure-comparison.mjs',
-            ...(measured ? ['pure-worker.mjs', 'gc-observer.mjs', 'http-analysis.mjs'] : []),
+            ...(measured
+              ? [
+                  'pure-worker.mjs',
+                  'gc-observer.mjs',
+                  'http-analysis.mjs',
+                  'pure-worker-failure.mjs',
+                ]
+              : []),
           ];
         assert.deepEqual(
           Object.keys(report.sourceFilesSha256).sort(),

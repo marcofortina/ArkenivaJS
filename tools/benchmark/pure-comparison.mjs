@@ -369,6 +369,7 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
         assert.ok(
           [
             'tools/benchmark/pure-worker.mjs',
+            'tools/benchmark/pure-worker-failure.mjs',
             'tools/benchmark/gc-observer.mjs',
             'tools/benchmark/http-analysis.mjs',
             'tools/benchmark/pure-sustained.mjs',
