@@ -66,3 +66,33 @@ costs remain explicitly unknown (`null`). Reports retain `releaseGate: false`;
 no complete resource parity, calibrated performance budget, five repetitions
 or one-hour soak acceptance is claimed. Unsupported modes reject before opening
 a native connection.
+
+## Checked mutual-TLS create-only CAS windows
+
+Each fixed offer awaits one actual create-only transaction acknowledgment under
+the existing verified client identity. At most 4800 sequential callbacks are
+admitted per profile. Overflow, unmatched validation, malformed counts or late
+acknowledgments reject completion. An existing-key create still has to fail
+without altering the original value. Closing observation admission does not
+claim rollback of an already acknowledged transaction.
+
+```sh
+ARKENIVA_ETCD_BENCHMARK_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation etcd --sustained-smoke --operation casCreate --rate 5 --batch 1 --output /private/etcd-window
+```
+
+Functional warmup/steady phases last one/two seconds. `--sustained-measure` uses
+strict 60/180-second phases with STANDARD/DETAILED sampling .1/1. The original
+100/20 smoke path, application deadlines, disabled retries, broker quota and
+transaction limits remain unchanged. Original byte/revision, watch, lease and
+CAS-race controls stay untimed.
+
+Before final reporting an independent native parent reads every retained key
+and checks exact four-byte values, version one and increasing bigint revisions,
+then removes only its four preverified owned namespaces and closes its client.
+Checked readback is bounded at 4800 keys, 1MiB gRPC response and 512KiB aggregate
+key/value bytes; truncated or incomplete ranges reject acceptance. Legacy
+readback retains its original 120-key, 64KiB response and 32KiB byte limits.
+Whole supervised worker retirement is required. Parent/server resources remain
+unknown. Update-CAS, watch/lease performance, compaction, partitions, multi-member
+behavior, calibrated budgets, five repetitions and one-hour soak remain separate
+acceptance work; a namespace prefix does not establish tenant authorization.

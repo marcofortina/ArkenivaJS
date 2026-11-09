@@ -191,7 +191,7 @@ export function etcdWorkload(service, fixture) {
       assert.equal(state.closed, false, 'The etcd sampling corpus is already complete');
       assert.equal(state.active, false, 'Only one sampled etcd callback may be active');
       assert.ok(
-        state.successful < etcdIterations + etcdWarmupIterations,
+        state.successful < (fixture.checkedWindow ? 4800 : etcdIterations + etcdWarmupIterations),
         'The bounded etcd fresh-key corpus is exhausted',
       );
       state.active = true;
@@ -204,6 +204,7 @@ export function etcdWorkload(service, fixture) {
           }),
           true,
         );
+        assert.equal(state.closed, false, 'The etcd sampling corpus is already complete');
         state.successful++;
         return true;
       } finally {
@@ -211,6 +212,13 @@ export function etcdWorkload(service, fixture) {
       }
     },
   };
+}
+
+/** Close private observation admission without claiming rollback of an acknowledged transaction. */
+export function closeEtcdWorkload(service) {
+  const state = workloads.get(service);
+  if (state) state.closed = true;
+  workloads.delete(service);
 }
 
 export async function completeEtcdWorkload(service, { fixture, measure, records }) {
@@ -226,11 +234,23 @@ export async function completeEtcdWorkload(service, { fixture, measure, records 
     assert.equal(records.length, 1);
     const record = records[0];
     assert.equal(record.operation, 'casCreate');
-    assert.equal(record.sampleCount, etcdIterations);
-    assert.equal(record.warmupIterations, etcdWarmupIterations);
-    assert.equal(record.rawLatency.unit, 'milliseconds');
+    const warmup = fixture.checkedWindow ? record.warmupHelperCalls : record.warmupIterations;
+    if (fixture.checkedWindow) {
+      assert.ok(Number.isSafeInteger(record.helperCalls) && record.helperCalls > 0);
+      assert.ok(Number.isSafeInteger(warmup) && warmup > 0);
+      assert.equal(record.sampleCount, record.helperCalls);
+      assert.ok(record.sampleCount + warmup <= 4800);
+    } else {
+      assert.equal(record.sampleCount, etcdIterations);
+      assert.equal(warmup, etcdWarmupIterations);
+    }
+    assert.equal(
+      record.rawLatency.unit,
+      fixture.checkedWindow ? 'batch-milliseconds' : 'milliseconds',
+    );
     assert.equal(record.rawLatency.values.length, record.sampleCount);
-    assert.equal(state.successful, record.sampleCount + record.warmupIterations);
+    assert.ok(record.rawLatency.values.every((value) => Number.isFinite(value) && value >= 0));
+    assert.equal(state.successful, record.sampleCount + warmup);
     assert.equal(
       await service.compareAndSwap({
         key: casKey(fixture, 0),
@@ -242,7 +262,7 @@ export async function completeEtcdWorkload(service, { fixture, measure, records 
     );
     return {
       sampledCreates: record.sampleCount,
-      warmupCreates: record.warmupIterations,
+      warmupCreates: warmup,
       acknowledgedCreates: state.successful,
       staleCasRejections: 1,
       activeCallbacks: 0,
@@ -250,8 +270,7 @@ export async function completeEtcdWorkload(service, { fixture, measure, records 
       acknowledgedValueBytes: state.successful * 4,
     };
   } finally {
-    if (state) state.closed = true;
-    workloads.delete(service);
+    closeEtcdWorkload(service);
   }
 }
 
@@ -260,7 +279,7 @@ export async function verifyEtcdCasReadback(observer, fixture, expectedCount) {
   assert.ok(
     Number.isSafeInteger(expectedCount) &&
       expectedCount >= 1 &&
-      expectedCount <= etcdIterations + etcdWarmupIterations,
+      expectedCount <= (fixture.checkedWindow ? 4800 : etcdIterations + etcdWarmupIterations),
   );
   const { prefix, physical } = etcdConnection(fixture),
     response = await observer
@@ -276,7 +295,10 @@ export async function verifyEtcdCasReadback(observer, fixture, expectedCount) {
   for (const row of rows) {
     assert.ok(Buffer.isBuffer(row.key) && Buffer.isBuffer(row.value));
     observedBytes += row.key.length + row.value.length;
-    assert.ok(observedBytes <= 32768, 'The independent etcd range exceeds its byte budget');
+    assert.ok(
+      observedBytes <= (fixture.checkedWindow ? 524288 : 32768),
+      'The independent etcd range exceeds its byte budget',
+    );
     values.set(row.key.toString(), row);
   }
   assert.equal(values.size, expectedCount);

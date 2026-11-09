@@ -850,6 +850,10 @@ jobs:
       - run: pnpm coverage:etcd
       - name: Verify four etcd profiles with exact revisions, watches and actual lease renewal
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:etcd
+      - name: Verify every offered etcd CAS and independent revision readback
+        env:
+          ARKENIVA_ETCD_BENCHMARK_DISPOSABLE: '1'
+        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:etcd-sustained
       - run: pnpm --filter @arkenivajs/example-etcd test:integration
       - run: pnpm test:packed:examples --integration etcd
       - if: always() && env.ETCD_FIXTURE_DIRECTORY != ''
