@@ -3,6 +3,7 @@
 
 import { runPureWorker } from './pure-worker.mjs';
 import { healthSettings, nativeHealth, verifyHealth, healthWorkload } from './health-workload.mjs';
+import { readyWindowValidator } from './foundation-window-validation.mjs';
 
 runPureWorker({
   name: 'health',
@@ -18,5 +19,7 @@ runPureWorker({
   },
   verify: verifyHealth,
   workload: healthWorkload,
+  sustainedOperations: ['ready'],
+  validateSample: readyWindowValidator,
   close: (service) => service.close(),
 });

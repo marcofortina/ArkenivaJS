@@ -31,3 +31,32 @@ The baseline uses the same native process and perf-hooks sources, freezes its
 snapshot and tracks the same interval semantics. Framework construction,
 validation and lifecycle remain additional work. No five-repetition campaign,
 one-hour soak, dedicated-runner budget or production performance claim is made.
+
+## Explicit checked windows
+
+After building, choose one operation and a fresh private absolute output directory:
+
+```sh
+pnpm --filter @arkenivajs/benchmark-foundation diagnostics --sustained-smoke --operation snapshot --rate 5 --batch 1 --output /private/diagnostics-window
+```
+
+Replace `--sustained-smoke` with `--sustained-measure` for one controlled trial
+with 60 seconds of warmup and 180 seconds of steady offered work per profile.
+The short functional mode uses one and two seconds. Rates are integers from 1
+to 20 offers per second; each offer performs exactly one operation. The four
+profiles run sequentially, and every actual result is validated after its
+inner timer stops. Inner-operation and complete offered-call samples remain
+separate; this is not an individual-call tail or calibrated capacity claim.
+
+Private numeric phase checkpoints are written with `validation: UNVERIFIED`
+before acceptance checks. All offers must complete without errors, pending
+work or scheduling/saturation drops. A completed controlled trial does not
+replace rate calibration, resource comparisons, repeated campaigns or release
+gates. The original `--verify` and `--smoke` modes remain available.
+
+Every offered snapshot must contain immutable data fields, the current process
+identity, a valid UTC timestamp bounded by the actual local clock, monotonic
+CPU counters bounded by native process reads, positive memory values and a
+valid optional event-loop utilization ratio. Snapshot payloads are not retained
+in reports. No per-snapshot telemetry is fabricated; zero collector bodies
+remain expected for this workload.

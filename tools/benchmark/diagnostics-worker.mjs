@@ -8,6 +8,7 @@ import {
   verifyDiagnostics,
   diagnosticsWorkload,
 } from './diagnostics-workload.mjs';
+import { diagnosticsWindowValidator } from './foundation-window-validation.mjs';
 runPureWorker({
   name: 'diagnostics',
   retainRawSamples: true,
@@ -19,5 +20,7 @@ runPureWorker({
   },
   verify: verifyDiagnostics,
   workload: diagnosticsWorkload,
+  sustainedOperations: ['snapshot'],
+  validateSample: diagnosticsWindowValidator,
   close: (service) => service.close(),
 });

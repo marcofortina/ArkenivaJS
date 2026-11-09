@@ -33,3 +33,34 @@ probe coalescing, deadline cleanup and lifecycle policy remain additional work.
 This comparison does not measure HTTP health-route middleware, distributed service
 latency, startup/shutdown overhead or cancellation under load. It does not replace
 dedicated-runner performance budgets, five repetitions or a one-hour soak.
+
+## Explicit checked windows
+
+After building, choose one operation and a fresh private absolute output directory:
+
+```sh
+pnpm --filter @arkenivajs/benchmark-foundation health --sustained-smoke --operation ready --rate 5 --batch 1 --output /private/health-window
+```
+
+Replace `--sustained-smoke` with `--sustained-measure` for one controlled trial
+with 60 seconds of warmup and 180 seconds of steady offered work per profile.
+The short functional mode uses one and two seconds. Rates are integers from 1
+to 20 offers per second; each offer performs exactly one operation. The four
+profiles run sequentially, and every actual result is validated after its
+inner timer stops. Inner-operation and complete offered-call samples remain
+separate; this is not an individual-call tail or calibrated capacity claim.
+
+Private numeric phase checkpoints are written with `validation: UNVERIFIED`
+before acceptance checks. All offers must complete without errors, pending
+work or scheduling/saturation drops. A completed controlled trial does not
+replace rate calibration, resource comparisons, repeated campaigns or release
+gates. The original `--verify` and `--smoke` modes remain available.
+
+The parent reconciles actual HTTP probe requests before writing the final
+report. At five offers per second the short trial requires exactly 99 probes,
+and the controlled duration requires 4,839. Counts include the existing nine
+preflight probes per profile and one additional startup probe in each of the
+three framework profiles. Four observed failures, eight readiness changes and
+a restored dependency are mandatory. Every offered result must be an immutable
+ready snapshot with no failing checks. The external dependency's resource use
+is outside child process measurements.
