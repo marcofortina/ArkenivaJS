@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
-import { request } from 'node:http';
+import { Agent, request } from 'node:http';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createPureCollector } from '../pure-collector.mjs';
 
 const marker = 'owned-private-export-value';
@@ -108,3 +109,49 @@ test('Mutating a caller-owned privacy list cannot remove the captured refusal', 
     assert.equal(snapshot().rejectionStages.privacy, 1);
   }, values);
 });
+
+test(
+  'Idle export connections remain available until the collector owner closes them',
+  { timeout: 12000 },
+  async () => {
+    const { server, snapshot } = createPureCollector([marker]);
+    const agent = new Agent({ keepAlive: true, maxSockets: 1, maxFreeSockets: 1 });
+    await new Promise((done) => server.listen(0, '127.0.0.1', done));
+    const endpoint = 'http://127.0.0.1:' + server.address().port + '/v1/traces';
+    const post = () =>
+      new Promise((done, reject) => {
+        let socket;
+        const client = request(
+          endpoint,
+          { method: 'POST', agent, headers: { 'content-length': 2 } },
+          (response) => {
+            response.resume();
+            response.once('end', () => done({ status: response.statusCode, socket }));
+          },
+        );
+        client.once('socket', (value) => {
+          socket = value;
+        });
+        client.once('error', reject);
+        client.end('{}');
+      });
+    try {
+      const first = await post();
+      assert.equal(first.status, 200);
+      await delay(6200);
+      const second = await post();
+      assert.equal(second.status, 200);
+      assert.ok(first.socket === second.socket, 'The owned export connection was not retained');
+      assert.equal(snapshot().receivedBodies, 2);
+      assert.equal(snapshot().rejectedExports, 0);
+      const closed = new Promise((done) => second.socket.once('close', done));
+      server.closeAllConnections();
+      await closed;
+      assert.equal(second.socket.destroyed, true);
+    } finally {
+      agent.destroy();
+      server.closeAllConnections();
+      await new Promise((done) => server.close(done));
+    }
+  },
+);

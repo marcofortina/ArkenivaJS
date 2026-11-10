@@ -58,6 +58,8 @@ export function createPureCollector(privacyValues) {
       else response.writeHead(500).end();
     });
   });
+  // The owner closes sockets; idle expiry must not race SDK trace batches.
+  server.keepAliveTimeout = 0;
   return {
     server,
     snapshot: () =>

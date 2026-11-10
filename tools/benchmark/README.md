@@ -435,3 +435,8 @@ matching values, request targets and exception text are excluded. Checkpoints
 remain `UNVERIFIED` with `releaseGate: false`; a missing successful report or
 nonzero exporter quality counter still fails the comparison. Checkpoint writes
 are exclusive, and a persistence error preserves the primary failure.
+
+The disposable collector retains idle HTTP keep-alive connections until explicit
+owner shutdown to avoid idle-close races at the SDK trace batch cadence. Owned
+profile deadlines and explicit socket cleanup bound its lifetime. Exporter
+deadlines, concurrency and the request and aggregate byte limits remain unchanged.
