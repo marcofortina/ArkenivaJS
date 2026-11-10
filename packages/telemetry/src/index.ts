@@ -841,17 +841,54 @@ export function createTelemetry(input: TelemetryOptions): ManagedTelemetry {
         ...common,
         url: new URL('/v1/traces', endpoint).href,
       });
-      const observed: SpanExporter = {
+      let pendingTraceExports = Promise.resolve();
+      const observed = {
         export(spans, done) {
-          exporter.export(spans, (result) => {
+          const deadline = performance.now() + timeout;
+          const finish: Parameters<SpanExporter['export']>[1] = (result) => {
             counters.pendingSpans = Math.max(0, counters.pendingSpans - spans.length);
             if (result.code !== ExportResultCode.SUCCESS) counters.exportFailures++;
             done(result);
-          });
+          };
+          // Pending spans bound these batches together with the SDK's existing queue.
+          pendingTraceExports = pendingTraceExports
+            .then(async () => {
+              // The native callback may precede release of its transport slot.
+              await exporter.forceFlush();
+              if (performance.now() >= deadline)
+                throw new KitError({
+                  code: 'EK_TIMEOUT',
+                  message: 'Telemetry trace export queue deadline expired',
+                });
+              await new Promise<void>((resolve) => {
+                exporter.export(spans, (result) => {
+                  finish(result);
+                  resolve();
+                });
+              });
+            })
+            .catch((cause: unknown) => {
+              finish({
+                code: ExportResultCode.FAILED,
+                error:
+                  cause instanceof Error
+                    ? cause
+                    : new Error('Telemetry trace export failed', { cause }),
+              });
+            });
         },
-        shutdown: () => exporter.shutdown(),
-        forceFlush: () => exporter.forceFlush(),
-      };
+        async shutdown() {
+          try {
+            await pendingTraceExports;
+          } finally {
+            await exporter.shutdown();
+          }
+        },
+        async forceFlush() {
+          await pendingTraceExports;
+          await exporter.forceFlush();
+        },
+      } satisfies SpanExporter;
       const batch = new BatchSpanProcessor({
         exporter: observed,
         maxQueueSize: queueCapacity,
@@ -872,8 +909,8 @@ export function createTelemetry(input: TelemetryOptions): ManagedTelemetry {
         },
         async forceFlush() {
           await batch.forceFlush();
-          // A full SDK batch may already be exporting outside its finished-span buffer.
-          await exporter.forceFlush();
+          // Include batches already handed off by automatic SDK exports.
+          await observed.forceFlush();
         },
         async shutdown() {
           try {

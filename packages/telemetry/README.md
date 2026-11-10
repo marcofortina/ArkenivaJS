@@ -29,6 +29,12 @@ before callbacks execute. Unrelated baggage and identity fields are never read.
 
 `flush(options?)` waits for SDK buffers and in-flight exporter work within the caller deadline. Abort/timeout uses `EK_ABORTED`/`EK_TIMEOUT`; exporter rejection uses `EK_BACKEND_UNAVAILABLE`. `close(options?)` ends active diagnostic spans, stops periodic export and closes providers once; concurrent closes share completion. All new work after close uses `EK_RESOURCE_CLOSED`. A callback already running remains application-owned. `stats()` exposes local start/end, active/pending, export failure, dropped metric/span and instrument/series counts; it is not historical storage. `native()` returns the owned vendor providers and permits extensions outside adapter cardinality/redaction guarantees.
 
+Trace batches share the configured pending-span capacity and use one native
+export at a time. Flush and close also wait for automatic exports already in
+flight. A queued batch whose export deadline expires reports failure before
+starting another request; the adapter does not enlarge the queue or transport
+concurrency.
+
 Flush and new shutdown requests capture native cancellation and positive integer
 deadlines before SDK work. Accessors, proxies and invalid timeouts are rejected
 without export or provider shutdown. A rejected malformed close leaves the

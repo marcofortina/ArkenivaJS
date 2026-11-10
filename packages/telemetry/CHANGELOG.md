@@ -1,5 +1,8 @@
 # Changelog
 
+- Serialize accepted trace batches within the existing pending-span bound; include
+  automatic exports in flush and shutdown and report expired queued batches.
+
 - Register the bounded GraphQL subscription connection, queue and event instruments with fixed result, queue and transport dimensions.
 
 - Add fixed GraphQL dimensions and explicit operation, duration, complexity, item and rejection units.
