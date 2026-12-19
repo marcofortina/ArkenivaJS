@@ -49,6 +49,8 @@ test(
           assert.equal(resource, null);
           assert.equal(completion.forcedInside, false);
           assert.equal(completion.forcedOutside, false);
+          assert.equal(completion.referenceFreezeCount, 0);
+          assert.equal(completion.lateGcIsolationVerified, false);
           assert.equal(Object.hasOwn(message.result, 'resourceSourceFilesSha256'), false);
           continue;
         }
@@ -63,6 +65,10 @@ test(
           );
         assert.equal(completion.forcedInside, true);
         assert.equal(completion.forcedOutside, true);
+        assert.equal(completion.referenceFreezeCount, 1);
+        assert.ok(Number.isFinite(completion.independentFrozenAt));
+        assert.ok(completion.independentFrozenAt <= completion.completionAt);
+        assert.equal(completion.lateGcIsolationVerified, true);
         assert.ok(inside.length >= 1);
         assert.ok(outside.length >= 1);
         assert.equal(resource.gcCount, inside.length);

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import timers from 'node:timers';
 import promiseTimers from 'node:timers/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import { performance, PerformanceObserver } from 'node:perf_hooks';
+import perfHooks, { performance, PerformanceObserver as NativeObserver } from 'node:perf_hooks';
 import { runPureWorker } from '../../pure-worker.mjs';
 
 assert.equal(typeof globalThis.gc, 'function');
@@ -20,7 +20,29 @@ let calls = 0,
   outsideMemory,
   outsideRss,
   independent,
+  independentFrozenAt,
+  referenceFreezeCount = 0,
+  lateGcIsolationVerified = false,
   restored = false;
+
+const collectorObservers = new WeakSet();
+// Freeze the reference at the collector's disconnect, before later completion work.
+perfHooks.PerformanceObserver = class extends NativeObserver {
+  constructor(callback) {
+    super(callback);
+    if (new Error().stack.includes('/gc-observer.mjs:')) collectorObservers.add(this);
+  }
+  disconnect() {
+    if (collectorObservers.has(this) && independent && independentFrozenAt === undefined) {
+      for (const entry of independent.takeRecords())
+        independentlyObserved.push({ start: entry.startTime, duration: entry.duration });
+      independent.disconnect();
+      independentFrozenAt = performance.now();
+      referenceFreezeCount++;
+    }
+    super.disconnect();
+  }
+};
 
 // The final native collection occurs on the worker's existing pre-finalization turn.
 timers.setImmediate = (callback, ...args) =>
@@ -61,6 +83,7 @@ const restore = () => {
   timers.setImmediate = actualImmediate;
   promiseTimers.setImmediate = actualPromiseImmediate;
   process.cpuUsage = actualCpuUsage;
+  perfHooks.PerformanceObserver = NativeObserver;
   syncBuiltinESMExports();
   independent?.disconnect();
 };
@@ -72,7 +95,7 @@ runPureWorker({
     globalThis.gc();
     await actualPromiseImmediate();
     await actualPromiseImmediate();
-    independent = new PerformanceObserver((list) => {
+    independent = new NativeObserver((list) => {
       for (const entry of list.getEntries())
         independentlyObserved.push({ start: entry.startTime, duration: entry.duration });
     });
@@ -84,16 +107,29 @@ runPureWorker({
   retainRawSamples: true,
   workload: () => ({ increment: () => ++calls }),
   async complete() {
+    const frozenCount = independentlyObserved.length;
+    if (forcedOutside) {
+      assert.ok(Number.isFinite(independentFrozenAt));
+      // An actual later collection must not extend the already frozen reference.
+      globalThis.gc();
+    }
     await actualPromiseImmediate();
     await actualPromiseImmediate();
     for (const entry of independent.takeRecords())
       independentlyObserved.push({ start: entry.startTime, duration: entry.duration });
+    if (forcedOutside) {
+      lateGcIsolationVerified = independentlyObserved.length === frozenCount;
+      assert.equal(lateGcIsolationVerified, true);
+    }
     assert.ok(independentlyObserved.length <= 1024);
     const result = {
       actualCalls: calls,
       independentlyObserved,
       forcedInside,
       forcedOutside,
+      independentFrozenAt: independentFrozenAt ?? null,
+      referenceFreezeCount,
+      lateGcIsolationVerified,
       capturedCpu,
       outsideRss,
       completionAt: performance.now(),
