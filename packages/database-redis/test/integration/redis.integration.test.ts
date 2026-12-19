@@ -143,7 +143,8 @@ test(
   { timeout: 30_000 },
   async (context) => {
     const first = await fixture(context),
-      second = await fixture(context);
+      second = await fixture(context),
+      observer = await control(context);
     const a = first.app.resolve<RedisPubsubProvider>(REDIS_PUBSUB_CAPABILITY);
     const b = second.app.resolve<RedisPubsubProvider>(REDIS_PUBSUB_CAPABILITY);
     assert.equal(a.connectionName, 'main');
@@ -151,6 +152,9 @@ test(
       receivedA: string[] = [],
       receivedB: string[] = [],
       failures: unknown[] = [];
+    const channel = first.configuration.prefix + topic;
+    const subscriberCount = async () =>
+      (await observer.withAbortSignal(AbortSignal.timeout(1000)).pubSubNumSub(channel))[channel];
     const onFailure = (error: unknown) => {
       failures.push(error);
     };
@@ -168,17 +172,22 @@ test(
       },
       { onFailure },
     );
+    assert.equal(await subscriberCount(), 2);
     assert.equal(await first.provider.publish(topic, 'first'), 2);
     await eventually(() => receivedA.length === 1 && receivedB.length === 1);
     assert.deepEqual(receivedA, ['first']);
     assert.deepEqual(receivedB, ['first']);
     await assert.rejects(first.native.publish('unapproved:' + topic, 'denied'));
+    await assert.rejects(first.native.pubSubNumSub(channel));
     await one.close();
+    // Broker removal follows socket retirement on an independent connection.
+    await eventually(async () => (await subscriberCount()) === 1);
     assert.equal(await second.provider.publish(topic, 'second'), 1);
     await eventually(() => receivedB.length === 2);
     assert.deepEqual(receivedA, ['first']);
     assert.deepEqual(receivedB, ['first', 'second']);
     await second.app.stop();
+    await eventually(async () => (await subscriberCount()) === 0);
     assert.equal(await first.provider.publish(topic, 'after-shutdown'), 0);
     assert.throws(
       () => b.subscribe(topic, async () => {}, { onFailure }),

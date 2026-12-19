@@ -38,7 +38,7 @@ def prepare(directory, github_environment=None):
         permissions = {
             "app": "~" + prefix + "* &" + prefix + "* +ping +get +strlen +pttl +set +del +incrby +eval +eval_ro +publish +subscribe +unsubscribe +select +client|id +hset +hgetall +multi +exec +discard +watch +unwatch",
             "probe": "+ping",
-            "control": "+ping +info +client|kill +client|pause +client|unpause",
+            "control": "+ping +info +pubsub|numsub +client|kill +client|pause +client|unpause",
         }
         acl = "user default reset off\n"
         for role, password in passwords.items():

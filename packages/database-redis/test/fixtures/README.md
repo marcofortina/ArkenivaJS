@@ -10,8 +10,9 @@ The pinned Redis 8.10.2 image serves verified TLS on port 16379 and a separately
 healthy, deliberately wrong-SAN certificate on 16380. Plaintext is disabled.
 The default user is disabled. Application keys/channels have a random ACL prefix;
 the probe can only PING. A separate control account can inspect the version and
-target clients or pause this **dedicated** test server. AOF is enabled, memory,
-clients and container resources are bounded, and the root filesystem is read-only.
+target clients, observe subscriber counts or pause this **dedicated** test server.
+AOF is enabled; memory, client counts and container resources are bounded,
+and the root filesystem is read-only.
 The CA private key is never mounted into a container.
 
 From the product checkout on the VM/runner:
@@ -47,3 +48,9 @@ is meaningful. Container startup/health failures fail the gate. Inspect private
 logs without copying credentials, generated certificates or raw runtime output
 into Git. Use Compose `down` for owned containers; private data may be retained
 outside the product for troubleshooting or removed after the run.
+
+Pub/Sub shutdown checks poll the broker's read-only subscriber count within a
+finite budget before asserting the next publish receipt. Closing a local socket
+does not synchronously remove its subscription from an independent Redis
+connection. This observation uses only the control account; application ACLs
+remain unchanged, and each business message is still published exactly once.
