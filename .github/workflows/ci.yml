@@ -640,7 +640,7 @@ jobs:
 
   postgres-integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -723,11 +723,21 @@ jobs:
         env:
           ARKENIVA_WEBHOOKS_BENCHMARK_DISPOSABLE: '1'
       - name: Verify declared API-key candidate counts and calibration guards
+        id: apikey-calibration
         if: matrix.postgres == '18'
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:apikey-calibration
         env:
           ARKENIVA_APIKEY_CALIBRATION_DISPOSABLE: '1'
           ARKENIVA_APIKEY_CALIBRATION_TEST_RATES: '10'
+          ARKENIVA_APIKEY_CALIBRATION_TEST_EVIDENCE_DIRECTORY: ${{ runner.temp }}/apikey-calibration-evidence
+      - name: Retain completed or failed API-key calibration observations
+        if: always() && (steps.apikey-calibration.outcome == 'success' || steps.apikey-calibration.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apikey-calibration-node-${{ matrix.node }}-postgres-${{ matrix.postgres }}
+          path: ${{ runner.temp }}/apikey-calibration-evidence
+          retention-days: 14
+          if-no-files-found: error
       - name: Verify native OAuth HTTPS machine grants and persisted technical budgets
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:oauth
       - name: Verify checked OAuth windows and unchanged budget expiry
@@ -750,13 +760,14 @@ jobs:
         if: matrix.postgres == '17'
         run: pnpm --filter @arkenivajs/tenant-routing test:integration:postgres
       - name: Enforce inclusive tenant routing security coverage with real PostgreSQL and production files
+        id: routing-coverage
         if: matrix.postgres == '18'
         env:
           ARKENIVA_TENANT_FILE_DISPOSABLE: '1'
           ARKENIVA_TEST_REPORT_DIRECTORY: ${{ runner.temp }}/tenant-routing-coverage
         run: python3 -B packages/tenant-routing/test/fixtures/file.py -- pnpm coverage:tenant-routing
       - name: Retain native tenant routing security coverage reports
-        if: always() && matrix.postgres == '18'
+        if: always() && (steps.routing-coverage.outcome == 'success' || steps.routing-coverage.outcome == 'failure')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tenant-routing-coverage-node-${{ matrix.node }}
@@ -781,6 +792,7 @@ jobs:
       - name: Start the pinned disposable browser with a virtual authenticator
         run: docker compose -p arkenivajs-webauthn-browser -f examples/postgres/test/fixtures/browser/compose.yaml up -d --wait --wait-timeout 40
       - name: Enforce WebAuthn security coverage with real browser and durable state
+        id: webauthn-coverage
         run: pnpm coverage:webauthn
         env:
           ARKENIVA_WEBAUTHN_BROWSER_DISPOSABLE: '1'
@@ -789,7 +801,7 @@ jobs:
           ARKENIVA_POSTGRES_DISPOSABLE: '1'
           ARKENIVA_TEST_REPORT_DIRECTORY: ${{ runner.temp }}/webauthn-coverage
       - name: Retain WebAuthn browser and security coverage reports
-        if: always()
+        if: always() && (steps.webauthn-coverage.outcome == 'success' || steps.webauthn-coverage.outcome == 'failure')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: webauthn-coverage-node-${{ matrix.node }}-postgres-${{ matrix.postgres }}
