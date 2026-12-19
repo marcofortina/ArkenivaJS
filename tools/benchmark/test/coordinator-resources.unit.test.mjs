@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
+import { performance } from 'node:perf_hooks';
 import { observeCoordinatorResources } from '../coordinator-resources.mjs';
 
 import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
@@ -18,8 +19,11 @@ test('A short coordinator window reports unavailable delay as null and closes ex
 });
 
 test('A coordinator window retains bounded numeric summaries through real asynchronous work', async () => {
-  const observer = observeCoordinatorResources();
-  await setTimeout(175);
+  const observer = observeCoordinatorResources(),
+    deadline = performance.now() + 175;
+  // Timer wakeups do not guarantee that the monotonic deadline has elapsed.
+  while (performance.now() < deadline)
+    await setTimeout(Math.max(1, Math.ceil(deadline - performance.now())));
   const resource = await observer.finishAsync();
   checkCoordinatorResource(resource);
   assert.ok(resource.elapsedMs >= 175);
