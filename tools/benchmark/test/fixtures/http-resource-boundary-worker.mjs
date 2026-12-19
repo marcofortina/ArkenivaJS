@@ -59,12 +59,15 @@ try {
     result = await pending;
   stage = 'resource-validation';
   observed = result;
-  await setImmediate();
-  await setImmediate();
   for (const entry of independent.takeRecords())
     entries.push({ start: entry.startTime, duration: entry.duration });
   independent.disconnect();
   independent = undefined;
+  const referenceCount = entries.length;
+  globalThis.gc();
+  await setImmediate();
+  await setImmediate();
+  assert.equal(entries.length, referenceCount);
   const quality = result.gc.delivery,
     inside = entries.filter(
       (entry) =>

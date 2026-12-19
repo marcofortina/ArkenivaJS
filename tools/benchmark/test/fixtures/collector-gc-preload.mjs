@@ -31,6 +31,7 @@ let collectorCount = 0,
   outsideElu,
   frozenAtDrain,
   outsideSpentCpu,
+  referenceFrozenAt,
   drained = false;
 const independent = new NativeObserver((list) => {
   for (const entry of list.getEntries())
@@ -49,7 +50,14 @@ perfHooks.PerformanceObserver = class extends NativeObserver {
     }
   }
   disconnect() {
-    if (collectorObservers.has(this)) disconnects++;
+    if (collectorObservers.has(this)) {
+      disconnects++;
+      // The reference covers the same bounded delivery interval as the collector.
+      for (const entry of independent.takeRecords())
+        entries.push({ start: entry.startTime, duration: entry.duration });
+      independent.disconnect();
+      referenceFrozenAt = perfHooks.performance.now();
+    }
     super.disconnect();
   }
 };
@@ -135,6 +143,7 @@ process.send = (message, ...args) => {
       outsideElu,
       outsideAllocationBytes: outsideMemory?.length ?? 0,
       observerDisconnects: disconnects,
+      referenceFrozenAt,
       drainInjected: drained,
     };
   }

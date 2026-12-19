@@ -40,11 +40,15 @@ while (process.cpuUsage(busy).user + process.cpuUsage(busy).system < 20000)
   for (let index = 0; index < 10000; index++) value += Math.sqrt(index + 1);
 const afterOutsideMemory = process.memoryUsage(),
   report = await pending;
-await setImmediate();
-await setImmediate();
 for (const entry of independent.takeRecords())
   independentlyObserved.push({ start: entry.startTime, duration: entry.duration });
 independent.disconnect();
+const referenceCount = independentlyObserved.length;
+// Later collections cannot extend the reference beyond collector completion.
+globalThis.gc();
+await setImmediate();
+await setImmediate();
+assert.equal(independentlyObserved.length, referenceCount);
 assert.throws(() => stop());
 await assert.rejects(stop.finishAsync());
 const quality = report.gcDelivery,

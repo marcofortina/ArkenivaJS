@@ -38,11 +38,14 @@ while (process.cpuUsage(busyCpu).user + process.cpuUsage(busyCpu).system < 20000
   for (let index = 0; index < 10000; index++) value += Math.sqrt(index + 1);
 const outsideRss = process.memoryUsage().rss,
   result = await pending;
-await setImmediate();
-await setImmediate();
 for (const entry of independent.takeRecords())
   entries.push({ start: entry.startTime, duration: entry.duration });
 independent.disconnect();
+const referenceCount = entries.length;
+globalThis.gc();
+await setImmediate();
+await setImmediate();
+assert.equal(entries.length, referenceCount);
 await assert.rejects(owner.finishAsync(end));
 const quality = collector === 'http' ? result.delivery : result.gcDelivery,
   inside = entries.filter(

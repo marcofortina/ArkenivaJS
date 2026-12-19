@@ -241,6 +241,8 @@ async function collect(name, fault, certificateField = 'rootDer') {
       proof.contained.reduce((sum, entry) => sum + entry.duration, 0),
     );
     assert.ok(quality.inWindowEntriesDeliveredAfterEnd >= 1);
+    assert.ok(Number.isFinite(proof.referenceFrozenAt));
+    assert.ok(proof.referenceFrozenAt >= quality.windowEndMs);
     assert.ok(quality.excludedAfterWindow >= proof.outside.length);
     assert.equal(quality.drainedEventLoopTurns, 2);
     assert.equal(quality.observerDisconnected, true);
