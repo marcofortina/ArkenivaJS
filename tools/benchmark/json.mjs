@@ -24,6 +24,7 @@ assert.ok(
 const fixture = { marker: 'owned-json-private-value-π' };
 await runPureComparison(
   {
+    observeCoordinatorResources: checkedWindow || args[0] === '--smoke',
     scenarioId: 'json-native-schema-and-declarative-projection-verification',
     sustainedOperations: jsonWindowOperations,
     fixture: checkedWindow ? { ...fixture, checkedWindow: true } : fixture,

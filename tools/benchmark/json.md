@@ -86,3 +86,17 @@ are not a sum of worker-thread heaps. The Python observer, parent and collector
 remain outside the process resource coverage. No arbitrary-mapping equivalence,
 calibrated overhead, capacity, repeated-run variance or release claim is made.
 The original bounded verification and four-operation smoke remain available.
+
+## Separate coordinator observations
+
+Timed smoke and checked windows retain per-profile `coordinatorResource`
+observations for CPU, sampled RSS and heap, event-loop utilization and delay,
+and GC. They cover the coordinator profile lifecycle, including collector work
+and observer overhead. Untimed verification keeps its existing report shape.
+
+The scope excludes worker processes and threads, the Python process-tree
+observer and external processes. Keep these records separate from measured
+worker windows and supervised whole-lifecycle observations; do not sum
+overlapping scopes or treat sampled memory as exhaustive peaks. These
+observations do not establish tenant allocation, calibrated production budgets,
+five paired repetitions or one-hour soak acceptance.

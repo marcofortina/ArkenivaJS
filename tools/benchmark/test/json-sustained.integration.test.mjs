@@ -9,6 +9,7 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
 const fixture = { marker: 'owned-json-private-value-π' };
 
@@ -114,6 +115,7 @@ for (const [component, operation] of [
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           assert.equal(profile.verification.inputUnchanged, true);
           assert.equal(profile.completion.actualCallbacks, 15);
           assert.equal(profile.completion.checkedResults, 15);
