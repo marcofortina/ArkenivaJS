@@ -9,6 +9,7 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
 
 for (const [component, operation] of [['auth', 'verifyBearer']]) {
@@ -108,6 +109,7 @@ for (const [component, operation] of [['auth', 'verifyBearer']]) {
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           assert.equal(profile.verification.actualSignatureAndClaimsVerified, true);
           assert.equal(profile.verification.tamperedSignatureRejected, true);
           assert.equal(profile.verification.issuerAudienceAndExpiryRejected, true);

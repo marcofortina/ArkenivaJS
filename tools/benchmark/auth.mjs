@@ -44,6 +44,7 @@ try {
     ],
   };
   await runPureComparison({
+    observeCoordinatorResources: checkedWindow || args[0] === '--smoke',
     sustainedOperations: authWindowOperations,
     ...(checkedWindow
       ? {

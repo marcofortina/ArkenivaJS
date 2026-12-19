@@ -2,11 +2,12 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { COMPONENTS, createApplication } from '@arkenivajs/core';
@@ -84,9 +85,21 @@ test(
   'Four JWT profiles verify actual crypto counters and sampled bearer calls without fabricated SDK instruments',
   { timeout: 30000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-auth-harness-'));
+    const requested = process.env.ARKENIVA_AUTH_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-auth-harness-'))
+          : undefined,
+      directory = requested ?? temporary;
     const script = fileURLToPath(new URL('../auth.mjs', import.meta.url));
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       for (const mode of ['--verify', '--smoke']) {
         const output = join(directory, mode.slice(2));
         await promisify(execFile)(process.execPath, [script, mode, output], {
@@ -102,6 +115,7 @@ test(
         assert.equal(report.records.length, 4);
         assert.equal(report.collector.receivedBodies, 0);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), mode === '--smoke');
         assert.doesNotMatch(encoded, /owned-auth-private-tenant|synthetic-user|127\.0\.0\.1/);
         assert.deepEqual(
           JSON.parse(await readFile(join(output, 'protocol-observation.json'), 'utf8')),
@@ -126,7 +140,10 @@ test(
               ),
           );
           assert.equal(row.records.length, mode === '--smoke' ? 1 : 0);
-          if (mode === '--verify') assert.equal(row.resource, null);
+          if (mode === '--verify') {
+            assert.equal(row.resource, null);
+            assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
+          } else checkCoordinatorResource(row.coordinatorResource);
           assert.equal(row.quality !== null, ['STANDARD', 'DETAILED'].includes(row.mode));
           if (row.quality) {
             assert.equal(row.quality.instruments, 0);
@@ -142,7 +159,7 @@ test(
         }
       }
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

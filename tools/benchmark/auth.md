@@ -78,3 +78,20 @@ claim normalization and transport policy, so these observations establish no
 full-policy equivalence, production HTTP permission, MFA, rotation, calibrated
 capacity/overhead, repeated-run variance, soak or release acceptance. Existing
 verification and finite smoke modes retain their original settings.
+
+## Separate coordinator observations
+
+Timed smoke and checked windows also retain per-profile `coordinatorResource`
+records for CPU, sampled RSS and heap, event-loop utilization and delay, and GC.
+The profile lifecycle includes collector work, the coordinator-hosted test-only
+loopback JWKS issuer while serving that profile, and observer overhead. Issuer
+preparation, key generation, token signing and final aggregate protocol checks
+are outside this window. Untimed verification keeps its existing report shape.
+
+This scope excludes verifier workers, native child processes, the Python
+process-tree observer and external processes. It does not isolate issuer cost
+from other coordinator work. Keep resource scopes separate; do not sum
+overlapping observations or infer exhaustive memory peaks or tenant allocation.
+Actual SDK instrument and span counts remain zero; no synthetic verification
+metrics are added. These functional observations establish no production
+insecure transport, key rotation, calibrated capacity or release acceptance.
