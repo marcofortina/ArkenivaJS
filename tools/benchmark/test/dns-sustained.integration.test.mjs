@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 test('Malformed DNS window selections fail before output allocation', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'ak-dns-window-invalid-')),
@@ -92,8 +93,10 @@ for (const [operation, expectedPackets] of [
         assert.equal(report.measured, false);
         assert.equal(report.releaseGate, false);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         assert.equal(report.records.length, 4);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           assert.equal(profile.verification.checkedRecordFamilies, 11);
           assert.equal(profile.verification.globalResolversUnchanged, true);
           assert.equal(profile.records.length, 1);

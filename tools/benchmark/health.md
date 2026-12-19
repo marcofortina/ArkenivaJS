@@ -64,3 +64,9 @@ three framework profiles. Four observed failures, eight readiness changes and
 a restored dependency are mandatory. Every offered result must be an immutable
 ready snapshot with no failing checks. The external dependency's resource use
 is outside child process measurements.
+
+The separate `coordinatorResource` includes the owned readiness HTTP fixture
+and collector as one coordinator-process aggregate. It does not isolate fixture
+costs or observe real external dependency processes. CPU, bounded memory,
+event-loop and GC coverage follows the benchmark README's lifecycle rules,
+separately from the child workload window and without per-probe attribution.

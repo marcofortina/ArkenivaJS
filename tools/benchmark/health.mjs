@@ -25,6 +25,7 @@ try {
   await runPureComparison(
     {
       scenarioId: 'health-readiness-probe-comparison',
+      observeCoordinatorResources: true,
       sustainedOperations: ['ready'],
       fixture: authority.fixture,
       privacyValues: Object.values(authority.fixture),

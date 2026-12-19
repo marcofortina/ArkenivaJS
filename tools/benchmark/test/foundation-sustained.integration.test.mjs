@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 for (const [component, operation] of [
   ['health', 'ready'],
@@ -88,6 +89,7 @@ for (const [component, operation] of [
         assert.equal(report.measured, false);
         assert.equal(report.releaseGate, false);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         assert.equal(report.records.length, 4);
         assert.doesNotMatch(encoded, /owned-health-probe-value|http:\/\/127\.0\.0\.1/);
         if (component === 'health') {
@@ -104,6 +106,7 @@ for (const [component, operation] of [
           assert.ok(report.collector.receivedBodies >= 2);
         } else assert.equal(report.collector.receivedBodies, 0);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           if (component === 'health') assert.equal(profile.verification.livenessIndependent, true);
           else {
             assert.equal(profile.verification.checkedSnapshots, 20);

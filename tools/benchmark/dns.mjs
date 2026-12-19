@@ -28,6 +28,7 @@ try {
   const report = await runPureComparison(
     {
       scenarioId: 'dns-protocol-comparison',
+      observeCoordinatorResources: true,
       sustainedOperations: dnsOperations,
       fixture,
       privacyValues: [fixture.server, fixture.hostname, '192.0.2.', '198.51.100.', '127.0.0.1'],

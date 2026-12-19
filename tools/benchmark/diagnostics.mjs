@@ -14,6 +14,7 @@ if (['--sustained-smoke', '--sustained-measure'].includes(args[0]))
 await runPureComparison(
   {
     scenarioId: 'diagnostics-process-comparison',
+    observeCoordinatorResources: true,
     sustainedOperations: ['snapshot'],
     fixture: {},
     privacyValues: [],

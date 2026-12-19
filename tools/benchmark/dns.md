@@ -57,6 +57,12 @@ is 48 preflight packets plus the completed warmup and steady calls across
 all four profiles. Unexpected packets, missed offers, invalid records,
 export failures and resolver-global changes reject the run.
 
+Separate `coordinatorResource` observations include the coordinator-hosted DNS
+authority and collector as one process aggregate. They do not isolate authority
+CPU from other coordinator work, measure kernel/network byte overhead or add
+external server resources. The benchmark README defines the bounded memory,
+CPU, event-loop and GC lifecycle window; worker measurements keep their scope.
+
 `lookupOs` uses a literal local address; `resolverNames` performs no wire
 query. Reverse names cycle through reserved addresses and can exercise the
 framework cache, so reverse packet counts remain observed rather than
