@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 for (const [component, operation] of [['sftp', 'download-validated-byte-stream']]) {
   if (operation === 'download-validated-byte-stream')
@@ -102,6 +103,7 @@ for (const [component, operation] of [['sftp', 'download-validated-byte-stream']
         assert.equal(report.measured, false);
         assert.equal(report.releaseGate, false);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         assert.equal(report.records.length, 4);
         assert.doesNotMatch(
           encoded,
@@ -111,6 +113,7 @@ for (const [component, operation] of [['sftp', 'download-validated-byte-stream']
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           for (const field of [
             'sourceConsumedOnce',
             'remoteListingVerified',

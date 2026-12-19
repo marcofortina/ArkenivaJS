@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
@@ -56,9 +56,21 @@ test(
   'Four OpenSSH profiles prove real file data, literal commands, private SDK exports and remote cleanup',
   { timeout: 30000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-sftp-harness-')),
+    const requested = process.env.ARKENIVA_SFTP_VERIFY_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-sftp-harness-'))
+          : undefined,
+      directory = requested ?? temporary,
       script = fileURLToPath(new URL('../sftp.mjs', import.meta.url));
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const output = join(directory, 'verify');
       await promisify(execFile)(process.execPath, [script, '--verify', output], {
         timeout: 25000,
@@ -75,11 +87,13 @@ test(
       assert.deepEqual(protocol, { ownedFilesRemaining: 0, releaseGate: false });
       assert.ok(report.collector.receivedBodies >= 2);
       assert.equal(report.collector.inputOccurrences, 0);
+      assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
       assert.doesNotMatch(
         encoded,
         /owned-sftp-private-content|owned-ssh-literal|BEGIN OPENSSH PRIVATE KEY|owned-comparison-/,
       );
       for (const row of report.records) {
+        assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
         assert.equal(row.resource, null);
         assert.equal(row.records.length, 0);
         assert.deepEqual(row.verification, {
@@ -106,7 +120,7 @@ test(
       );
       await assert.rejects(access(rejected), { code: 'ENOENT' });
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );
