@@ -17,6 +17,9 @@ const marker = 'owned-core-private-capability-value';
 await runPureComparison(
   {
     scenarioId: 'core-capability-resolution-comparison',
+    observeCoordinatorResources: ['--smoke', '--sustained-smoke', '--sustained-measure'].includes(
+      args[0],
+    ),
     sustainedOperations: coreWindowOperations,
     fixture: { marker },
     privacyValues: [marker],

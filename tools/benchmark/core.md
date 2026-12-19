@@ -3,6 +3,21 @@
 
 # Core capability resolution comparison
 
+Timed smoke and checked windows also retain a separate `coordinatorResource`
+for every profile. This aggregate includes the collector, orchestration and
+observer overhead from before worker launch through physical worker retirement
+and any supervised lifecycle checkpointing. It excludes child processes, the
+Python supervisor, external processes, comparison completion checks and final
+report writing. Worker resource fields retain their scopes; verification
+reports retain their original shape without coordinator fields. These local
+observations add no lookup metrics, spans or exporter-delivery exercise.
+
+Coordinator observations report CPU seconds, interval-sampled RSS/heap bytes,
+event-loop utilization/delay and in-window GC. Resource boundaries freeze
+before bounded GC delivery draining; absent delay samples remain null. Sampled
+memory can miss brief peaks. Do not combine RSS scopes or treat whole-profile
+observations as individual lookup, batch, tenant or measured worker-window costs.
+
 Build the workspace and choose a fresh absolute external report directory:
 
 ```sh

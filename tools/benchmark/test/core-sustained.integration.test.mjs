@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 for (const [component, operation] of [
   ['core', 'resolve-256'],
@@ -89,11 +90,13 @@ for (const [component, operation] of [
         assert.equal(report.measured, false);
         assert.equal(report.releaseGate, false);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         assert.equal(report.records.length, 4);
         assert.doesNotMatch(encoded, /owned-core-private-capability-value|http:\/\/127\.0\.0\.1/);
         assert.equal(report.collector.receivedBodies, 0);
         assert.equal(report.inputs.lookupsPerBatch, 256);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           assert.equal(profile.verification.identityPreserved, true);
           assert.equal(profile.verification.requiredMissingRejected, true);
           if (profile.quality) {
