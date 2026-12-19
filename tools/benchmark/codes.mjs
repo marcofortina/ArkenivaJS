@@ -23,6 +23,7 @@ assert.ok(
 await runPureComparison(
   {
     scenarioId: 'codes-native-functional-comparison',
+    observeCoordinatorResources: true,
     sustainedOperations: codesWindowOperations,
     superviseProcessTree: true,
     ...(checkedWindow

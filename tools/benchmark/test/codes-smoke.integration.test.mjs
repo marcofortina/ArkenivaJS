@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { codesFixture, codesOperations } from '../codes-workload.mjs';
 import { codesPngBase64, codesPngDescriptor } from '../codes-fixture.mjs';
 import { assertRawLatencySamples } from './raw-latency.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 test(
   'Disposable supervised barcode smoke measures real codecs with independent exact output and descendant cleanup',
@@ -35,12 +36,14 @@ test(
       assert.equal(report.collector.inputOccurrences, 0);
       assert.ok(report.collector.receivedBodies >= 2);
       assert.match(report.processTreeResourceCoverage, /whole-supervised-lifecycle/);
+      assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
       for (const value of [...Object.values(codesFixture), codesPngBase64])
         assert.equal(encoded.includes(value), false);
       let measured = 0,
         callbacks = 0;
       const baseline = report.records.find((row) => row.mode === 'BASELINE');
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.verification.checkedPngRoundtrips, 3);
         assert.equal(row.verification.checkedSvgOutputs, 1);
         assert.equal(row.verification.actualNativeDecoding, true);

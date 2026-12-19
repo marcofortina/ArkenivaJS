@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
 import { codesFixture } from '../codes-workload.mjs';
 import { codesPngBase64, codesPngDescriptor } from '../codes-fixture.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 for (const [component, operation] of [
   ['codes', 'qr-png-encode'],
@@ -97,6 +98,7 @@ for (const [component, operation] of [
         assert.equal(report.measured, false);
         assert.equal(report.releaseGate, false);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         assert.equal(report.records.length, 4);
         for (const value of [...Object.values(codesFixture), codesPngBase64])
           assert.equal(encoded.includes(value), false);
@@ -104,6 +106,7 @@ for (const [component, operation] of [
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           assert.equal(profile.verification.actualNativeDecoding, true);
           const decode = operation === 'fixed-qr-png-decode';
           assert.equal(profile.completion.actualDecodeCalls, decode ? 15 : 0);

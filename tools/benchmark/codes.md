@@ -14,7 +14,7 @@ the public barcode plugin and the actual standard/detailed diagnostic SDK modes.
 Each roundtrips real PNG images for QR, CODE128 and EAN13 and generates QR SVG.
 The tests additionally decode each encoder's images with the other service and
 check that image input bytes remain unchanged. Verification retains its original
-direct fork, `measured:false`, null resources and no timing samples.
+direct fork, `measured:false`, null worker resources and no timing samples.
 
 Use an owned disposable VM for real measurements:
 
@@ -58,6 +58,13 @@ Reports preserve original measured-window worker CPU, heap, GC and event-loop fi
 Separate `processTreeResource` reports whole-lifecycle Node bridge/worker/codec CPU
 and RSS, including startup, verification, warmup, measured work, independent completion
 checks, export and cleanup. Python observer and parent/collector CPU are excluded.
+
+A separate `coordinatorResource` now retains the parent process CPU, bounded
+memory, event-loop and GC observations, including collector work and observation
+overhead. This does not add Python observer or external service costs to the
+process-tree result. The benchmark README defines the coordinator lifecycle;
+its RSS and timing scope must not be added to worker measurement windows.
+
 Sampled RSS sums can repeat shared pages and miss brief peaks; maximum single-process
 RSS remains a separate value. These are aggregate observations, not per-operation
 native allocation costs. Retention/copy and independent checker costs are included

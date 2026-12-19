@@ -445,7 +445,7 @@ deadlines, concurrency and the request and aggregate byte limits remain unchange
 
 A trusted comparison definition may opt in with the own boolean property
 `observeCoordinatorResources: true`. Identifier, common validation, time, DNS,
-readiness and process diagnostics comparisons enable this option.
+readiness, process diagnostics and barcode comparisons enable this option.
 Each profile then adds a separate `coordinatorResource` observation; the existing
 worker and supervised process-tree resource fields keep their meanings. Definitions
 without the option retain their report shape, and accessors or invalid values are
