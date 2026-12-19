@@ -5,18 +5,31 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { mailPrivateValues, attachmentBytes } from '../mail-workload.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 test(
   'Explicit SMTP smoke retains real acceptance samples with independent bounded MIME receipt integrity',
   { timeout: 135000, skip: process.env.ARKENIVA_MAIL_BENCHMARK_DISPOSABLE !== '1' },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-mail-smoke-'));
+    const requested = process.env.ARKENIVA_MAIL_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-mail-smoke-'))
+          : undefined,
+      directory = requested ?? temporary;
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const output = join(directory, 'smoke');
       await promisify(execFile)(
         process.execPath,
@@ -32,11 +45,13 @@ test(
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
       assert.equal(report.collector.inputOccurrences, 0);
+      assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
       assert.ok(report.collector.receivedBodies >= 2);
       for (const value of mailPrivateValues) assert.equal(encoded.includes(value), false);
       let accepted = 0,
         attachmentTotal = 0;
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.measured, false);
         assert.equal(row.timed, true);
         assert.equal(row.classification, 'FUNCTIONAL_PROBE');
@@ -87,7 +102,7 @@ test(
       assert.equal(protocol.secureSessions, protocol.authentications);
       assert.ok(protocol.authentications >= report.records.length);
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

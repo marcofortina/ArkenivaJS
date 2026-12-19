@@ -67,6 +67,7 @@ try {
           }
         : {}),
       scenarioId: 'mail-native-functional-comparison',
+      observeCoordinatorResources: measured || checkedWindow,
       fixture: authority.fixture,
       trustAnchorFile: authority.trustAnchorFile,
       privacyValues: [

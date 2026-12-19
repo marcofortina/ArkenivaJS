@@ -85,6 +85,21 @@ limit, 30-second per-profile deadline and bounded collector. STANDARD and
 DETAILED both explicitly use diagnostic trace sampling ratio 1; STANDARD does
 not represent normal production sampling.
 
+Timed smoke and checked windows also record a separate `coordinatorResource`.
+Its per-profile lifecycle window includes the loopback telemetry collector and
+the coordinator-hosted SMTP server, TLS handling and MIME validation while that
+worker is active. Certificate/fixture construction before the profiles, final
+cross-profile protocol verification and server cleanup remain outside the window.
+Worker processes, native descendants and the Python supervisor are excluded.
+CPU, 50 ms sampled RSS/heap, event-loop utilization/delay and GC retain their
+aggregate process scope; short memory peaks may be missed. Do not sum RSS scopes
+or interpret them as per-message or per-tenant allocations. `--verify` retains its
+original nonmeasured shape without coordinator observations.
+
+`ARKENIVA_MAIL_SMOKE_TEST_DIRECTORY` may select a fresh private absolute external
+directory to retain the actual smoke report and numeric protocol observations.
+Assertion failures still fail the test and cannot create verified results.
+
 SMTP acceptance is not recipient delivery or exactly-once submission. The bare
 Nodemailer baseline still omits framework sender, byte, attachment, template and
 secret-rotation policies, so this fixed valid-corpus comparison cannot establish

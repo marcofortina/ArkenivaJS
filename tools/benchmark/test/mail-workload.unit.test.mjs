@@ -69,6 +69,7 @@ test(
       for (const value of mailPrivateValues) assert.equal(encoded.includes(value), false);
       for (const row of report.records) {
         assert.equal(row.resource, null);
+        assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
         assert.equal(row.records.length, 0);
         assert.deepEqual(row.verification, {
           checkedMessages: 2,

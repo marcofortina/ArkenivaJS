@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 for (const [component, operation] of [['mail', 'smtp-accepted-streamed-attachment']]) {
   if (operation === 'smtp-accepted-streamed-attachment')
@@ -103,6 +104,7 @@ for (const [component, operation] of [['mail', 'smtp-accepted-streamed-attachmen
         assert.equal(report.releaseGate, false);
         assert.equal(report.collector.inputOccurrences, 0);
         assert.equal(report.records.length, 4);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         assert.doesNotMatch(
           encoded,
           /owned-private-mail-content|sender@example\.test|recipient@example\.test|owned-report\.bin|127\.0\.0\.1/,
@@ -111,6 +113,7 @@ for (const [component, operation] of [['mail', 'smtp-accepted-streamed-attachmen
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           assert.deepEqual(profile.verification, {
             checkedMessages: 2,
             actualTransportVerified: true,
