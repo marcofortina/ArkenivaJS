@@ -3,6 +3,21 @@
 
 # Native XLSX workbook interoperability comparison
 
+Timed smoke and checked windows retain a separate `coordinatorResource` for
+every profile. This aggregate process window includes the loopback telemetry
+collector and worker lifecycle coordination through physical retirement. It
+excludes workers, native descendants, Python and external processes. Coordinator
+CPU, 50 ms sampled RSS/heap, event-loop utilization/delay and GC must not be
+assigned to individual workbook operations or tenants, combined with worker RSS,
+or equated with the operation interval. Short memory peaks may be missed.
+`--verify` retains its original nonmeasured shape without these observations.
+
+`ARKENIVA_XLSX_SMOKE_TEST_DIRECTORY` may select a fresh private absolute external
+directory to retain the actual read-smoke report and bounded observations.
+Failed assertions still fail the test and cannot create verified results. This
+does not change workbook contents, read counts, operation/profile deadlines or
+the separate large-workbook correctness tests.
+
 Build the workspace and select a fresh absolute report directory outside it:
 
 ```sh

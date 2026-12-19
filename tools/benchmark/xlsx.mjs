@@ -31,6 +31,7 @@ const fixture = {
 await runPureComparison(
   {
     scenarioId: 'xlsx-native-workbook-interoperability',
+    observeCoordinatorResources: checkedWindow || args[0] === '--smoke',
     fixture,
     privacyValues: Object.values(fixture).filter((value) => typeof value === 'string'),
     privacyField: 'inputOccurrences',

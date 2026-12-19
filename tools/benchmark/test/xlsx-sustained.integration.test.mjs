@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { xlsxFixtureSha256 } from '../xlsx-fixture.mjs';
 const fixture = {
   firstSheet: 'Owned comparison data',
@@ -109,11 +110,13 @@ for (const [component, operation] of [['xlsx', 'readFiveRows']]) {
         assert.equal(report.releaseGate, false);
         assert.equal(report.collector.inputOccurrences, 0);
         assert.equal(report.records.length, 4);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         for (const value of Object.values(fixture)) assert.equal(encoded.includes(value), false);
         assert.ok(report.collector.receivedBodies >= 2);
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           assert.equal(profile.verification.styleAndDateVerified, true);
           assert.equal(profile.verification.formulasUnexecuted, true);
           const result = profile.completion;
