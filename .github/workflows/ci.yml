@@ -27,6 +27,12 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: Resolve the test-report directory on the allocated runner
         run: printf 'ARKENIVA_TEST_REPORT_DIRECTORY=%s/arkenivajs-test-reports\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Retain runtime identity before verification
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$ARKENIVA_TEST_REPORT_DIRECTORY"
+          node -e 'console.log(JSON.stringify({ node: process.version, versions: process.versions, platform: process.platform, architecture: process.arch, commit: process.env.GITHUB_SHA, job: process.env.GITHUB_JOB }, null, 2));' > "$ARKENIVA_TEST_REPORT_DIRECTORY/runtime.json"
       - run: npm install --global corepack@0.36.0
       - run: corepack enable && corepack install
       - run: pnpm install --frozen-lockfile --ignore-scripts
