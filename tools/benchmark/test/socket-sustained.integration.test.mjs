@@ -19,6 +19,29 @@ import {
   completeSocketEcho,
 } from '../socket-workload.mjs';
 
+async function retainedProfiles(output, modes) {
+  const collectorName = 'collector-rejection-observations.json',
+    profileNames = modes.map((mode) => mode.toLowerCase() + '-observations.json');
+  assert.deepEqual((await readdir(output)).sort(), [collectorName, ...profileNames].sort());
+  const checkpoints = new Map();
+  for (const name of [collectorName, ...profileNames]) {
+    const path = join(output, name),
+      encoded = await readFile(path, 'utf8'),
+      checkpoint = JSON.parse(encoded);
+    assert.equal((await stat(path)).mode & 0o777, 0o600);
+    assert.equal(encoded.includes('owned-private-socket-input'), false);
+    assert.equal(checkpoint.validation, 'UNVERIFIED');
+    assert.equal(checkpoint.releaseGate, false);
+    checkpoints.set(name, checkpoint);
+  }
+  // Collector rejection evidence is separate from completed worker checkpoints.
+  const collector = checkpoints.get(collectorName).collector;
+  for (const name of ['receivedBodies', 'totalBytes', 'rejectedExports'])
+    assert.equal(collector[name], 0);
+  assert.ok(Object.values(collector.rejectionStages).every((count) => count === 0));
+  return profileNames.map((name) => checkpoints.get(name));
+}
+
 for (const [transport, bytes] of [
   ['tcp64', 64],
   ['tcp64k', 65536],
@@ -186,12 +209,7 @@ test(
         ),
         /unqualified load window/,
       );
-      const files = await readdir(output);
-      assert.equal(files.length, 1);
-      assert.match(files[0], /-observations\.json$/);
-      const path = join(output, files[0]),
-        raw = JSON.parse(await readFile(path, 'utf8'));
-      assert.equal((await stat(path)).mode & 0o777, 0o600);
+      const [raw] = await retainedProfiles(output, [runOrder(1, 137)[0].mode]);
       assert.equal(raw.validation, 'UNVERIFIED');
       assert.equal(raw.accepted, false);
       assert.equal(raw.releaseGate, false);
@@ -229,11 +247,11 @@ test(
         ),
         /unqualified load window/,
       );
-      const files = await readdir(output);
-      assert.equal(files.length, 2);
-      assert.ok(files.every((name) => name.endsWith('-observations.json')));
-      const checkpoints = await Promise.all(
-        files.map(async (name) => JSON.parse(await readFile(join(output, name), 'utf8'))),
+      const checkpoints = await retainedProfiles(
+        output,
+        runOrder(1, 137)
+          .slice(0, 2)
+          .map(({ mode }) => mode),
       );
       assert.equal(checkpoints.find((row) => row.mode === firstMode).accepted, true);
       assert.equal(checkpoints.filter((row) => row.accepted === false).length, 1);
