@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { runPureComparison } from '../pure-comparison.mjs';
 import { assertRawLatencySamples } from './raw-latency.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 function definition(extra = {}) {
   return {
@@ -35,7 +36,11 @@ test(
       process.env.NODE_OPTIONS = '--no-warnings';
       process.env.ARKENIVA_SUPERVISION_FORBIDDEN_FIXTURE = 'owned-forbidden-parent-environment';
       const report = await runPureComparison(
-        definition({ superviseProcessTree: true, profileTimeoutMs: 90000 }),
+        definition({
+          superviseProcessTree: true,
+          profileTimeoutMs: 90000,
+          observeCoordinatorResources: true,
+        }),
         ['--smoke', join(directory, 'smoke')],
       );
       assert.equal(report.records.length, 4);
@@ -43,6 +48,7 @@ test(
       assert.equal(report.collector.inputOccurrences, 0);
       assert.match(report.processTreeResourceCoverage, /whole-supervised-lifecycle/);
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.verification.actualNativeChildVerified, true);
         assert.equal(row.verification.privateEnvironmentAbsent, true);
         assert.equal(row.verification.directParent, false);

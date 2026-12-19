@@ -440,3 +440,34 @@ The disposable collector retains idle HTTP keep-alive connections until explicit
 owner shutdown to avoid idle-close races at the SDK trace batch cadence. Owned
 profile deadlines and explicit socket cleanup bound its lifetime. Exporter
 deadlines, concurrency and the request and aggregate byte limits remain unchanged.
+
+## Coordinator process resources
+
+A trusted comparison definition may opt in with the own boolean property
+`observeCoordinatorResources: true`. Identifier comparisons enable this option.
+Each profile then adds a separate `coordinatorResource` observation; the existing
+worker and supervised process-tree resource fields keep their meanings. Definitions
+without the option retain their report shape, and accessors or invalid values are
+rejected before output directories, collectors or workers are allocated.
+
+The coordinator window starts before launching a worker and ends after its physical
+retirement and any supervised lifecycle checkpoint writes. It includes the loopback
+collector, coordinator-hosted fixture work and observation overhead. Completion
+checks across profiles and final report writing are outside that window. CPU seconds,
+RSS/heap bytes, event-loop utilization/delay and GC belong to this coordinator process;
+they do not include workers, native descendants, the Python supervisor or external
+servers. Do not assign them to individual operations or tenants, combine RSS scopes,
+or equate lifecycle observations with the worker's measured workload interval.
+
+Memory sampling uses a 50 ms interval and retains only start, end and sampled peak
+values, the sample count and maximum sampling gap. Short peaks may be missed. Delay
+percentiles are `null` if no histogram observations exist. Resource boundaries freeze
+before the existing two-turn GC delivery drain; crossing and out-of-window entries
+remain explicitly excluded. Source hashes bind the coordinator and GC observers.
+
+On failure, the exclusive private collector checkpoint also preserves all coordinator
+profiles observed so far, with `null` for an unavailable resource result. A failed
+profile may stop at its failure boundary; these checkpoints stay `UNVERIFIED` and
+never replace a missing passing report. No payload, exception or private matching
+value is added. Historical observations, release gates, offered loads, operation
+deadlines and worker resource limits remain unchanged.

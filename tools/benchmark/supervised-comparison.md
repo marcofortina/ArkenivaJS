@@ -7,7 +7,9 @@ A trusted comparison definition may declare the own data property
 `superviseProcessTree:true`. The flag is captured once and applies to all four
 measured profiles. Only opt-in `--smoke` dynamically loads the Linux supervisor.
 Definitions without that opt-in and every `--verify` invocation retain the original
-direct fork and report shape. Each adapter documents its explicitly enabled scope.
+direct fork. Each adapter documents its explicitly enabled scope. The independent
+`observeCoordinatorResources` opt-in may add coordinator fields, as described in the
+benchmark README; it never enables process-tree supervision or replaces worker fields.
 
 A trusted adapter may also declare the own data property `profileTimeoutMs` for
 supervised smoke. It must be an integer from 30,000 through 120,000 milliseconds;
@@ -28,6 +30,10 @@ measurement, export and physical cleanup. Python observer, parent/collector and
 external servers remain excluded. RSS bytes distinguish sampled non-atomic sums
 from the maximum single-process resident set. Shared pages may repeat and brief
 peaks may be missed; these values are not PSS or exact per-operation memory.
+
+Separately enabled coordinator observations cover their own process only. They
+do not add the Python supervisor or external servers to process-tree coverage,
+and their lifecycle windows must not be equated with worker measurement windows.
 
 The comparison refuses inaccessible RSS or descendant discovery, traversal-limit
 truncation, invalid resource values and incomplete physical cleanup. Vanished

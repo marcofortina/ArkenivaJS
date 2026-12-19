@@ -26,6 +26,20 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
     'Comparison completion verification must be a captured function',
   );
   const verifyCompletion = completion?.value;
+  const coordinatorOption = Object.getOwnPropertyDescriptor(
+    definition,
+    'observeCoordinatorResources',
+  );
+  assert.ok(
+    !coordinatorOption ||
+      ('value' in coordinatorOption &&
+        (coordinatorOption.value === undefined || typeof coordinatorOption.value === 'boolean')),
+    'Coordinator resource observation must be a captured boolean',
+  );
+  const observeCoordinator =
+    coordinatorOption?.value === true
+      ? (await import('./coordinator-resources.mjs')).observeCoordinatorResources
+      : undefined;
   const sustainedSelection = ['--sustained-smoke', '--sustained-measure'].includes(args[0]);
   let sustainedPlan;
   if (sustainedSelection) {
@@ -119,8 +133,9 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
   const fixture = definition.fixture,
     privacyValues = definition.privacyValues;
   assert.ok(privacyValues.every((value) => typeof value === 'string' && value.length > 0));
-  const records = [];
-  let active;
+  const records = [],
+    coordinatorProfiles = [];
+  let active, coordinatorObserver, coordinatorProfile;
   const { server: collector, snapshot: collectorSnapshot } = createPureCollector(privacyValues);
   await new Promise((done, reject) => {
     collector.once('error', reject);
@@ -135,6 +150,11 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
         await mkdir(profileDirectory, { mode: 0o700 });
       }
       let result;
+      if (observeCoordinator) {
+        coordinatorProfile = { mode };
+        coordinatorProfiles.push(coordinatorProfile);
+        coordinatorObserver = observeCoordinator();
+      }
       if (supervise) {
         const saveLifecycle = async (resource, workerReportedOk) => {
           if (!sustainedPlan) return;
@@ -270,6 +290,12 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
               : {}),
           });
         });
+      if (coordinatorObserver) {
+        const observer = coordinatorObserver;
+        coordinatorObserver = undefined;
+        coordinatorProfile.resource = await observer.finishAsync();
+        result = { ...result, coordinatorResource: coordinatorProfile.resource };
+      }
       assert.equal(result.mode, mode);
       if (sustainedPlan) {
         assert.equal(result.measured, sustainedPlan.measured);
@@ -312,6 +338,7 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
           (args[0] === '--smoke' || Boolean(sustainedPlan)) &&
           result.records.some((record) => record.sampleCount > 0),
       });
+      coordinatorProfile = undefined;
     }
     assert.equal(
       collectorSnapshot().rejectedExports,
@@ -342,6 +369,9 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
       await sourceDigest('pure-comparison.mjs');
     sourceFilesSha256['tools/benchmark/pure-collector.mjs'] =
       await sourceDigest('pure-collector.mjs');
+    if (observeCoordinator)
+      for (const name of ['coordinator-resources.mjs', 'gc-observer.mjs'])
+        sourceFilesSha256['tools/benchmark/' + name] = await sourceDigest(name);
     // Only workers actually using the shared measured collector declare these source inputs.
     for (const row of records)
       for (const [name, digest] of Object.entries(row.resourceSourceFilesSha256 ?? {})) {
@@ -412,6 +442,12 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
       observationCoverage: definition.observationCoverage,
       resourceCoverage:
         'Whole child process during measurement, including warmup and measurement-tool import; memory uses interval sampling and endpoints. Shared-worker CPU, memory, ELU and end time are frozen before bounded GC delivery draining; gcDelivery describes wholly in-window entries and excluded boundaries. Other workers retain their declared resource coverage. Short runs may have no GC or event-loop samples.',
+      ...(observeCoordinator
+        ? {
+            coordinatorResourceCoverage:
+              'Separate coordinator-process aggregate from observer creation before each worker launch through physical worker retirement and supervised lifecycle checkpointing. Includes collector, coordinator-hosted fixture work and observer overhead; excludes child processes, Python supervisor, external servers, comparison completion checks and final report writing. CPU seconds, interval-sampled RSS/heap bytes, ELU, delay and in-window GC are not per-operation or per-tenant costs. Resource boundaries freeze before bounded GC draining; unsampled delay is null. Do not combine RSS scopes or treat these lifecycle windows as worker measurement windows.',
+          }
+        : {}),
       ...(supervisedMeasurement
         ? {
             ...(configuredTimeout === undefined ? {} : { profileTimeoutMs }),
@@ -446,11 +482,36 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
     );
     return report;
   } catch (error) {
+    let primary = error;
+    if (coordinatorObserver) {
+      const observer = coordinatorObserver;
+      try {
+        coordinatorProfile.resource = await observer.finishAsync();
+      } catch (resourceError) {
+        primary = new AggregateError(
+          [error, resourceError],
+          'The comparison and its coordinator resource observation failed',
+          { cause: error },
+        );
+      }
+    }
     try {
       await writeFile(
         resolve(directory, 'collector-rejection-observations.json'),
         JSON.stringify(
-          { collector: collectorSnapshot(), validation: 'UNVERIFIED', releaseGate: false },
+          {
+            collector: collectorSnapshot(),
+            ...(observeCoordinator
+              ? {
+                  coordinatorProfiles: coordinatorProfiles.map(({ mode, resource }) => ({
+                    mode,
+                    resource: resource ?? null,
+                  })),
+                }
+              : {}),
+            validation: 'UNVERIFIED',
+            releaseGate: false,
+          },
           null,
           2,
         ) + '\n',
@@ -458,12 +519,12 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
       );
     } catch (checkpointError) {
       throw new AggregateError(
-        [error, checkpointError],
+        [primary, checkpointError],
         'The comparison and its collector checkpoint failed',
         { cause: checkpointError },
       );
     }
-    throw error;
+    throw primary;
   } finally {
     if (active) {
       const child = active;

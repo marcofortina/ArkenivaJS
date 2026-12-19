@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
 import { runPureComparison } from '../pure-comparison.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 test('Undeclared and malformed sustained selections fail before output allocation', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'ak-pure-invalid-'));
@@ -93,7 +94,26 @@ test(
         'FRAMEWORK',
         'STANDARD',
       ]);
-      assert.equal(Object.keys(report.sourceFilesSha256).length, 9);
+      assert.deepEqual(
+        Object.keys(report.sourceFilesSha256).sort(),
+        [
+          'coordinator-resources.mjs',
+          'csrf-policy.mjs',
+          'gc-observer.mjs',
+          'http-analysis.mjs',
+          'mfa-privacy.mjs',
+          'mfa-resources.mjs',
+          'pure-collector.mjs',
+          'pure-comparison.mjs',
+          'pure-sustained-policy.mjs',
+          'pure-sustained.mjs',
+          'pure-worker-failure.mjs',
+          'pure-worker.mjs',
+        ]
+          .map((name) => 'tools/benchmark/' + name)
+          .sort(),
+      );
+      assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
       for (const [name, digest] of Object.entries(report.sourceFilesSha256))
         assert.equal(
           digest,
@@ -112,6 +132,7 @@ test(
         );
       noIdentifiers(encoded);
       for (const profile of report.records) {
+        checkCoordinatorResource(profile.coordinatorResource);
         assert.equal(profile.verification.checkedFreshIdentifiers, 200);
         assert.equal(profile.records.length, 1);
         if (['STANDARD', 'DETAILED'].includes(profile.mode)) {
