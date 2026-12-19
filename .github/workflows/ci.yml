@@ -938,9 +938,22 @@ jobs:
       - name: Verify four portable Redis profiles and actual native server state
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:redis
       - name: Verify every offered Redis ephemeral roundtrip and native cleanup
+        id: redis-window
         env:
           ARKENIVA_REDIS_BENCHMARK_DISPOSABLE: '1'
-        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:redis-sustained
+          ARKENIVA_REDIS_WINDOW_TEST_DIRECTORY: ${{ runner.temp }}/redis-window-evidence
+        run: |
+          umask 077
+          mkdir -m 700 "$ARKENIVA_REDIS_WINDOW_TEST_DIRECTORY"
+          pnpm --filter @arkenivajs/benchmark-foundation test:integration:redis-sustained
+      - name: Retain completed or failed Redis window observations
+        if: always() && (steps.redis-window.outcome == 'success' || steps.redis-window.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: redis-window-node-${{ matrix.node }}
+          path: ${{ runner.temp }}/redis-window-evidence/**/*.json
+          retention-days: 14
+          if-no-files-found: error
       - name: Verify realtime shared Redis delivery across independent processes
         run: pnpm --filter @arkenivajs/realtime test:integration:redis
       - run: pnpm --filter @arkenivajs/example-redis test:integration

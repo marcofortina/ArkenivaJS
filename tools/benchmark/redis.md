@@ -68,3 +68,11 @@ retirement is required. Portable operation counts do not describe internal Lua
 or wire-command counts. Parent/server resources, cumulative-counter equivalence,
 complete policy parity, calibrated budgets, five repetitions and one-hour soak
 remain separate acceptance work.
+
+CI retains bounded JSON observations from the checked windows on success or
+failure, including incomplete numeric phase, worker-failure and lifecycle
+checkpoints when available. They stay private outside the checkout and expire
+after fourteen days. Failed checkpoints remain `UNVERIFIED`; a missing passing
+report, worker refusal or nonzero quality counter still fails the test. The
+original five-offer rate, phase durations, deadlines and cleanup checks remain
+unchanged. Retention does not establish a cause for a failed observation.
