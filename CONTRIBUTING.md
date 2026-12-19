@@ -57,6 +57,8 @@ For the exact tag commit, the latest attempts of `ci.yml`, `security.yml`,
 job in those attempts must succeed; skipped, missing, cancelled, pending or
 failed jobs reject preparation. Workflow and job results are read with bounded,
 complete pagination. A previous green run cannot conceal a newer failed run.
+Workflow run and job identities must be unique within their paginated results;
+repeated records reject preparation even when the reported total count agrees.
 The same checks run again after building. Missing permission to read the required
 API evidence fails closed.
 

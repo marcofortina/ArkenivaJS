@@ -233,6 +233,11 @@ export async function verifyReleaseChecks({ repository, commit, request, environ
       );
       assert.ok(Number.isSafeInteger(run.run_number) && run.run_number > 0);
     }
+    assert.equal(
+      new Set(runs.map((run) => run.id)).size,
+      runs.length,
+      'Duplicate workflow run evidence',
+    );
     runs.sort((a, b) => b.run_number - a.run_number || b.run_attempt - a.run_attempt);
     const latest = runs[0];
     assert.equal(latest.status, 'completed', 'A required workflow is still pending: ' + workflow);

@@ -148,14 +148,75 @@ test('A newer failed or pending attempt cannot reuse an older successful run', a
   for (const status of ['in_progress', 'completed']) {
     const api = apiFixture((value, type) => {
       if (type !== 'runs') return;
-      const old = { ...value.workflow_runs[0], run_number: 1 };
+      const old = {
+        ...value.workflow_runs[0],
+        id: value.workflow_runs[0].id + 1000,
+        run_number: 1,
+      };
       value.workflow_runs[0].status = status;
       value.workflow_runs[0].conclusion = status === 'completed' ? 'failure' : null;
       value.workflow_runs.unshift(old);
       value.total_count = 2;
     });
-    await assert.rejects(verify(api));
+    await assert.rejects(
+      verify(api),
+      status === 'in_progress'
+        ? /A required workflow is still pending/
+        : /The latest required workflow failed/,
+    );
   }
+});
+
+test('Release checks reject repeated workflow identities even when pagination counts agree', async (t) => {
+  for (const conclusion of ['success', 'failure'])
+    await t.test('Duplicate run identity with ' + conclusion + ' evidence', async () => {
+      const api = apiFixture((value, type) => {
+        if (type !== 'runs') return;
+        value.workflow_runs.push({ ...value.workflow_runs[0], conclusion });
+        value.total_count = 2;
+      });
+      await assert.rejects(verify(api), /Duplicate workflow run evidence/);
+    });
+
+  for (const repeatedBoundary of [true, false])
+    await t.test(
+      repeatedBoundary
+        ? 'A repeated page boundary cannot replace a missing run'
+        : 'Distinct workflow identities remain accepted across pages',
+      async () => {
+        const api = apiFixture();
+        const request = async (path) => {
+          if (!path.includes('/runs?')) return api.request(path);
+          const page = Number(new URL('https://fixture.invalid' + path).searchParams.get('page'));
+          const original = await api.request(path);
+          const row = original.workflow_runs[0];
+          return {
+            total_count: 101,
+            workflow_runs:
+              page === 1
+                ? Array.from({ length: 100 }, (_, index) => ({
+                    ...row,
+                    id: index + 1,
+                    run_number: index + 1,
+                  }))
+                : [
+                    {
+                      ...row,
+                      id: repeatedBoundary ? 100 : 101,
+                      run_number: repeatedBoundary ? 100 : 101,
+                    },
+                  ],
+          };
+        };
+        if (repeatedBoundary)
+          await assert.rejects(verify({ request }), /Duplicate workflow run evidence/);
+        else
+          assert.deepEqual(
+            (await verify({ request })).map((row) => row.jobs),
+            [2, 2, 2, 2],
+          );
+      },
+    );
 });
 
 test('Release tag verification uses an isolated owner key and rejects forged tag and ancestry inputs', async (t) => {
