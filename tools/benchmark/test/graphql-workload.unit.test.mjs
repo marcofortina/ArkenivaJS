@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
@@ -92,7 +92,20 @@ test(
   'Four actual HTTPS GraphQL profiles retain field and tenant denial, idempotency and real technical usage',
   { timeout: 30000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-graphql-harness-'));
+    const requested = process.env.ARKENIVA_GRAPHQL_VERIFY_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-graphql-harness-'))
+          : undefined,
+      directory = requested ?? temporary;
+    if (requested !== undefined) {
+      assert.ok(
+        typeof requested === 'string' && requested.length > 0 && resolve(requested) === requested,
+      );
+      const root = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+      assert.ok(requested !== root && !requested.startsWith(root + sep));
+      await mkdir(directory, { mode: 0o700 });
+    }
     try {
       const output = join(directory, 'verify');
       await promisify(execFile)(
@@ -107,7 +120,9 @@ test(
       assert.equal(report.records.length, 4);
       assert.equal(report.collector.inputOccurrences, 0);
       assert.ok(report.collector.receivedBodies >= 2);
+      assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
       for (const record of report.records) {
+        assert.equal(Object.hasOwn(record, 'coordinatorResource'), false);
         assert.equal(record.resource, null);
         assert.deepEqual(record.verification, {
           authenticatedRequests: 9,
@@ -137,7 +152,7 @@ test(
         /owned-customer|owned-private-note|same-owned-action|Bearer |synthetic-tenant|other-tenant/,
       );
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(directory, { recursive: true, force: true });
     }
   },
 );

@@ -82,3 +82,25 @@ native reference still omits complete framework admission and security policy.
 SQL loaders, subscriptions, fresh writes, sustained/open-loop concurrency,
 complete resource accounting, five full campaigns and the hour-long soak remain
 separate acceptance work.
+
+## Separate coordinator observations
+
+Timed legacy probes retain per-profile `coordinatorResource` observations for
+CPU, sampled RSS/heap, event-loop utilization/delay and GC. This separate parent
+profile lifecycle includes the real JWKS fixture, collector, orchestration and
+observer overhead. PKI/fixture setup, final protocol checks, report writing and
+fixture retirement are outside this boundary. Untimed verification keeps its
+existing report shape without these fields.
+
+Workers, native child processes and external services are excluded. Keep
+resource scopes separate; do not sum overlapping observations, infer exhaustive
+memory peaks or assign shared parent costs to tenants. The original signed JWT,
+field/row authorization, idempotency, exact resolver/HTTP counts, real SDK and
+parented technical-usage checks remain mandatory. These observations establish
+no SQL-loader/subscription coverage, sustained concurrency or calibrated budget.
+
+Disposable tests may retain reports in fresh absolute directories outside the
+source tree using `ARKENIVA_GRAPHQL_VERIFY_TEST_DIRECTORY` or
+`ARKENIVA_GRAPHQL_SMOKE_TEST_DIRECTORY`. The tests create these directories
+privately; default temporary reports are removed. Load profiles, sample counts,
+private-input checks and repeated/soak acceptance requirements are unchanged.
