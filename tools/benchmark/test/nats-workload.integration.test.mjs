@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { connectNats } from '../nats-workload.mjs';
 
 test(
@@ -31,9 +32,21 @@ test(
   'Four NATS profiles verify exact actual wire envelopes in both directions without inventing broker acknowledgment',
   { timeout: 30000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-nats-harness-'));
+    const requested = process.env.ARKENIVA_NATS_VERIFY_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-nats-harness-'))
+          : undefined,
+      directory = requested ?? temporary;
     const script = fileURLToPath(new URL('../nats.mjs', import.meta.url));
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const output = join(directory, 'verify');
       await promisify(execFile)(process.execPath, [script, '--verify', output], {
         timeout: 20000,
@@ -59,6 +72,7 @@ test(
         });
         assert.deepEqual(row.records, []);
         assert.equal(row.resource, null);
+        assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
         assert.equal(row.quality !== null, ['STANDARD', 'DETAILED'].includes(row.mode));
         if (row.quality) assert.ok(row.quality.metricSeries > 0);
       }
@@ -80,7 +94,7 @@ test(
       );
       await assert.rejects(access(unsupported));
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );
@@ -89,8 +103,20 @@ test(
   'Explicit Core NATS smoke retains real flush-plus-dual-observation samples and retires all owned subscriptions',
   { timeout: 135000, skip: process.env.ARKENIVA_NATS_BENCHMARK_DISPOSABLE !== '1' },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-nats-smoke-'));
+    const requested = process.env.ARKENIVA_NATS_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-nats-smoke-'))
+          : undefined,
+      directory = requested ?? temporary;
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const output = join(directory, 'smoke');
       await promisify(execFile)(
         process.execPath,
@@ -110,6 +136,7 @@ test(
       for (const row of report.records) {
         assert.equal(row.measured, false);
         assert.equal(row.timed, true);
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.classification, 'FUNCTIONAL_PROBE');
         assert.ok(row.resource.elapsedMs > 0);
         assert.equal(row.records.length, 1);
@@ -141,7 +168,7 @@ test(
         assert.equal(row.quality !== null, ['STANDARD', 'DETAILED'].includes(row.mode));
       }
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

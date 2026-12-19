@@ -43,6 +43,7 @@ const url = natsConnection(fixture);
 if (checkedWindow) fixture.checkedWindow = true;
 await runPureComparison(
   {
+    observeCoordinatorResources: measured || checkedWindow,
     scenarioId: 'nats-native-mutual-tls-envelope-verification',
     sustainedOperations: natsWindowOperations,
     ...(checkedWindow

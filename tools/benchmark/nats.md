@@ -110,3 +110,18 @@ both subscriptions and the independent observer. Complete supervised worker
 retirement is mandatory. Broker resources, JetStream, durable acknowledgment,
 complete policy parity, calibrated budgets, five repetitions and one-hour soak
 remain separate acceptance work.
+
+## Separate coordinator observations
+
+Timed smoke and checked windows also retain per-profile `coordinatorResource`
+records for CPU, sampled RSS and heap, event-loop utilization and delay, and GC.
+They cover the coordinator profile lifecycle, collector work and observer
+overhead. Untimed verification keeps its existing report shape.
+
+This scope excludes client workers, native child processes, the Python
+process-tree observer and external NATS brokers. It neither isolates collector
+cost nor measures broker resources. Keep worker, process-tree and coordinator
+scopes separate; do not sum overlapping observations or infer exhaustive memory
+peaks or tenant allocation. Publication flush and paired delivery remain distinct
+from broker acknowledgment, which is still false. These functional observations
+provide no JetStream persistence, calibrated capacity or release acceptance.
