@@ -87,12 +87,17 @@ jobs:
       - name: Start the pinned controlled authenticator browser
         run: docker compose -p arkenivajs-webauthn-browser -f examples/postgres/test/fixtures/browser/compose.yaml up -d --wait --wait-timeout 40
       - name: Measure durable MFA workflows and verify export privacy
-        run: pnpm --filter @arkenivajs/benchmark-foundation mfa --smoke "$RUNNER_TEMP/mfa-benchmark"
+        id: mfa-smoke
+        run: |
+          umask 077
+          node -e 'console.log(JSON.stringify({ kind: "runtime-identity", node: process.version, commit: process.env.GITHUB_SHA, job: process.env.GITHUB_JOB }));' > "$RUNNER_TEMP/mfa-runtime.json"
+          pnpm --filter @arkenivajs/benchmark-foundation mfa --smoke "$RUNNER_TEMP/mfa-benchmark"
         env:
           ARKENIVA_WEBAUTHN_BROWSER_DISPOSABLE: '1'
           ARKENIVA_WEBAUTHN_BROWSER_URL: http://127.0.0.1:19222
           ARKENIVA_BENCHMARK_RUNNER: github-hosted-disposable-runner
       - name: Verify bounded fixed-offer MFA with durable state and a native authenticator
+        id: mfa-offered
         env:
           ARKENIVA_MFA_OFFERED_DISPOSABLE: '1'
           ARKENIVA_MFA_OFFERED_TEST_DIRECTORY: ${{ runner.temp }}/mfa-offered-benchmark
@@ -101,12 +106,17 @@ jobs:
           ARKENIVA_BENCHMARK_RUNNER: github-hosted-disposable-runner
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:mfa-offered
       - name: Retain the measured summary without raw credentials
+        if: always() && (steps.mfa-smoke.outcome == 'success' || steps.mfa-smoke.outcome == 'failure' || steps.mfa-offered.outcome == 'success' || steps.mfa-offered.outcome == 'failure')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: durable-identity-performance-node-${{ matrix.node }}-postgres-${{ matrix.postgres }}
           path: |
+            ${{ runner.temp }}/mfa-runtime.json
             ${{ runner.temp }}/mfa-benchmark/report.json
             ${{ runner.temp }}/mfa-offered-benchmark/report.json
+            ${{ runner.temp }}/mfa-offered-benchmark/*/*-offered-observations.json
+            ${{ runner.temp }}/mfa-offered-benchmark/*/*-offered-warmup-observations.json
+          retention-days: 14
           if-no-files-found: error
       - if: always()
         run: docker compose -p arkenivajs-webauthn-browser -f examples/postgres/test/fixtures/browser/compose.yaml down

@@ -384,6 +384,31 @@ test('Performance campaigns remain explicit manual main-only work while function
     node: ['22.23.4', '24.22.1', '26.12.1'],
     postgres: ['17', '18'],
   });
+  const identitySteps = performance.jobs['durable-identity'].steps as readonly {
+    id?: string;
+    run?: string;
+    uses?: string;
+    if?: string;
+    with?: { path?: string; 'if-no-files-found'?: string };
+  }[];
+  assert.ok(
+    identitySteps.some((step) => step.id === 'mfa-smoke' && step.run?.includes('umask 077')),
+  );
+  assert.ok(identitySteps.some((step) => step.id === 'mfa-offered'));
+  const retained = identitySteps.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
+  assert.ok(retained);
+  assert.ok(typeof retained.if === 'string');
+  assert.ok(retained.if.startsWith('always() &&'));
+  assert.ok(retained.if.includes("steps.mfa-offered.outcome == 'failure'"));
+  assert.equal(retained.with?.['if-no-files-found'], 'error');
+  for (const suffix of [
+    '/mfa-runtime.json',
+    '/mfa-offered-benchmark/report.json',
+    '/mfa-offered-benchmark/*/*-offered-observations.json',
+    '/mfa-offered-benchmark/*/*-offered-warmup-observations.json',
+  ])
+    assert.ok(retained.with?.path?.split('\n').some((path) => path.endsWith(suffix)));
+  assert.ok(!retained.with?.path?.includes('otlp.jsonl'));
   const commands = (workflow: typeof performance) =>
     Object.values(workflow.jobs).flatMap((job: unknown) =>
       (job as { steps: readonly { run?: string }[] }).steps.flatMap((step) =>
