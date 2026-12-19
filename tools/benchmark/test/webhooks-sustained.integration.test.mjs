@@ -9,6 +9,7 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { webhooksFunctionalProbeRate } from '../webhooks-probe-policy.mjs';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
 
 for (const [component, operation] of [['webhooks', 'sign-and-durable-verify']]) {
@@ -73,7 +74,8 @@ for (const [component, operation] of [['webhooks', 'sign-and-durable-verify']]) 
       skip: process.env.ARKENIVA_WEBHOOKS_BENCHMARK_DISPOSABLE !== '1',
     },
     async (t) => {
-      const requested = process.env.ARKENIVA_WEBHOOKS_WINDOW_TEST_DIRECTORY,
+      const rate = webhooksFunctionalProbeRate(process.env.ARKENIVA_WEBHOOKS_WINDOW_TEST_RATE),
+        requested = process.env.ARKENIVA_WEBHOOKS_WINDOW_TEST_DIRECTORY,
         temporary =
           requested === undefined
             ? await mkdtemp(join(tmpdir(), 'ak-foundation-window-'))
@@ -88,7 +90,7 @@ for (const [component, operation] of [['webhooks', 'sign-and-durable-verify']]) 
             '--operation',
             operation,
             '--rate',
-            '5',
+            String(rate),
             '--batch',
             '1',
             '--output',
@@ -116,11 +118,11 @@ for (const [component, operation] of [['webhooks', 'sign-and-durable-verify']]) 
           assert.equal(profile.verification.reserializedBodyRejected, true);
           assert.equal(profile.verification.replayRejected, true);
           const result = profile.completion;
-          assert.equal(result.actualPairedCallbacks, 15);
-          assert.equal(result.successfulPairedVerifications, 15);
-          assert.equal(result.checkedPairedResults, 15);
+          assert.equal(result.actualPairedCallbacks, 3 * rate);
+          assert.equal(result.successfulPairedVerifications, 3 * rate);
+          assert.equal(result.checkedPairedResults, 3 * rate);
           assert.equal(result.finalReplayDenials, 1);
-          assert.equal(result.expectedAcceptedClaims, 16);
+          assert.equal(result.expectedAcceptedClaims, 3 * rate + 1);
           assert.equal(result.activeCallbacks, 0);
           assert.equal(result.retainedReplayReceiptsAfterCompletion, 0);
           const resource = profile.processTreeResource;
@@ -145,9 +147,9 @@ for (const [component, operation] of [['webhooks', 'sign-and-durable-verify']]) 
           assert.equal(profile.records.length, 1);
           const record = profile.records[0];
           assert.equal(record.operation, operation);
-          assert.equal(record.helperCalls, 10);
-          assert.equal(record.warmupHelperCalls, 5);
-          qualifyPureBatchOffers(record.loadProfile, { rate: 5, batchSize: 1, seconds: 2 });
+          assert.equal(record.helperCalls, 2 * rate);
+          assert.equal(record.warmupHelperCalls, rate);
+          qualifyPureBatchOffers(record.loadProfile, { rate, batchSize: 1, seconds: 2 });
           for (const [phase, seconds] of [
             ['warmup', 1],
             ['steady', 2],
@@ -160,15 +162,15 @@ for (const [component, operation] of [['webhooks', 'sign-and-durable-verify']]) 
             );
             assert.equal(saved.validation, 'UNVERIFIED');
             assert.equal(saved.releaseGate, false);
-            qualifyPureBatchOffers(saved.load, { rate: 5, batchSize: 1, seconds });
+            qualifyPureBatchOffers(saved.load, { rate, batchSize: 1, seconds });
           }
         }
         const durable = JSON.parse(
           await readFile(join(output, 'durable-observation.json'), 'utf8'),
         );
-        assert.equal(durable.persistedClaims, 64);
-        assert.equal(durable.actualPairedCallbacks, 60);
-        assert.equal(durable.successfulPairedVerifications, 60);
+        assert.equal(durable.persistedClaims, 4 * (3 * rate + 1));
+        assert.equal(durable.actualPairedCallbacks, 12 * rate);
+        assert.equal(durable.successfulPairedVerifications, 12 * rate);
         assert.equal(durable.finalReplayDenials, 4);
         for (const [field, resultField] of [
           ['claimAttempts', 'expectedClaimAttempts'],
@@ -190,9 +192,9 @@ for (const [component, operation] of [['webhooks', 'sign-and-durable-verify']]) 
             component,
             operation,
             profiles: 4,
-            steadyCalls: 40,
-            warmupCalls: 20,
-            actualPairedCallbacks: 60,
+            steadyCalls: 8 * rate,
+            warmupCalls: 4 * rate,
+            actualPairedCallbacks: 12 * rate,
             errors: 0,
             drops: 0,
           }),

@@ -738,6 +738,8 @@ jobs:
         env:
           ARKENIVA_WEBHOOKS_BENCHMARK_DISPOSABLE: '1'
           ARKENIVA_WEBHOOKS_WINDOW_TEST_DIRECTORY: ${{ runner.temp }}/webhooks-window-evidence
+          # A fixed functional probe on shared runners, not calibrated capacity.
+          ARKENIVA_WEBHOOKS_WINDOW_TEST_RATE: '1'
       - name: Retain checked webhook windows and bounded failure observations
         if: always() && (steps.webhooks-window.outcome == 'success' || steps.webhooks-window.outcome == 'failure')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

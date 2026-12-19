@@ -126,3 +126,14 @@ lifecycle policies. These observations establish no outbound delivery/retry,
 production insecure-HTTP permission, complete policy/resource equivalence,
 calibrated capacity/overhead, repeated campaign, soak or release acceptance.
 Original verification and finite smoke settings remain unchanged.
+
+CI explicitly selects one offer per second through
+`ARKENIVA_WEBHOOKS_WINDOW_TEST_RATE=1`. The private integration test accepts only
+the canonical strings `1` and `5`, retaining five offers by default when unset.
+This declares a bounded functional probe on shared runners; it does not turn
+a rejected five-offer trial into a passing observation or establish capacity.
+Every offered pair must still complete and reconcile independently with actual
+SQL claims, authorizations and secret reads. Replay denials, verified database
+TLS, privacy, strict no-drop qualification, TTL, admission, phase durations and
+deadlines are unchanged. Direct CLI rates and sustained measurement modes are
+unaffected. A failed trial retains its original observations and classification.
