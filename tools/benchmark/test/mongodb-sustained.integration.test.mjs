@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -108,6 +109,7 @@ for (const [component, operation] of [['mongodb', 'find-one-owned-bson-document'
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           const result = profile.completion;
           for (const field of [
             'checkedBsonReads',

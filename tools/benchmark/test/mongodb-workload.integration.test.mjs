@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
@@ -60,9 +60,23 @@ test(
   'Four MongoDB profiles verify exact BSON, actual CRUD/aggregation, commit/rollback and owned collection retirement',
   { timeout: 30000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-mongodb-harness-'));
+    const requested = process.env.ARKENIVA_MONGODB_VERIFY_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-mongodb-harness-'))
+          : undefined,
+      directory = requested ?? temporary;
     const script = fileURLToPath(new URL('../mongodb.mjs', import.meta.url));
     try {
+      if (requested !== undefined) {
+        assert.ok(
+          typeof requested === 'string' && requested.length > 0 && resolve(requested) === requested,
+        );
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const output = join(directory, 'verify');
       await promisify(execFile)(process.execPath, [script, '--verify', output], {
         timeout: 25000,
@@ -83,7 +97,9 @@ test(
         JSON.parse(await readFile(join(output, 'protocol-observation.json'), 'utf8')),
         { ownedCollectionsRemaining: 0, releaseGate: false },
       );
+      assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
       for (const row of report.records) {
+        assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
         assert.deepEqual(row.verification, {
           actualCrudAndCountsVerified: true,
           exactNativeBsonPreserved: true,
@@ -109,7 +125,7 @@ test(
       );
       await assert.rejects(access(unsupported));
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

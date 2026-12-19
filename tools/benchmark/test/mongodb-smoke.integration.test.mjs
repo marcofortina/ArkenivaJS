@@ -2,11 +2,12 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
@@ -14,8 +15,22 @@ test(
   'Explicit MongoDB smoke retains actual TLS/SCRAM finds, native BSON and independent collection retirement',
   { timeout: 145000, skip: process.env.ARKENIVA_MONGODB_BENCHMARK_DISPOSABLE !== '1' },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-mongodb-smoke-'));
+    const requested = process.env.ARKENIVA_MONGODB_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-mongodb-smoke-'))
+          : undefined,
+      directory = requested ?? temporary;
     try {
+      if (requested !== undefined) {
+        assert.ok(
+          typeof requested === 'string' && requested.length > 0 && resolve(requested) === requested,
+        );
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const output = join(directory, 'smoke');
       await promisify(execFile)(
         process.execPath,
@@ -38,6 +53,7 @@ test(
       );
       assert.deepEqual(protocol, { ownedCollectionsRemaining: 0, releaseGate: false });
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.verification.exactNativeBsonPreserved, true);
         assert.equal(row.verification.unchangedAggregationVerified, true);
         assert.equal(row.verification.commitAndRollbackVerified, true);
@@ -83,7 +99,7 @@ test(
         assert.equal(row.quality !== null, ['STANDARD', 'DETAILED'].includes(row.mode));
       }
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

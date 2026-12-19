@@ -122,3 +122,28 @@ parent observer/collector and mongod costs remain excluded. Decoded BSON byte
 counts are not wire bytes. Multi-member failover, timed writes/transactions,
 complete policy/resource parity, calibrated budgets, five repetitions and
 one-hour soak remain separate acceptance work.
+
+## Separate coordinator observations
+
+Timed smoke and checked windows also retain per-profile `coordinatorResource`
+records for CPU, sampled RSS and heap, event-loop utilization and delay, and GC.
+They cover the parent profile lifecycle, including collector, orchestration and
+observer overhead. Native observer setup, initial/final independent readbacks,
+collection cleanup and final report writing are outside this boundary. Untimed
+verification retains its existing shape without these additional fields.
+
+This scope excludes workers, native child processes, the Python process-tree
+observer and external MongoDB servers. It does not isolate native observer or
+server costs. Keep resource scopes separate; do not sum overlapping observations,
+infer exhaustive memory peaks or assign shared coordinator costs to tenants.
+Exact BSON/EJSON and actual command counts remain mandatory; decoded BSON bytes
+remain distinct from unavailable wire-byte accounting.
+
+`ARKENIVA_MONGODB_VERIFY_TEST_DIRECTORY` and
+`ARKENIVA_MONGODB_SMOKE_TEST_DIRECTORY` may retain bounded disposable test reports
+in fresh absolute directories outside the source tree. The tests create them
+privately; default temporary reports are removed. Original TLS/SCRAM, exact BSON,
+CRUD/aggregation, native transaction commit/rollback, command/result and physical
+collection/session-retirement controls remain unchanged. These observations
+establish no multi-member failover, calibrated capacity, complete policy/resource
+parity, repeated campaigns, one-hour soak or release acceptance.
