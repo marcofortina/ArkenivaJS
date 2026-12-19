@@ -77,6 +77,7 @@ test(
       assert.equal(report.timed, false);
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
+      assert.equal(Object.hasOwn(report, 'profileTimeoutMs'), false);
       assert.deepEqual(report.inputs.traceSamplingRatio, {
         BASELINE: 0,
         FRAMEWORK: 0,

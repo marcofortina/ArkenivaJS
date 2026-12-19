@@ -14,7 +14,7 @@ import { assertRawLatencySamples } from './raw-latency.mjs';
 
 test(
   'Four actual XML profiles validate every retained ordered parse and serialized document',
-  { timeout: 100000, skip: process.env.ARKENIVA_XML_DISPOSABLE !== '1' },
+  { timeout: 510000, skip: process.env.ARKENIVA_XML_DISPOSABLE !== '1' },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-xml-document-'));
     try {
@@ -27,17 +27,18 @@ test(
         assert.ok(retained !== root && !retained.startsWith(root + sep));
         await mkdir(retained, { mode: 0o700 });
       }
-      const output = join(directory, 'out');
+      const output = retained ? join(retained, 'observations') : join(directory, 'out');
       await promisify(execFile)(
         process.execPath,
         [fileURLToPath(new URL('../xml-document.mjs', import.meta.url)), '--smoke', output],
-        { timeout: 90000, maxBuffer: 1048576 },
+        { timeout: 500000, maxBuffer: 1048576 },
       );
       const report = JSON.parse(await readFile(join(output, 'report.json'), 'utf8'));
       assert.equal(report.records.length, 4);
       assert.equal(report.collector.inputOccurrences, 0);
       assert.equal(report.measured, false);
       assert.equal(report.releaseGate, false);
+      assert.equal(report.profileTimeoutMs, 120000);
       assert.deepEqual(report.inputs.traceSamplingRatio, {
         BASELINE: 0,
         FRAMEWORK: 0,

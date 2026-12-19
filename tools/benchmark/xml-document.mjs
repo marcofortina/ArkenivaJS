@@ -66,6 +66,7 @@ const report = await runPureComparison(
   {
     scenarioId: 'xml-ordered-document-comparison',
     superviseProcessTree: true,
+    ...(measured ? { profileTimeoutMs: 120000 } : {}),
     fixture: xmlFixture,
     privacyValues: [...Object.values(xmlFixture), fixture.source, JSON.stringify(fixture.document)],
     privacyField: 'inputOccurrences',

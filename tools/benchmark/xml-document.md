@@ -25,6 +25,15 @@ existing interoperability documents without timing. `--smoke` additionally runs
 Profiles are BASELINE, FRAMEWORK, STANDARD with ordinary 10% trace sampling and
 DETAILED with full sampling. Every enabled profile uses the actual SDK exporter.
 
+Each sampled profile has a bounded 120-second supervised lifecycle budget for
+startup, verification, all 240 callbacks, independent checks, export and cleanup.
+The facade still applies its existing 2000 ms deadline to each XML operation;
+its input/output, memory, admission and hostile-document limits are unchanged.
+The outer regression allows 500 seconds for four profiles and final reporting,
+with a separate 510-second test watchdog. These orchestration budgets are not
+operation-latency or performance-acceptance thresholds. `--verify` keeps its
+original nonmeasured report shape.
+
 Parser callbacks normalize and compare the complete ordered tree. Writer
 callbacks check that their input was not changed. Both retain bounded private
 results in worker memory: at most 120 per operation and 128 KiB overall. The
@@ -57,3 +66,7 @@ ARKENIVA_XML_DISPOSABLE=1 node --test tools/benchmark/test/xml-document.integrat
 By default the test removes its temporary reports. Operators may explicitly set
 `ARKENIVA_XML_TEST_EVIDENCE_DIRECTORY` to a fresh absolute external directory to
 retain the report and source-integrity receipt after every assertion passes.
+The `observations` child directory also keeps bounded numeric partial checkpoints
+on failure; a missing passing report or failed assertion still fails the test.
+CI uploads these JSON observations on success or failure with fourteen-day
+retention. Documents, private matching values and exception text remain excluded.
