@@ -33,11 +33,17 @@ test('Compression entry rejects unsupported campaigns and unmarked smoke before 
           [fileURLToPath(new URL('../compression.mjs', import.meta.url)), flag, output],
           { env, timeout: 5000, maxBuffer: 1048576 },
         ),
-        (error) =>
-          error.code === 1 &&
-          /full compression campaigns remain separate|explicitly disposable runner/.test(
+        (error) => {
+          assert.equal(error.code, 1);
+          assert.equal(error.stdout, '');
+          assert.match(
             error.stderr,
-          ),
+            flag === '--full'
+              ? /Use a declared compression comparison mode/
+              : /Compression measurements require an explicitly disposable runner/,
+          );
+          return true;
+        },
       );
       await assert.rejects(access(output), { code: 'ENOENT' });
     }
