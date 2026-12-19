@@ -5,13 +5,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { startOAuthFixture } from '../oauth-fixture.mjs';
 import { nativeOAuth } from '../oauth-workload.mjs';
 import { oauthIterations, oauthWarmupIterations } from '../oauth-workload.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 test(
   'OAuth fixture rejects an untrusted TLS issuer, missing provider credentials and foreign budget namespaces',
@@ -50,9 +51,21 @@ test(
   'Verified and sampled OAuth profiles prove actual HTTPS machine grants, persisted SQL budget and private SDK exports',
   { timeout: 180000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-oauth-harness-')),
+    const requested = process.env.ARKENIVA_OAUTH_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-oauth-harness-'))
+          : undefined,
+      directory = requested ?? temporary,
       script = fileURLToPath(new URL('../oauth.mjs', import.meta.url));
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       for (const mode of ['--verify', '--smoke']) {
         const measured = mode === '--smoke',
           output = join(directory, mode.slice(2));
@@ -102,6 +115,7 @@ test(
         assert.equal(durable.releaseGate, false);
         assert.ok(report.collector.receivedBodies >= 2);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), measured);
         assert.doesNotMatch(
           encoded + JSON.stringify(durable),
           /access\.|owned-oauth-tenant|owned-machine|https:\/\/127\.0\.0\.1/,
@@ -121,6 +135,7 @@ test(
           ])
             assert.equal(row.completion[field], true);
           if (measured) {
+            checkCoordinatorResource(row.coordinatorResource);
             assert.equal(row.records.length, 1);
             const record = row.records[0];
             assert.equal(record.operation, 'clientCredentials');
@@ -134,6 +149,7 @@ test(
             assert.ok(record.throughputOpsPerSecond > 0);
             assert.ok(row.resource.elapsedMs > 0);
           } else {
+            assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
             assert.equal(row.resource, null);
             assert.deepEqual(row.records, []);
           }
@@ -157,7 +173,7 @@ test(
       );
       await assert.rejects(access(rejected), { code: 'ENOENT' });
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

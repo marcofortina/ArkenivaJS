@@ -39,6 +39,7 @@ try {
   const report = await runPureComparison(
     {
       scenarioId: 'oauth-native-durable-machine-grant-verification',
+      observeCoordinatorResources: checkedWindow || args[0] === '--smoke',
       sustainedOperations: oauthWindowOperations,
       ...(checkedWindow
         ? {
@@ -80,7 +81,7 @@ try {
         ? 'Every fixed offer awaits an actual verified-HTTPS authenticated machine grant and unchanged durable SQL technical-budget mutation. Token type, opaque-token format, audience, scope, expiry and absence of refresh references are checked before completion. Only bounded private SHA256 token digests are retained for uniqueness; grant bodies are not retained. The parent reconciles actual issuer/authorization counts and persisted budget rows before final report creation, including expired rows through read-only independent SQL audit without extending TTL or resetting quotas. STANDARD/DETAILED sampling is .1/1.'
         : 'Actual verified-HTTPS discovery and authenticated client-credentials grants in four isolated profiles; every measured callback awaits its actual token response and durable SQL budget mutation. Every returned grant is checked privately after timing. Parent independently checks issuer request counts and persisted SQL budget, without opaque-token introspection. Actual standard/detailed SDK exports exclude tokens and provider data.',
       limitations:
-        'Synthetic test machine principal and ephemeral external test keys through an authenticated loopback bridge. Native baseline shares the technical-budget and authority work but omits full framework admission, hostile-input, discovery endpoint and lifecycle policy. PKCE, interactive state and nonce do not apply to client_credentials and are not measured. Child process CPU includes its crypto threadpool; parent HTTPS issuer/provider/SQL-client and PostgreSQL server resources are excluded and separately unknown. No interactive OIDC, refresh, revocation, end-to-end equivalence, dedicated-runner budget, five repetitions or one-hour soak acceptance.',
+        'Synthetic test machine principal and ephemeral external test keys through an authenticated loopback bridge. Native baseline shares the technical-budget and authority work but omits full framework admission, hostile-input, discovery endpoint and lifecycle policy. PKCE, interactive state and nonce do not apply to client_credentials and are not measured. Child process CPU includes its crypto threadpool and excludes the parent HTTPS issuer/provider/SQL-client and PostgreSQL. Separate coordinator observations include the parent issuer/provider/SQL-client and collector only as an aggregate; standalone issuer/provider costs and PostgreSQL resources remain unknown. No interactive OIDC, refresh, revocation, end-to-end equivalence, dedicated-runner budget, five repetitions or one-hour soak acceptance.',
     },
     args,
   );

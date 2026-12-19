@@ -3,6 +3,24 @@
 
 # Durable OAuth machine-grant comparison
 
+Timed smoke and checked windows also retain a separate `coordinatorResource`
+for every profile. This aggregate includes the HTTPS issuer, authenticated
+provider bridge, SQL client, collector, orchestration and observer overhead
+from before worker launch through physical worker retirement and any supervised
+lifecycle checkpointing. It excludes child processes, the Python supervisor,
+PostgreSQL, initial certificate/schema setup, final cross-profile durable audit,
+authority shutdown and final report writing. Worker and process-tree resource
+fields retain their scopes; verification reports retain their original shape
+without coordinator fields.
+
+Coordinator observations report CPU seconds, interval-sampled RSS/heap bytes,
+event-loop utilization/delay and in-window GC. Resource boundaries freeze
+before bounded GC delivery draining; absent delay samples remain null. Sampled
+memory can miss brief peaks. Do not combine RSS scopes or treat whole-profile
+observations as per-operation, per-tenant or measured worker-window costs.
+Standalone issuer/provider resource costs and external PostgreSQL remain
+unknown; existing null fields keep that meaning.
+
 Build the complete workspace and use the private environment runner for the
 [owned PostgreSQL fixture](../../packages/database-postgres/test/fixtures/README.md).
 Both `DATABASE_URL` and the explicit disposable flag are required. OpenSSL must
