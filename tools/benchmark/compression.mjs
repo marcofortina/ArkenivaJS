@@ -23,6 +23,7 @@ if (measured || checkedWindow)
   );
 await runPureComparison({
   scenarioId: 'compression-native-functional-comparison',
+  observeCoordinatorResources: measured || checkedWindow,
   sustainedOperations: compressionWindowOperations,
   superviseProcessTree: true,
   ...(checkedWindow

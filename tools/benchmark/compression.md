@@ -95,7 +95,17 @@ RAM measurements. Small `resource` observations cover warmup/samples only;
 all profiles separately opt into `superviseProcessTree:true` so lifecycle CPU/RSS
 also covers probes, export and cleanup. Node zlib/libuv worker-thread CPU/RAM is
 included in its owning process. Python observer and parent collector resources
-are excluded. All processes must be waited/retired, discovery/RSS reads accessible
+are excluded from those worker/tree fields. Sampling and fixed-offer modes add a
+separate `coordinatorResource` observation per profile, from before worker launch
+through physical retirement and supervised lifecycle checkpointing. It includes
+the collector and its own observation overhead, with CPU seconds, interval-sampled
+memory, event-loop and GC summaries. It excludes child processes, the Python
+supervisor, cross-profile completion checks and final report writing. Keep these
+lifecycle aggregates separate from worker windows and per-operation latencies;
+do not combine RSS scopes or attribute them to individual tenants. Coordinator
+memory retains only start/end/sampled peaks and sampling-quality counters;
+short peaks can be missed and unsampled loop delay is null. Nonmeasured `--verify`
+retains its original report shape. All processes must be waited/retired, discovery/RSS reads accessible
 and untruncated. RSS sums are sampled/non-atomic, may repeat shared pages and
 miss brief peaks; they are not PSS or unique physical RAM. STANDARD and DETAILED
 both use the shared helper's diagnostic sampling ratio 1, so STANDARD here does

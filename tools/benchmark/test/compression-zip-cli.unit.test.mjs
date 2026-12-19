@@ -76,6 +76,7 @@ test(
       assert.equal(report.timed, false);
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
+      assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
       assert.deepEqual(report.inputs.traceSamplingRatio, {
         BASELINE: 0,
         FRAMEWORK: 0,
@@ -83,6 +84,7 @@ test(
         DETAILED: 1,
       });
       for (const row of report.records) {
+        assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
         assert.deepEqual(row.verification, {
           checkedOperations: 2,
           checkedEntriesPerOperation: 2,

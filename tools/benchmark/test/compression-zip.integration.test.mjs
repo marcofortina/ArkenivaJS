@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname, basename, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertRawLatencySamples } from './raw-latency.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 test(
   'Four actual ZIP profiles retain micro timings and verify lazy8MiB pressure without extracted files',
@@ -42,11 +43,13 @@ test(
       const report = JSON.parse(await readFile(join(output, 'report.json'), 'utf8'));
       assert.equal(report.inputs.largePressureSupported, true);
       assert.equal(report.records.length, 4);
+      assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
       assert.equal(report.collector.inputOccurrences, 0);
       assert.equal(report.measured, false);
       assert.equal(report.releaseGate, false);
       const archives = new Set();
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.completion.sampledOperations, 200);
         for (const record of row.records) assertRawLatencySamples(record);
         const pressure = row.completion.largePressureProbe;

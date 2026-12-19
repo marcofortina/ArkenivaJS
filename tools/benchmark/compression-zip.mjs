@@ -56,6 +56,7 @@ const root = await realpath(fileURLToPath(new URL('../../', import.meta.url))),
 const report = await runPureComparison(
   {
     scenarioId: 'zip-validated-stream-comparison',
+    observeCoordinatorResources: measured,
     superviseProcessTree: true,
     fixture: {
       archiveBase64: Buffer.from(fixture.archive).toString('base64'),

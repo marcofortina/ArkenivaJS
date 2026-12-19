@@ -10,12 +10,18 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { compressionFixture, payload } from '../compression-workload.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 test(
   'Explicit compression smoke retains actual byte streams and separate bounded real pressure observations',
   { timeout: 145000, skip: process.env.ARKENIVA_COMPRESSION_BENCHMARK_DISPOSABLE !== '1' },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-compression-smoke-'));
+    const requested = process.env.ARKENIVA_COMPRESSION_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-compression-smoke-'))
+          : undefined,
+      directory = requested ?? temporary;
     try {
       const output = join(directory, 'smoke');
       await promisify(execFile)(
@@ -30,11 +36,13 @@ test(
       assert.equal(report.classification, 'FUNCTIONAL_PROBE');
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
+      assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
       assert.equal(report.collector.inputOccurrences, 0);
       assert.ok(report.collector.receivedBodies >= 2);
       for (const token of Object.values(compressionFixture))
         assert.equal(encoded.includes(token), false);
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.verification.checkedZipEntries, 2);
         assert.equal(row.records.length, 2);
         assert.equal(row.completion.zipTimingSupported, false);
@@ -82,7 +90,7 @@ test(
         assert.equal(row.quality !== null, ['STANDARD', 'DETAILED'].includes(row.mode));
       }
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

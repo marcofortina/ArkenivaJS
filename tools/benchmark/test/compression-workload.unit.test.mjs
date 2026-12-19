@@ -82,11 +82,13 @@ test(
       assert.equal(report.measured, false);
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
+      assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
       for (const value of Object.values(compressionFixture))
         assert.equal(encoded.includes(value), false);
       assert.ok(report.collector.receivedBodies >= 2);
       assert.equal(report.collector.inputOccurrences, 0);
       for (const row of report.records) {
+        assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
         assert.equal(row.resource, null);
         assert.equal(row.records.length, 0);
         assert.equal(row.verification.checkedGzipRoundtrips, 3);

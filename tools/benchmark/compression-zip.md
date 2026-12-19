@@ -47,8 +47,16 @@ and facade buffers remain unknown; boundary chunks are not a total buffer or
 memory measurement. Worker resource windows cover setup after preflight, warmup,
 sampling and diagnostic work as declared by the shared runner. Separate supervised
 lifecycle observations include worker startup, preflight and closure. Parent
-controller and Python observer resources are excluded. RSS is sampled, not an
-exact allocation peak.
+controller and Python observer resources are excluded from those fields. Sampling
+adds a separate `coordinatorResource` per profile, covering the parent collector
+and observation overhead from before worker launch through physical retirement
+and supervised checkpointing. Its CPU seconds, sampled memory, event-loop and GC
+summaries exclude children, the Python supervisor, cross-profile completion checks
+and final report writing. Memory retains start/end/sampled peaks and sampling
+quality; short peaks may be missed and unsampled delay is null. Keep the scopes
+separate, without summing RSS or attributing lifecycle values to individual
+operations or tenants. Nonmeasured `--verify` preserves its original report shape.
+RSS is sampled, not an exact allocation peak.
 
 The report captures exact input and source hashes. A separate
 `source-integrity.json` confirms those definitions remained unchanged through
