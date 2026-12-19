@@ -21,6 +21,7 @@ const fixture = {
 await runPureComparison(
   {
     scenarioId: 'upload-streaming-protocol-verification',
+    observeCoordinatorResources: args[0] === '--smoke',
     fixture,
     privacyValues: [fixture.marker, fixture.note, 'owned.bin', 'empty.bin', '127.0.0.1'],
     privacyField: 'inputOccurrences',

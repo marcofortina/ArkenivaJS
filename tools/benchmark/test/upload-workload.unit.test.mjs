@@ -66,6 +66,7 @@ test(
       for (const row of report.records) {
         assert.equal(row.records.length, 0);
         assert.equal(row.resource, null);
+        assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
         assert.deepEqual(row.verification, {
           completedRequests: 2,
           completedFiles: 4,

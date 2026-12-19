@@ -54,6 +54,7 @@ const sourceFilesSha256 = await sourceDigests();
 await runPureComparison(
   {
     scenarioId: 'upload-large-file-streaming-probe',
+    observeCoordinatorResources: true,
     fixture,
     privacyValues: [fixture.marker, fixture.note, 'owned.bin', 'empty.bin', '127.0.0.1'],
     privacyField: 'inputOccurrences',

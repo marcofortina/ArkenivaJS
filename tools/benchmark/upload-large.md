@@ -58,3 +58,12 @@ Accept evidence only after the command exits successfully and its final source
 digest comparison passes. The shared runner writes its report before this final
 check, so a failed invocation can leave an unaccepted report. Controlled runs
 also require unchanged source and dependency snapshots before and after execution.
+
+Each profile also retains the separate coordinator aggregate described in the
+[multipart comparison](upload.md). It includes the loopback telemetry collector
+and worker lifecycle coordination, excluding the worker, Python and external
+processes. Its CPU, sampled RSS/heap, event-loop and GC observations do not replace
+or combine with the worker/process-tree scopes. Test evidence may be retained
+with the same private `ARKENIVA_UPLOAD_SMOKE_TEST_DIRECTORY` option. File sizes,
+streaming bounds, profile deadlines and the final source-integrity check remain
+unchanged.

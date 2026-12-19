@@ -3,13 +3,14 @@
 
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { assertRawLatencySamples } from './raw-latency.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 const execute = promisify(execFile),
   script = fileURLToPath(new URL('../upload-large.mjs', import.meta.url));
@@ -80,8 +81,20 @@ test(
   'Large multipart profiles reconcile one MiB streaming with actual SDK and physical retirement',
   { timeout: 490000, skip: process.env.ARKENIVA_UPLOAD_BENCHMARK_DISPOSABLE !== '1' },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-upload-large-smoke-'));
+    const requested = process.env.ARKENIVA_UPLOAD_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-upload-large-smoke-'))
+          : undefined,
+      directory = requested === undefined ? temporary : join(requested, 'large');
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const output = join(directory, 'report'),
         fileBytes = 1048576;
       await execute(process.execPath, [script, '--smoke', String(fileBytes), output], {
@@ -118,6 +131,7 @@ test(
       for (const digest of Object.values(report.inputs.sourceFilesSha256))
         assert.match(digest, /^[a-f0-9]{64}$/);
       assert.equal(report.collector.inputOccurrences, 0);
+      assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
       assert.ok(report.collector.receivedBodies >= 2);
       assert.doesNotMatch(
         encoded,
@@ -130,6 +144,7 @@ test(
         'STANDARD',
       ]);
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.verification.completedRequests, 2);
         assert.equal(row.verification.emptyFileVerified, true);
         assert.equal(row.verification.fragmentedUtf8, true);
@@ -199,7 +214,7 @@ test(
             assert.equal(row.quality[key], 0);
       }
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

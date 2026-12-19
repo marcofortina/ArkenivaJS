@@ -5,18 +5,31 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { assertRawLatencySamples } from './raw-latency.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 test(
   'Sampled multipart profiles reconcile independently consumed streams with physical HTTP completion',
   { timeout: 145000, skip: process.env.ARKENIVA_UPLOAD_BENCHMARK_DISPOSABLE !== '1' },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-upload-smoke-'));
+    const requested = process.env.ARKENIVA_UPLOAD_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-upload-smoke-'))
+          : undefined,
+      directory = requested === undefined ? temporary : join(requested, 'small');
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const output = join(directory, 'report');
       await promisify(execFile)(
         process.execPath,
@@ -31,12 +44,14 @@ test(
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
       assert.equal(report.collector.inputOccurrences, 0);
+      assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
       assert.ok(report.collector.receivedBodies >= 2);
       assert.doesNotMatch(
         encoded,
         /owned-upload-content|owned-upload-field|owned\.bin|empty\.bin|127\.0\.0\.1/,
       );
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.verification.completedRequests, 2);
         assert.equal(row.verification.emptyFileVerified, true);
         assert.equal(row.verification.fragmentedUtf8, true);
@@ -103,7 +118,7 @@ test(
             assert.equal(row.quality[key], 0);
       }
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

@@ -78,6 +78,22 @@ unwaited children, SDK drops/export failures and private input leakage fail the
 run. STANDARD and DETAILED explicitly force diagnostic `samplingRatio: 1`; they
 do not establish a normal production sampling budget.
 
+Timed small- and large-file probes additionally retain a separate
+`coordinatorResource` per profile. Its aggregate lifecycle window includes the
+loopback telemetry collector and worker coordination through physical retirement.
+It excludes workers, Python and external processes; multipart clients, parsers,
+HTTP servers and sinks remain in the worker/process-tree scopes. Coordinator CPU,
+50 ms sampled RSS/heap, event-loop utilization/delay and GC must not be assigned to
+individual uploads or tenants or combined with worker RSS. Short memory peaks
+may be missed. `--verify` retains its original nonmeasured shape without these
+observations.
+
+`ARKENIVA_UPLOAD_SMOKE_TEST_DIRECTORY` may select an existing fresh private
+absolute external directory to retain small/large smoke reports and bounded
+numeric lifecycle checkpoints. Failed assertions still fail the test and cannot
+create verified results. This does not change file sizes, source/queue bounds,
+streaming checks or acceptance requirements.
+
 This small closed-loop transfer keeps `releaseGate: false` and does not prove
 bounded heap for a 1 GiB upload, equivalent rejection policies, calibrated
 framework overhead, dedicated-runner throughput budgets, five repeated campaigns
