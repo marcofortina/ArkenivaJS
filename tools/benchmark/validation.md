@@ -16,6 +16,11 @@ existing parent. Four sequential isolated processes exercise the bare baseline,
 framework, standard telemetry and detailed telemetry profiles. Verification
 reports `measured:false`; fixture values never enter reports or labels.
 
+Each profile also retains separate coordinator-process CPU, bounded memory,
+event-loop and GC observations, including the owned collector. These lifecycle
+observations follow the benchmark README's coordinator coverage; they do not
+replace worker measurement windows or add per-call resource attribution.
+
 The baseline applies the same fixed email/IP/host/version/schema decisions on
 this corpus. It does not reproduce the framework's complete hostile-object,
 descriptor, size, lifecycle or safe-error boundary. Those additional checks are

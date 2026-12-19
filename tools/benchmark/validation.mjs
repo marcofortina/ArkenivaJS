@@ -5,6 +5,7 @@ import { runPureComparison } from './pure-comparison.mjs';
 import { validationFixture, validationOperations } from './validation-workload.mjs';
 await runPureComparison({
   scenarioId: 'validation-microcomparison',
+  observeCoordinatorResources: true,
   sustainedOperations: validationOperations,
   fixture: validationFixture,
   privacyValues: Object.values(validationFixture).filter((value) => typeof value === 'string'),

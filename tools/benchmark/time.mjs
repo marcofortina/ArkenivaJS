@@ -5,6 +5,7 @@ import { runPureComparison } from './pure-comparison.mjs';
 import { timeFixture, timeOperations } from './time-workload.mjs';
 await runPureComparison({
   scenarioId: 'time-temporal-comparison',
+  observeCoordinatorResources: true,
   sustainedOperations: timeOperations,
   fixture: timeFixture,
   privacyValues: Object.values(timeFixture),

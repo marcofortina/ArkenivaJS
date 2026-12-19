@@ -20,10 +20,15 @@ remain covered by the runtime package's tests; they are not timed operations in
 this comparison. Temporal 0.5.1 and native Intl provide all calendar and zone
 semantics. No timezone algorithm is implemented by this tool.
 
-`--verify` uses `measured: false`, no timing samples and null resource results.
+`--verify` uses `measured: false`, no timing samples and null worker resource results.
 `--smoke` tests the sampling path with 100 warmup iterations and at least 1,000
 completed samples for each operation/profile. Reports always retain
 `releaseGate: false`; this is not performance acceptance or a repeated campaign.
+
+Each profile separately records coordinator-process CPU, bounded memory,
+event-loop and GC observations, including collector work. The benchmark README
+defines this lifecycle coverage and its exclusions. It is not a worker measurement
+window or a per-operation resource cost.
 
 The owned collector and report encoder reject occurrence of the fixed input
 values. Trivial time operations receive no artificial spans or counters. SDK

@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
 import { timeFixture } from '../time-workload.mjs';
 import { validationFixture } from '../validation-workload.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 for (const [adapter, operation, fixture, checkedCases] of [
   ['time', 'toZoned', timeFixture, 8],
@@ -54,6 +55,8 @@ for (const [adapter, operation, fixture, checkedCases] of [
         assert.equal(report.sustained.operation, operation);
         assert.equal(report.sustained.samplingRatioStandard, 0.1);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
+        assert.ok(report.sourceFilesSha256['tools/benchmark/coordinator-resources.mjs']);
         assert.equal(report.records.length, 4);
         assert.deepEqual(report.records.map((row) => row.mode).sort(), [
           'BASELINE',
@@ -64,6 +67,7 @@ for (const [adapter, operation, fixture, checkedCases] of [
         for (const value of Object.values(fixture))
           if (typeof value === 'string') assert.equal(encoded.includes(value), false);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           assert.equal(profile.verification.checkedCases, checkedCases);
           if (adapter === 'time') assert.equal(profile.verification.processZoneUnchanged, true);
           if (['STANDARD', 'DETAILED'].includes(profile.mode)) {
