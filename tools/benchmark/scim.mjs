@@ -38,6 +38,7 @@ try {
   let checkedObservation;
   const report = await runPureComparison(
     {
+      observeCoordinatorResources: args[0] === '--smoke' || checkedWindow,
       scenarioId: 'scim-native-schema-and-durable-provider-verification',
       sustainedOperations: scimWindowOperations,
       ...(checkedWindow

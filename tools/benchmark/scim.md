@@ -102,3 +102,22 @@ physical retirement. Parent issuer/provider/SQL-client and PostgreSQL server
 resources remain excluded and unknown. This is a service-boundary read test;
 HTTP ingress, Group/CRUD performance, full policy equivalence, calibrated
 budgets, five repetitions and one-hour soak remain separate acceptance work.
+
+## Separate coordinator observations
+
+Timed smoke and checked windows also retain per-profile `coordinatorResource`
+records for CPU, sampled RSS and heap, event-loop utilization and delay, and GC.
+They cover the coordinator profile lifecycle, collector work, in-process
+provider/issuer/authentication/SQL-client work for that profile, and observer
+overhead. Fixture and seed setup, final independent SQL readback and cleanup
+occur outside these windows. Untimed verification keeps its existing shape.
+
+This scope excludes workers, native child processes, the Python process-tree
+observer and external PostgreSQL servers. Isolated parent-provider and server
+resource fields remain null; aggregate coordinator observations do not isolate
+provider cost. Keep resource scopes separate; do not sum overlapping observations
+or infer exhaustive memory peaks or tenant allocation. Original signed JWT,
+runtime tenant authority, exact body/ETag, durable ownership, idempotency, PATCH,
+race and tombstone controls remain mandatory. These User-read functional probes
+establish no Group or CRUD timing, production federation, end-to-end HTTP parity,
+calibrated capacity or release acceptance.
