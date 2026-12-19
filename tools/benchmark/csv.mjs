@@ -24,6 +24,7 @@ if (measured || checkedWindow)
 await runPureComparison(
   {
     scenarioId: 'csv-native-functional-comparison',
+    observeCoordinatorResources: measured || checkedWindow,
     sustainedOperations: csvWindowOperations,
     superviseProcessTree: true,
     ...(checkedWindow

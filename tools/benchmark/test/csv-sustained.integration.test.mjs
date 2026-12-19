@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
 import { csvFixture as fixture } from '../csv-workload.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 for (const [component, operation] of [
   ['csv', 'parse-stream-256-rows'],
@@ -107,11 +108,13 @@ for (const [component, operation] of [
         assert.equal(report.releaseGate, false);
         assert.equal(report.collector.inputOccurrences, 0);
         assert.equal(report.records.length, 4);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         for (const value of Object.values(fixture)) assert.equal(encoded.includes(value), false);
         assert.ok(report.collector.receivedBodies >= 2);
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           assert.equal(profile.verification.completedStreams, true);
           assert.equal(profile.completion.actualCompletedStreams, 15);
           assert.equal(profile.completion.observedTotals.rows, 3840);

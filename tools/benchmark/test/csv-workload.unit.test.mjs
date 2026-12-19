@@ -81,6 +81,7 @@ test(
       assert.equal(report.collector.inputOccurrences, 0);
       for (const row of report.records) {
         assert.equal(row.resource, null);
+        assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
         assert.equal(row.records.length, 0);
         assert.deepEqual(row.verification, {
           checkedDelimiters: 3,

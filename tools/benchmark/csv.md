@@ -94,6 +94,20 @@ the shared helper's diagnostic sampling ratio 1, so STANDARD does not represent
 normal production sampling. Probe fixture/digest preparation is outside probe
 stream elapsed time but inside lifecycle resource observations.
 
+A separate `coordinatorResource` records the coordinator's aggregate CPU,
+sampled RSS/heap, event-loop utilization/delay and GC for timed smoke and
+checked windows. This window includes the loopback collector and orchestration
+through physical worker retirement; it excludes workers, Python and external
+servers. Completion checks across profiles and final report writing are outside
+it. Memory sampling uses a 50 ms interval and may miss short peaks. Keep this
+scope separate from worker and process-tree resources; do not sum RSS scopes or
+interpret these values as per-operation or per-tenant allocations. `--verify`
+retains its original report shape without coordinator observations.
+
+`ARKENIVA_CSV_SMOKE_TEST_DIRECTORY` may select a fresh private absolute external
+directory to retain the actual smoke report and numeric lifecycle checkpoints.
+Assertion failures still fail the test and cannot create verified results.
+
 This is a bounded component comparison and separate pressure observation, not a
 stable throughput, exact peak-RAM or calibrated release-budget claim. Normative
 long warmup/steady trials, five paired repetitions and one-hour soak remain
