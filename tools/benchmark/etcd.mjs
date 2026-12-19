@@ -124,6 +124,7 @@ try {
   }
   const report = await runPureComparison(
     {
+      observeCoordinatorResources: sampled,
       scenarioId: 'etcd-native-bytes-revisions-cas-watch-and-lease-verification',
       sustainedOperations: etcdWindowOperations,
       ...(checkedWindow

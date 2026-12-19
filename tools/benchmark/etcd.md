@@ -96,3 +96,20 @@ Whole supervised worker retirement is required. Parent/server resources remain
 unknown. Update-CAS, watch/lease performance, compaction, partitions, multi-member
 behavior, calibrated budgets, five repetitions and one-hour soak remain separate
 acceptance work; a namespace prefix does not establish tenant authorization.
+
+## Separate coordinator observations
+
+Timed smoke and checked windows also retain per-profile `coordinatorResource`
+records for CPU, sampled RSS and heap, event-loop utilization and delay, and GC.
+They cover the coordinator profile lifecycle, collector work and observer
+overhead. Untimed verification keeps its existing report shape.
+
+Initial native range probes and the final independent revision readbacks and
+key cleanup occur outside these per-profile windows. Their separate native
+observer cost remains unavailable, as recorded by `parentObserverResources`.
+The coordinator scope excludes workers, native child processes, the Python
+process-tree observer and external etcd servers. Keep these records separate
+from worker and process-tree observations; do not sum overlapping scopes or
+infer exhaustive memory peaks or tenant allocation. Exact revision/version
+checks and final key retirement remain mandatory. These functional observations
+provide no calibrated capacity, full-policy overhead or release acceptance.

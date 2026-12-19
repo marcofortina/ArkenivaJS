@@ -5,14 +5,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { createApplication } from '@arkenivajs/core';
 import { etcdPlugin } from '@arkenivajs/database-etcd';
 import { connectEtcd } from '../etcd-workload.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { etcdIterations, etcdWarmupIterations } from '../etcd-workload.mjs';
 
 test(
@@ -61,9 +62,21 @@ test(
   'Verified and sampled etcd profiles reconcile fresh-key CAS with independent bounded native readback and cleanup',
   { timeout: 180000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-etcd-harness-'));
+    const requested = process.env.ARKENIVA_ETCD_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-etcd-harness-'))
+          : undefined,
+      directory = requested ?? temporary;
     const script = fileURLToPath(new URL('../etcd.mjs', import.meta.url));
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       for (const mode of ['--verify', '--smoke']) {
         const measured = mode === '--smoke',
           output = join(directory, mode.slice(2));
@@ -80,6 +93,7 @@ test(
         assert.equal(report.records.length, 4);
         assert.ok(report.collector.receivedBodies >= 2);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), measured);
         assert.doesNotMatch(
           encoded,
           /comparison_[a-f0-9]{32}|arkeniva_test_[a-f0-9]{24}|127\.0\.0\.1/,
@@ -128,6 +142,7 @@ test(
           );
           assert.equal(row.completion.staleCasRejections, measured ? 1 : 0);
           if (measured) {
+            checkCoordinatorResource(row.coordinatorResource);
             assert.equal(row.records.length, 1);
             const record = row.records[0];
             assert.equal(record.operation, 'casCreate');
@@ -145,6 +160,7 @@ test(
           } else {
             assert.deepEqual(row.records, []);
             assert.equal(row.resource, null);
+            assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
           }
           assert.equal(row.quality !== null, ['STANDARD', 'DETAILED'].includes(row.mode));
           if (row.quality) assert.ok(row.quality.metricSeries > 0);
@@ -156,7 +172,7 @@ test(
       );
       await assert.rejects(access(unsupported));
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );
