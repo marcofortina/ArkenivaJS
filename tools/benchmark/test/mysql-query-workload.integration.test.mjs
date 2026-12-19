@@ -5,11 +5,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { nativeMysqlQuery, verifyMysqlQuery } from '../mysql-query-workload.mjs';
+
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 test(
   'Native MySQL comparison verifies the healthy fixture before rejecting its wrong-SAN peer',
@@ -38,9 +40,21 @@ test(
   'Four MySQL profiles verify actual prepared queries, exact text bigint, bounded samples and drained ownership',
   { timeout: 45000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-mysql-query-harness-'));
+    const requested = process.env.ARKENIVA_MYSQL_QUERY_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-mysql-query-harness-'))
+          : undefined,
+      directory = requested ?? temporary;
     const script = fileURLToPath(new URL('../mysql-query.mjs', import.meta.url));
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       for (const mode of ['--verify', '--smoke']) {
         const output = join(directory, mode.slice(2));
         await promisify(execFile)(process.execPath, [script, mode, output], {
@@ -56,6 +70,7 @@ test(
         assert.equal(report.records.length, 4);
         assert.ok(report.collector.receivedBodies >= 2);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), mode === '--smoke');
         assert.doesNotMatch(encoded, /owned-mysql-private-value|9007199254740993|127\.0\.0\.1/);
         for (const row of report.records) {
           assert.match(row.verification.serverVersion, /^9\.7\.4/);
@@ -68,7 +83,10 @@ test(
             nativePoolCountersAvailable: false,
           });
           assert.equal(row.records.length, mode === '--smoke' ? 1 : 0);
-          if (mode === '--verify') assert.equal(row.resource, null);
+          if (mode === '--verify') {
+            assert.equal(row.resource, null);
+            assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
+          } else checkCoordinatorResource(row.coordinatorResource);
           assert.equal(row.quality !== null, ['STANDARD', 'DETAILED'].includes(row.mode));
           if (row.quality) assert.ok(row.quality.metricSeries > 0);
           for (const operation of row.records) {
@@ -87,7 +105,7 @@ test(
         }),
       );
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );
