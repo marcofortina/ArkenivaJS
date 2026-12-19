@@ -5,20 +5,33 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { access, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { pdfFixture } from '../pdf-workload.mjs';
 import { pdfInspectDescriptor, pdfInspectExpected, pdfInspectBase64 } from '../pdf-fixture.mjs';
 import { assertRawLatencySamples } from './raw-latency.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 test(
   'Disposable supervised PDF inspection retains real metadata outcomes with independent document verification and child cleanup',
   { timeout: 420000, skip: process.env.ARKENIVA_PDF_BENCHMARK_DISPOSABLE !== '1' },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-pdf-inspect-smoke-'));
+    const requested = process.env.ARKENIVA_PDF_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-pdf-inspect-smoke-'))
+          : undefined,
+      directory = requested ?? temporary;
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const output = join(directory, 'smoke');
       await promisify(execFile)(
         process.execPath,
@@ -33,6 +46,7 @@ test(
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
       assert.equal(report.collector.inputOccurrences, 0);
+      assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
       assert.ok(report.collector.receivedBodies >= 2);
       assert.deepEqual(report.inputs.fixedInspectInput, pdfInspectDescriptor);
       assert.equal(report.inputs.supervisedProfileTimeoutMs, 90000);
@@ -46,6 +60,7 @@ test(
       let samples = 0,
         inspections = 0;
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.verification.operationsVerified, 5);
         assert.equal(row.verification.mergedPages, 3);
         assert.equal(row.records.length, 1);
@@ -94,7 +109,7 @@ test(
       assert.equal(samples, 400);
       assert.equal(inspections, 480);
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

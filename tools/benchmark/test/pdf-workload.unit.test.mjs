@@ -61,8 +61,10 @@ test(
       assert.ok(report.collector.receivedBodies >= 2);
       assert.equal(report.collector.inputOccurrences, 0);
       assert.equal(report.inputs.supervisedProfileTimeoutMs, undefined);
+      assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
       assert.doesNotMatch(encoded, /owned-pdf-private-/);
       for (const row of report.records) {
+        assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
         assert.equal(row.resource, null);
         assert.equal(row.records.length, 0);
         assert.deepEqual(row.verification, {

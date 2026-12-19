@@ -26,6 +26,7 @@ assert.ok(
 await runPureComparison(
   {
     scenarioId: 'pdf-native-document-interoperability',
+    observeCoordinatorResources: checkedWindow || args[0] === '--smoke',
     sustainedOperations: pdfWindowOperations,
     superviseProcessTree: true,
     ...(checkedWindow

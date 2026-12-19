@@ -3,6 +3,20 @@
 
 # Native PDF interoperability and bounded inspection smoke
 
+Timed smoke and checked windows also retain a separate `coordinatorResource`
+for each profile. This aggregate includes the collector, orchestration and
+observer overhead from before worker launch through physical worker retirement
+and supervised lifecycle checkpointing. It excludes child processes, the
+Python supervisor, external servers, comparison completion checks and final
+report writing. Worker and process-tree resource fields retain their scopes.
+Verification reports retain their original shape without coordinator fields.
+
+Coordinator observations report CPU seconds, interval-sampled RSS/heap bytes,
+event-loop utilization/delay and in-window GC. Resource boundaries freeze
+before bounded GC delivery draining; absent delay samples remain null. Sampled
+memory can miss brief peaks. Do not combine RSS scopes or interpret these
+whole-profile windows as per-operation, per-tenant or worker-window costs.
+
 Build the workspace and select a fresh absolute directory outside it:
 
 ```sh

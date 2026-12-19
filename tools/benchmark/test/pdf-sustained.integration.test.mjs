@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { pdfFixture } from '../pdf-workload.mjs';
 import { pdfInspectExpected, pdfInspectDescriptor, pdfInspectBase64 } from '../pdf-fixture.mjs';
 const fixture = {
@@ -110,12 +111,14 @@ for (const [component, operation] of [['pdf', 'inspect-fixed-one-page-pdf']]) {
         assert.equal(report.measured, false);
         assert.equal(report.releaseGate, false);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         assert.equal(report.records.length, 4);
         for (const value of Object.values(fixture)) assert.equal(encoded.includes(value), false);
         assert.ok(report.collector.receivedBodies >= 2);
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           assert.equal(profile.verification.operationsVerified, 5);
           const result = profile.completion;
           assert.equal(result.actualInspectOperations, 3);
