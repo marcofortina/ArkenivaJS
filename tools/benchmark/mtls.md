@@ -101,3 +101,22 @@ Header waits and bounded response consumption share the existing three-second
 request deadline. A stream closed before response headers must reject and retire
 the owning session; it must not leave an unresolved response promise. The actual
 excess-session rejection test exercises this path alongside healthy exchanges.
+
+Timed smoke and checked windows also retain a separate `coordinatorResource`
+observation for each complete parent-side profile lifecycle. It includes
+aggregate HTTP/2 server, PKI-provider JavaScript, collector and observer overhead.
+CPU, event-loop and GC observations accompany 50 ms sampled RSS/heap peaks.
+Native OpenSSL children, workers, the Python process-tree observer and external
+servers remain excluded. Isolated HTTP/2-server, PKI-provider and native-child
+costs remain unknown. Do not sum these scopes or interpret sampled memory as an
+exhaustive peak, per-operation measurement or tenant allocation. PKI setup and
+final independent protocol reconciliation fall outside this profile boundary.
+Untimed verification keeps its existing record shape without the added field.
+
+`ARKENIVA_MTLS_SMOKE_TEST_DIRECTORY` can retain bounded disposable verification
+and smoke evidence in a fresh absolute directory outside the benchmark tree.
+The test creates it privately and preserves every actual peer, response,
+non-resumption, privacy, completion and physical-retirement assertion. Default
+temporary evidence is still removed. Rates, iteration counts and deadlines stay
+unchanged; these observations do not establish full resource-policy parity,
+calibrated overhead, a repeated campaign, a one-hour soak or release acceptance.

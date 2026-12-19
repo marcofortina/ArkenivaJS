@@ -45,6 +45,7 @@ try {
   let checkedProtocol;
   const report = await runPureComparison(
     {
+      observeCoordinatorResources: args[0] === '--smoke' || checkedWindow,
       scenarioId: 'mtls-native-two-stage-http2-service-identity-verification',
       sustainedOperations: mtlsWindowOperations,
       ...(checkedWindow
@@ -88,10 +89,10 @@ try {
         tlsSessionReuse: false,
       },
       observationCoverage: checkedWindow
-        ? 'Every fixed offer awaits a real fresh non-resumed TLS1.3 mutual handshake, actual HTTP2 negotiation, exact authorized response and physical session closure. Both roles perform independent socket-derived OpenSSL chain/purpose/CRL checks before application data. Each result and outer validation are checked without retaining result arrays. Parent session/request/provider counters reconcile and owned PKI/listeners retire before final report creation. STANDARD/DETAILED sampling is .1/1; parent server/provider/OpenSSL resources remain excluded.'
+        ? 'Every fixed offer awaits a real fresh non-resumed TLS1.3 mutual handshake, actual HTTP2 negotiation, exact authorized response and physical session closure. Both roles perform independent socket-derived OpenSSL chain/purpose/CRL checks before application data. Each result and outer validation are checked without retaining result arrays. Parent session/request/provider counters reconcile and owned PKI/listeners retire before final report creation. STANDARD/DETAILED sampling is .1/1; parent server/provider/OpenSSL resources remain excluded from worker/process-tree observations; aggregate parent JavaScript is separately observed for the coordinator, while native OpenSSL descendants remain excluded.'
         : 'Four actual TLS1.3 mutual-authentication profiles negotiate HTTP2. Both server and client independently verify actual socket-derived peer DER with chain, purpose and CRL checks before authorized application data. Optional100-sample20-warmup smoke opens a new non-resumed connection for every callback, awaits one exact response and physical session closure. Parent independently counts484 fresh sessions, requests and successful peer checks for each role, one stream per session and zero remaining sessions/provider work. Actual SDK exports exclude identities, credentials, certificate fingerprints and endpoint.',
       limitations:
-        'Owned test-only private PKI, single explicit profile and fixed valid request. Timed work includes material preparation, native mutual handshake, asynchronous application peer policy, HTTP2 response and physical close; it does not isolate TLS handshake latency. Native baseline omits full framework material validation, generation provenance, atomic reload, runtime admission and cancellation policy. Worker resources exclude parent HTTP2 server, PKI provider and its native OpenSSL descendants, whose CPU/RSS remain unknown. No mesh/proxy identity claim, production provider, complete process-tree resource parity, calibrated budget, five repeats or one-hour soak acceptance.',
+        'Owned test-only private PKI, single explicit profile and fixed valid request. Timed work includes material preparation, native mutual handshake, asynchronous application peer policy, HTTP2 response and physical close; it does not isolate TLS handshake latency. Native baseline omits full framework material validation, generation provenance, atomic reload, runtime admission and cancellation policy. Worker resources exclude parent HTTP2 server, PKI provider and its native OpenSSL descendants. Timed coordinator observations separately include aggregate parent HTTP2, provider and collector JavaScript, but exclude native OpenSSL descendants; isolated provider/server and native-child CPU/RSS remain unknown. No mesh/proxy identity claim, production provider, complete process-tree resource parity, calibrated budget, five repeats or one-hour soak acceptance.',
     },
     args,
   );
