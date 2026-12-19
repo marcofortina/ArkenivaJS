@@ -4,11 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import {
-  prepareScimRead,
-  scimReadWorkload,
-  closeScimRead,
-} from '../scim-workload.mjs';
+import { prepareScimRead, scimReadWorkload, closeScimRead } from '../scim-workload.mjs';
 
 import { scimWindowWorkload } from '../scim-window-workload.mjs';
 
