@@ -74,5 +74,13 @@ failure, including incomplete numeric phase, worker-failure and lifecycle
 checkpoints when available. They stay private outside the checkout and expire
 after fourteen days. Failed checkpoints remain `UNVERIFIED`; a missing passing
 report, worker refusal or nonzero quality counter still fails the test. The
-original five-offer rate, phase durations, deadlines and cleanup checks remain
-unchanged. Retention does not establish a cause for a failed observation.
+default five-offer regression remains available. CI explicitly selects one
+offer per second with `ARKENIVA_REDIS_WINDOW_TEST_RATE=1`; the test accepts only
+the canonical strings `1` and `5`, defaulting to `5` when unset. This is a declared
+functional probe on shared runners, not evidence that a rejected five-offer
+trial met its offered load. Every offered roundtrip must still complete, validate
+all four acknowledgments and reconcile native absence checks. Any scheduling or
+saturation drop, error, missing result or quality failure still rejects the probe.
+The one/two-second phases, deadlines, TTL, admission and cleanup rules are
+unchanged. Direct CLI rates and sustained measurement modes are unaffected.
+Retention alone does not establish a cause for a failed observation.

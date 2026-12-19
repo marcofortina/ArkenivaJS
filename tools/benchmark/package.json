@@ -76,7 +76,7 @@
     "test:integration:amqp": "node --test --test-concurrency=1 test/amqp-workload.integration.test.mjs test/amqp-sustained.integration.test.mjs test/amqp-consumer.integration.test.mjs",
     "test:integration:nats-sustained": "node --test --test-concurrency=1 test/nats-window-workload.unit.test.mjs test/nats-window-workload.integration.test.mjs test/nats-sustained.integration.test.mjs",
     "test:integration:nats": "node --test test/nats-workload.integration.test.mjs",
-    "test:integration:redis-sustained": "node --test --test-concurrency=1 test/redis-window-workload.unit.test.mjs test/redis-window-workload.integration.test.mjs test/redis-sustained.integration.test.mjs",
+    "test:integration:redis-sustained": "node --test --test-concurrency=1 test/redis-probe-policy.unit.test.mjs test/redis-window-workload.unit.test.mjs test/redis-window-workload.integration.test.mjs test/redis-sustained.integration.test.mjs",
     "test:integration:redis": "node --test test/redis-workload.integration.test.mjs",
     "test:integration:sftp-sustained": "node --test test/sftp-sustained.integration.test.mjs",
     "test:integration:sftp": "node --test --test-concurrency=1 test/sftp-workload.integration.test.mjs test/sftp-smoke.integration.test.mjs",

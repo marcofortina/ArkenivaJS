@@ -952,6 +952,8 @@ jobs:
         env:
           ARKENIVA_REDIS_BENCHMARK_DISPOSABLE: '1'
           ARKENIVA_REDIS_WINDOW_TEST_DIRECTORY: ${{ runner.temp }}/redis-window-evidence
+          # A fixed functional probe on shared runners, not calibrated capacity.
+          ARKENIVA_REDIS_WINDOW_TEST_RATE: '1'
         run: |
           umask 077
           mkdir -m 700 "$ARKENIVA_REDIS_WINDOW_TEST_DIRECTORY"

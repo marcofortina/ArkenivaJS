@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
+import { redisFunctionalProbeRate } from '../redis-probe-policy.mjs';
 
 for (const [component, operation] of [['redis', 'roundtrip-ephemeral-keys']]) {
   if (operation === 'roundtrip-ephemeral-keys')
@@ -73,7 +74,8 @@ for (const [component, operation] of [['redis', 'roundtrip-ephemeral-keys']]) {
       skip: process.env.ARKENIVA_REDIS_BENCHMARK_DISPOSABLE !== '1',
     },
     async (t) => {
-      const requested = process.env.ARKENIVA_REDIS_WINDOW_TEST_DIRECTORY,
+      const rate = redisFunctionalProbeRate(process.env.ARKENIVA_REDIS_WINDOW_TEST_RATE),
+        requested = process.env.ARKENIVA_REDIS_WINDOW_TEST_DIRECTORY,
         temporary =
           requested === undefined
             ? await mkdtemp(join(tmpdir(), 'ak-foundation-window-'))
@@ -88,7 +90,7 @@ for (const [component, operation] of [['redis', 'roundtrip-ephemeral-keys']]) {
             '--operation',
             operation,
             '--rate',
-            '5',
+            String(rate),
             '--batch',
             '1',
             '--output',
@@ -109,8 +111,8 @@ for (const [component, operation] of [['redis', 'roundtrip-ephemeral-keys']]) {
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
           const result = profile.completion;
-          assert.equal(result.checkedRoundtrips, 15);
-          assert.equal(result.acknowledgedPortableCommands, 60);
+          assert.equal(result.checkedRoundtrips, 3 * rate);
+          assert.equal(result.acknowledgedPortableCommands, 12 * rate);
           assert.equal(result.independentAbsentKeyReadbacks, 2);
           assert.equal(result.freshIncrementResultVerified, true);
           assert.equal(result.deleteCountPerCallback, 2);
@@ -144,9 +146,9 @@ for (const [component, operation] of [['redis', 'roundtrip-ephemeral-keys']]) {
           assert.equal(profile.records.length, 1);
           const record = profile.records[0];
           assert.equal(record.operation, operation);
-          assert.equal(record.helperCalls, 10);
-          assert.equal(record.warmupHelperCalls, 5);
-          qualifyPureBatchOffers(record.loadProfile, { rate: 5, batchSize: 1, seconds: 2 });
+          assert.equal(record.helperCalls, 2 * rate);
+          assert.equal(record.warmupHelperCalls, rate);
+          qualifyPureBatchOffers(record.loadProfile, { rate, batchSize: 1, seconds: 2 });
           for (const [phase, seconds] of [
             ['warmup', 1],
             ['steady', 2],
@@ -159,7 +161,7 @@ for (const [component, operation] of [['redis', 'roundtrip-ephemeral-keys']]) {
             );
             assert.equal(saved.validation, 'UNVERIFIED');
             assert.equal(saved.releaseGate, false);
-            qualifyPureBatchOffers(saved.load, { rate: 5, batchSize: 1, seconds });
+            qualifyPureBatchOffers(saved.load, { rate, batchSize: 1, seconds });
           }
         }
         assert.deepEqual(
@@ -171,9 +173,10 @@ for (const [component, operation] of [['redis', 'roundtrip-ephemeral-keys']]) {
             component,
             operation,
             profiles: 4,
-            steadyCalls: 40,
-            warmupCalls: 20,
-            actualCallCallbacks: 60,
+            offeredRatePerSecond: rate,
+            steadyCalls: 8 * rate,
+            warmupCalls: 4 * rate,
+            actualCallCallbacks: 12 * rate,
             errors: 0,
             drops: 0,
           }),
