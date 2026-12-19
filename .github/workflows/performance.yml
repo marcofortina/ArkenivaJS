@@ -27,7 +27,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm install --global corepack@0.36.0
       - run: corepack enable && corepack install
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm build
       - name: Measure native cryptography in four diagnostic profiles
         run: pnpm --filter @arkenivajs/benchmark-foundation crypto --smoke "$RUNNER_TEMP/crypto-smoke"
@@ -76,7 +76,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm install --global corepack@0.36.0
       - run: corepack enable && corepack install
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm build
       - name: Verify fixture guards before allocating private credentials
         run: python3 packages/database-postgres/test/fixtures/test_prepare.py
