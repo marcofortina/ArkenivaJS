@@ -133,7 +133,7 @@ const fixtures = {
   x509: certificateFixture,
 };
 
-async function collect(name, fault) {
+async function collect(name, fault, certificateField = 'rootDer') {
   const backend = await fixtures[name](),
     tasks = new Set();
   let child,
@@ -148,7 +148,7 @@ async function collect(name, fault) {
       key.bytes.fill(0);
       key.bytes = Buffer.alloc(1);
     } else if (fault === 'setup' && name === 'x509')
-      backend.fixture.rootDer = Buffer.from('invalid-owned-trust-root');
+      backend.fixture[certificateField] = Buffer.from('invalid-owned-certificate');
     const code = await new Promise((resolve, reject) => {
       child = fork(new URL('../' + name + '-worker.mjs', import.meta.url), [], {
         execArgv: [
@@ -270,6 +270,11 @@ async function collect(name, fault) {
     await backend.close();
   }
 }
+test(
+  'The actual x509 collector closes once without output after malformed leaf setup',
+  { timeout: 60000 },
+  () => collect('x509', 'setup', 'leafDer'),
+);
 for (const name of Object.keys(fixtures)) {
   test(
     'The actual ' + name + ' collector retains final GC and excludes post-window resources',

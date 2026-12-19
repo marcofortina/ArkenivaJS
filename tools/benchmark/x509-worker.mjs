@@ -46,8 +46,6 @@ assert.ok(fixture.leafDer instanceof Uint8Array && fixture.rootDer instanceof Ui
 const service = { name: 'x509-benchmark', version: '1.0.0', environment: 'test' };
 const enabled = ['STANDARD', 'DETAILED'].includes(options.mode),
   detailed = options.mode === 'DETAILED';
-const sensitive = certificatePrivacyCorpus(fixture),
-  certificate = new X509Certificate(fixture.leafDer);
 const scenarios = sustainedPlan ? [sustainedPlan.operation] : certificateOperations;
 let requestId = 0;
 const pendingRequests = new Map();
@@ -78,6 +76,8 @@ const loop = monitorEventLoopDelay({ resolution: 10 });
 loop.enable();
 const gcObserver = observeGc(elapsedStart);
 try {
+  const sensitive = certificatePrivacyCorpus(fixture),
+    certificate = new X509Certificate(fixture.leafDer);
   telemetry = createTelemetry({
     service,
     mode: enabled ? (detailed ? 'detailed' : 'standard') : 'off',
