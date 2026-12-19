@@ -99,3 +99,22 @@ checks 60 finite streams, 180 frames and physical source retirement across four
 profiles. No production TLS, durable replay/broker, WebSocket throughput, full
 resource/policy equivalence, calibrated budget, repeated-trial or soak acceptance
 is inferred from these windows.
+
+## Separate coordinator observations
+
+Timed smoke and checked windows also retain per-profile `coordinatorResource`
+records for CPU, sampled RSS and heap, event-loop utilization and delay, and GC.
+The profile lifecycle includes collector work, the independent parent HTTP/SSE
+observer, in-process authentication and JWKS issuer work for that profile, and
+observer overhead. Fixture preparation and final aggregate protocol checks are
+outside these windows. Untimed verification keeps its existing report shape.
+
+This scope excludes server workers, native child processes, the Python
+process-tree observer and external processes. Parent client/authentication/issuer
+costs remain unavailable individually; their protocol fields stay null. Their
+aggregate coordinator work is separate from worker and process-tree resources.
+Do not sum overlapping observations or infer exhaustive memory peaks or tenant
+allocation. Original exact frame, UTF8, runtime authorization, cursor, tenant and
+physical socket controls remain mandatory. These finite loopback functional
+probes establish no production TLS, durable replay, cross-pod broker, calibrated
+capacity or release acceptance.

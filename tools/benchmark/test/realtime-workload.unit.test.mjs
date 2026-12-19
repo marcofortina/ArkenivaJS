@@ -2,11 +2,12 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { realtimeSettings } from '../realtime-workload.mjs';
@@ -56,9 +57,21 @@ test(
   'Four actual realtime profiles preserve WebSocket and SSE controls and optionally sample independently consumed finite streams',
   { timeout: 180000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-realtime-harness-'));
+    const requested = process.env.ARKENIVA_REALTIME_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-realtime-harness-'))
+          : undefined,
+      directory = requested ?? temporary;
     const script = fileURLToPath(new URL('../realtime.mjs', import.meta.url));
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const campaigns =
         process.env.ARKENIVA_REALTIME_BENCHMARK_DISPOSABLE === '1'
           ? ['verify', 'smoke']
@@ -80,6 +93,7 @@ test(
         assert.equal(report.records.length, 4);
         assert.ok(report.collector.receivedBodies >= 2);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), measured);
         assert.doesNotMatch(
           encoded,
           /owned_realtime_message|synthetic-tenant|127\.0\.0\.1|Unicode: π/,
@@ -126,6 +140,7 @@ test(
           assert.equal(row.completion.activeSourceSubscriptions, 0);
           assert.equal(row.completion.actualSourceEvents, measured ? 364 : 4);
           if (measured) {
+            checkCoordinatorResource(row.coordinatorResource);
             assert.equal(row.completion.sampledStreams, 100);
             assert.equal(row.completion.warmupStreams, 20);
             assert.equal(row.completion.actualEvents, 360);
@@ -148,6 +163,7 @@ test(
           } else {
             assert.deepEqual(row.records, []);
             assert.equal(row.resource, null);
+            assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
           }
           assert.equal(row.quality !== null, ['STANDARD', 'DETAILED'].includes(row.mode));
           if (row.quality) assert.ok(row.quality.metricSeries > 0);
@@ -164,7 +180,7 @@ test(
       );
       await assert.rejects(access(unsupported));
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

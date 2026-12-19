@@ -45,6 +45,7 @@ try {
   let checkedProtocol;
   const report = await runPureComparison(
     {
+      observeCoordinatorResources: args[0] === '--smoke' || checkedWindow,
       scenarioId: 'realtime-native-authenticated-websocket-and-sse-verification',
       sustainedOperations: realtimeWindowOperations,
       ...(checkedWindow
@@ -82,10 +83,10 @@ try {
         concurrency: 1,
       },
       observationCoverage: checkedWindow
-        ? 'Each matched offer awaits an independently consumed authenticated finite SSE response, exact UTF8 bytes, three tenant-scoped frames and physical socket closure. Existing signed JWT, public tenant provenance, WebSocket, cursor and denial controls remain untimed verification. Worker source subscriptions and independent parent stream/auth counters reconcile before the final report; all owned listeners retire. STANDARD/DETAILED sampling is .1/1. Parent observer/auth/issuer resources remain excluded.'
+        ? 'Each matched offer awaits an independently consumed authenticated finite SSE response, exact UTF8 bytes, three tenant-scoped frames and physical socket closure. Existing signed JWT, public tenant provenance, WebSocket, cursor and denial controls remain untimed verification. Worker source subscriptions and independent parent stream/auth counters reconcile before the final report; all owned listeners retire. STANDARD/DETAILED sampling is .1/1. Parent observer/auth/issuer work remains excluded from worker/process-tree observations; separate coordinator aggregates include their in-process work.'
         : 'Actual signed-JWT admission precedes native/public WebSocket and SSE traffic. Existing Unicode/multiline/empty SSE frames, owned cursor resume, invalid/expired/foreign cursor rejection, denied anonymous/tampered-token requests and binary WebSocket exchange remain untimed. Optional smoke measures 100 finite SSE responses after 20 warmup callbacks per profile. An independent parent HTTP client reauthenticates through the actual auth service, consumes 480 streams and 1440 exact tenant-scoped events, verifies UTF8 bytes and waits for physical socket closure. Public source callbacks check actual auth-service tenant provenance. Parent observes four worker JWKS fetches plus one independent observer fetch. Actual SDK exports exclude identities, tokens and event data.',
       limitations:
-        'Loopback-only test issuer/listeners, no production TLS claim. Finite synthetic source catalog, not actual durable storage or a cross-pod broker. Existing resume controls are functional only; no persistent replay, broadcast, exactly-once or WebSocket performance claim. Native reference omits full runtime identity provenance, connection quotas, backpressure and quarantine policy. Timing includes the authenticated parent observation RPC and complete native-client response/closure; it does not isolate server CPU or SSE encoding latency. Worker CPU/RSS is server-side; parent client/auth/issuer resources remain unknown and excluded. No complete resource or policy parity, calibrated budget, five repetitions, one-hour soak or release acceptance.',
+        'Loopback-only test issuer/listeners, no production TLS claim. Finite synthetic source catalog, not actual durable storage or a cross-pod broker. Existing resume controls are functional only; no persistent replay, broadcast, exactly-once or WebSocket performance claim. Native reference omits full runtime identity provenance, connection quotas, backpressure and quarantine policy. Timing includes the authenticated parent observation RPC and complete native-client response/closure; it does not isolate server CPU or SSE encoding latency. Worker CPU/RSS is server-side. Separate coordinator observations include in-process parent client/auth/issuer work, while their isolated resource costs remain unknown. No complete resource or policy parity, calibrated budget, five repetitions, one-hour soak or release acceptance.',
     },
     args,
   );
