@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, lstatSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { testReportArguments } from './test-reports.mjs';
@@ -25,6 +25,11 @@ files.push(
   'examples/kafka/dist-test/kafka.integration.js',
   'scripts/test/kafka-boundaries.integration.mjs',
 );
+for (const file of files)
+  assert.ok(
+    lstatSync(new URL('../' + file, import.meta.url)).isFile(),
+    'Missing Kafka test: ' + file,
+  );
 const result = spawnSync(
   process.execPath,
   [

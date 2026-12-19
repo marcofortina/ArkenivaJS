@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, lstatSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { testReportArguments } from './test-reports.mjs';
@@ -20,14 +20,30 @@ function collect(directory, suffixes) {
     )
     .sort();
 }
-const unit = collect('packages/data-xml/dist-test/', [
+const unitSuffixes = [
   '.unit.test.js',
   '.contract.test.js',
   '.property.test.js',
   '.integration.test.js',
-]);
-const consumers = collect('examples/xml/dist-test/', ['.test.js', '.integration.js']);
+];
+const consumerSuffixes = ['.test.js', '.integration.js'];
+const unit = collect('packages/data-xml/dist-test/', unitSuffixes);
+const consumers = collect('examples/xml/dist-test/', consumerSuffixes);
 assert.ok(unit.length > 0 && consumers.length > 0, 'Build the XML package and example first');
+for (const [files, suffixes] of [
+  [unit, ['.unit.test.js', '.integration.test.js']],
+  [consumers, consumerSuffixes],
+])
+  for (const suffix of suffixes)
+    assert.ok(
+      files.some((file) => file.endsWith(suffix)),
+      'Missing required XML test suite: ' + suffix,
+    );
+for (const file of [...unit, ...consumers])
+  assert.ok(
+    lstatSync(new URL('../' + file, import.meta.url)).isFile(),
+    'Missing XML test: ' + file,
+  );
 const result = spawnSync(
   process.execPath,
   [

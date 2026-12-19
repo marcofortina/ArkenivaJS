@@ -21,7 +21,7 @@ test('Kafka integration uses actual pinned KRaft, TLS/SASL, native ABI builds an
     step.run ? [step.run] : [],
   );
   for (const command of [
-    'pnpm --filter @arkenivajs/messaging-kafka test:integration',
+    'pnpm coverage:kafka',
     'pnpm --filter @arkenivajs/example-kafka test:integration',
     'pnpm test:packed:examples --integration kafka',
   ])
@@ -158,8 +158,8 @@ test('XML integration requires vetted native schema binaries and isolated real c
   );
   assert.ok(commands.some((value) => value.includes('libxml2-utils=2.9.14+dfsg-1.3ubuntu3.10')));
   for (const command of [
-    'python3 examples/xml/test/fixtures/run.py -- pnpm --filter @arkenivajs/data-xml test:integration',
-    'python3 examples/xml/test/fixtures/run.py -- pnpm --filter @arkenivajs/example-xml test:integration',
+    'python3 examples/xml/test/fixtures/run.py -- pnpm coverage:xml',
+    "python3 -B -m unittest discover -s examples/xml/test/fixtures -p 'test_*.py'",
     'pnpm test:packed:examples --integration xml',
   ])
     assert.ok(commands.includes(command));
@@ -297,14 +297,11 @@ test('PostgreSQL compatibility covers both reviewed servers on every supported N
     'pnpm --filter @arkenivajs/benchmark-foundation test:integration',
     'python3 packages/security-oauth-client/test/fixtures/run.py --test-only -- pnpm --filter @arkenivajs/example-postgres test:integration',
     'python3 packages/security-oauth-client/test/fixtures/run.py --test-only -- pnpm test:packed:examples --integration postgres',
-    'pnpm --filter @arkenivajs/example-postgres test:browser',
+    'pnpm coverage:webauthn',
     'pnpm test:packed:examples --browser postgres',
   ])
     assert.ok(commands.includes(gate), 'Every PostgreSQL/Node pair must run ' + gate);
-  const browser = job.steps.find(
-    (step: { run?: string }) =>
-      step.run === 'pnpm --filter @arkenivajs/example-postgres test:browser',
-  );
+  const browser = job.steps.find((step: { run?: string }) => step.run === 'pnpm coverage:webauthn');
   assert.equal(browser.env.ARKENIVA_WEBAUTHN_BROWSER_DISPOSABLE, '1');
   const fixture = parse(
     readFileSync('examples/postgres/test/fixtures/browser/compose.yaml', 'utf8'),

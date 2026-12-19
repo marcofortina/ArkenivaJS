@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, lstatSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { testReportArguments } from './test-reports.mjs';
@@ -28,6 +28,17 @@ const names = readdirSync(new URL('../' + unit, import.meta.url))
   .filter((name) => name.endsWith('.unit.test.js'))
   .sort();
 assert.ok(names.length > 0, 'WebAuthn unit tests must be built before coverage');
+const files = [
+  ...names.map((name) => unit + name),
+  'examples/postgres/dist-test/integration/webauthn-state.integration.test.js',
+  'examples/postgres/dist-test/integration/webauthn-algorithms.integration.test.js',
+  'examples/postgres/dist-test/browser/webauthn.browser.test.js',
+];
+for (const file of files)
+  assert.ok(
+    lstatSync(new URL('../' + file, import.meta.url)).isFile(),
+    'Missing WebAuthn test: ' + file,
+  );
 const result = spawnSync(
   process.execPath,
   [
@@ -38,10 +49,7 @@ const result = spawnSync(
     '--test-coverage-lines=95',
     '--test-coverage-branches=95',
     ...testReportArguments('webauthn-coverage', true),
-    ...names.map((name) => unit + name),
-    'examples/postgres/dist-test/integration/webauthn-state.integration.test.js',
-    'examples/postgres/dist-test/integration/webauthn-algorithms.integration.test.js',
-    'examples/postgres/dist-test/browser/webauthn.browser.test.js',
+    ...files,
   ],
   { cwd: root, stdio: 'inherit' },
 );
