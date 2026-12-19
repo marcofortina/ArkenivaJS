@@ -57,9 +57,27 @@ These are actual payload counters, not TLS wire-byte or monetary attribution.
 
 Timing includes the native HTTP observer, complete response consumption, digest
 and physical client retirement. Worker CPU/RSS includes both that observer and
-the local proxy; parent HTTPS-origin resources remain explicitly unknown and
-excluded. Existing verified upstream pooling remains unchanged, so these samples
+the local proxy; parent HTTPS-origin resources are excluded from those worker
+and process-tree observations. Existing verified upstream pooling remains unchanged, so these samples
 do not claim fresh TLS handshakes. Original wrong-hostname rejection and native
 500/public 502 distinctions remain verified. Reports retain `releaseGate: false`;
 full SSRF/authorization-policy parity, resource parity, calibrated matched-load
 budgets, five paired repetitions and the one-hour soak remain open.
+
+Timed smoke reports also retain a separate `coordinatorResource` observation
+for each profile. Its scope is the complete parent-side profile lifecycle,
+including collector work, aggregate hosted HTTPS-origin JavaScript and observer
+overhead. It records CPU, event-loop and GC observations together with 50 ms
+sampled RSS/heap peaks. It excludes worker/native child processes, the external
+Python process-tree observer and any external server. Do not sum these scopes
+or interpret sampled peaks as exhaustive memory or per-tenant attribution.
+The independently verified protocol observation still reports isolated parent
+HTTPS-origin resources as unknown. Untimed `--verify` records keep their
+existing shape without this additional field. PKI allocation and final protocol
+reconciliation are outside the coordinator profile boundary.
+
+For bounded disposable test evidence, `ARKENIVA_PROXY_SMOKE_TEST_DIRECTORY`
+may select a fresh absolute directory outside the benchmark tree. The test
+creates it privately, retains both verification and smoke reports, and keeps
+all payload, TLS, privacy, completion and physical-retirement assertions.
+Without this test-only setting, temporary evidence is removed as before.

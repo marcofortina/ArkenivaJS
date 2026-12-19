@@ -23,6 +23,7 @@ const authority = await startProxyFixture(undefined, args[0] === '--smoke');
 try {
   const report = await runPureComparison(
     {
+      observeCoordinatorResources: args[0] === '--smoke',
       scenarioId: 'proxy-native-fixed-https-streaming-verification',
       fixture: authority.fixture,
       privacyValues: [
@@ -48,7 +49,7 @@ try {
       observationCoverage:
         'Actual native/public fixed HTTPS upstream forwarding preserves fragmented binary request/response bodies and raw query multiplicity. Optional100-sample20-warmup GET smoke checks complete131072-byte responses and privately retains compact digests instead of response buffers. Independent parent verifies488 upstream calls including8 original verification calls, exact payload bytes/query and stripped spoofed identity headers, with no pending handlers. Actual SDK exports exclude credentials, destination and payload.',
       limitations:
-        'Explicit synthetic public route without authenticated identity delegation, with loopback HTTP ingress and verified HTTPS upstream. Timed work includes the native HTTP observer, response digest and physical own-client retirement; worker resources include both local observer and proxy, while parent HTTPS origin resources remain unknown and excluded. Existing upstream pooling is retained; no fresh-handshake claim. Native reference omits full SSRF/DNS policy, body admission, cancellation, lifecycle and hostile-input guards. Fixed finite corpus only, not arbitrary-response buffering or pressure/saturation proof. Payload counters are not TLS wire-byte accounting. No complete cross-process resource or authorization-policy parity, calibrated matched-load budget, five repetitions, one-hour soak or release acceptance.',
+        'Explicit synthetic public route without authenticated identity delegation, with loopback HTTP ingress and verified HTTPS upstream. Timed work includes the native HTTP observer, response digest and physical own-client retirement; worker resources include both local observer and proxy, while parent HTTPS origin resources are excluded from worker/process-tree observations. Timed coordinator observations separately include aggregate parent origin, collector and observer JavaScript work; isolated HTTPS-origin cost remains unknown. Existing upstream pooling is retained; no fresh-handshake claim. Native reference omits full SSRF/DNS policy, body admission, cancellation, lifecycle and hostile-input guards. Fixed finite corpus only, not arbitrary-response buffering or pressure/saturation proof. Payload counters are not TLS wire-byte accounting. No complete cross-process resource or authorization-policy parity, calibrated matched-load budget, five repetitions, one-hour soak or release acceptance.',
     },
     args,
   );
