@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname, basename, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertRawLatencySamples } from './raw-latency.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 test(
   'Four actual XML profiles validate every retained ordered parse and serialized document',
@@ -46,6 +47,7 @@ test(
         DETAILED: 1,
       });
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.records.length, 2);
         assert.equal(row.completion.completeDocumentVerified, true);
         assert.equal(row.completion.unchangedSerializationInput, true);

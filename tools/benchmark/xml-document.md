@@ -70,3 +70,13 @@ The `observations` child directory also keeps bounded numeric partial checkpoint
 on failure; a missing passing report or failed assertion still fails the test.
 CI uploads these JSON observations on success or failure with fourteen-day
 retention. Documents, private matching values and exception text remain excluded.
+
+## Separate coordinator observations
+
+Timed smoke reports also retain per-profile `coordinatorResource` observations:
+CPU, sampled RSS and heap, event-loop utilization and delay, and GC cover the
+coordinator lifecycle, collector work and observer overhead. Untimed
+verification retains its existing shape. This separate scope excludes worker
+processes and their threads, the Python process-tree observer and external
+processes. Do not sum overlapping resource scopes, treat sampled memory as an
+exhaustive peak, or infer tenant allocation from shared coordinator work.

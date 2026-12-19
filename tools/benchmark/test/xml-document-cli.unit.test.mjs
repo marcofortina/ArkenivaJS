@@ -78,6 +78,7 @@ test(
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
       assert.equal(Object.hasOwn(report, 'profileTimeoutMs'), false);
+      assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
       assert.deepEqual(report.inputs.traceSamplingRatio, {
         BASELINE: 0,
         FRAMEWORK: 0,
@@ -85,6 +86,7 @@ test(
         DETAILED: 1,
       });
       for (const row of report.records) {
+        assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
         assert.equal(row.verification.documentsVerified, 3);
         assert.equal(row.verification.namespacePrefixesPreserved, true);
         assert.equal(row.verification.cdataAndCommentsPreserved, true);

@@ -65,6 +65,7 @@ const root = await realpath(fileURLToPath(new URL('../../', import.meta.url))),
 const report = await runPureComparison(
   {
     scenarioId: 'xml-ordered-document-comparison',
+    observeCoordinatorResources: measured,
     superviseProcessTree: true,
     ...(measured ? { profileTimeoutMs: 120000 } : {}),
     fixture: xmlFixture,
