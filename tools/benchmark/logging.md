@@ -32,6 +32,18 @@ per-call timing; process resources remain aggregate values. Reports always use
 `releaseGate: false`. No asynchronous-backpressure, production transport budget,
 five-repeat campaign or one-hour soak acceptance is claimed.
 
+Timed smoke and checked windows also retain a separate `coordinatorResource`
+for every profile. This aggregate process observation includes the loopback
+collector and worker lifecycle coordination. It records CPU, sampled RSS/heap,
+event-loop utilization/delay and GC; workers and external processes are excluded.
+It is not the worker's sampled operation interval or a per-operation allocation.
+Memory peaks use 50 ms samples and may miss shorter peaks. `--verify` retains its
+original nonmeasured report shape, without coordinator observations.
+
+Tests may set `ARKENIVA_CONFIG_LOGGING_SMOKE_TEST_DIRECTORY` to an existing fresh
+private absolute directory outside Git to retain both configuration and logging
+smoke/verification reports for inspection. Assertion failures still fail the test.
+
 ## Explicit checked windows
 
 Choose one operation and a fresh private absolute report directory:

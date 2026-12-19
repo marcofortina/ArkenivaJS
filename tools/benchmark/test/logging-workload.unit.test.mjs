@@ -5,12 +5,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createLogger } from '@arkenivajs/logging';
 import { assertRawLatencySamples } from './raw-latency.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { createLoggingAdapter, loggingFixture } from '../logging-workload.mjs';
 
 test('Native Pino and public logging redact actual written rows and retain child and level semantics', async () => {
@@ -42,9 +43,21 @@ test(
   'Four logging modes prove completed acknowledged rows instead of filtered timing loops',
   { timeout: 30000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-logging-harness-')),
+    const requested = process.env.ARKENIVA_CONFIG_LOGGING_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-logging-harness-'))
+          : undefined,
+      directory = requested === undefined ? temporary : join(requested, 'logging'),
       script = fileURLToPath(new URL('../logging.mjs', import.meta.url));
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       for (const mode of ['--verify', '--smoke']) {
         const output = join(directory, mode.slice(2));
         await promisify(execFile)(process.execPath, [script, mode, output], {
@@ -60,6 +73,13 @@ test(
         assert.equal(report.records.length, 4);
         assert.equal(encoded.includes(loggingFixture.privateValue), false);
         assert.equal(report.collector.privateOccurrences, 0);
+        if (mode === '--verify')
+          assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
+        else
+          assert.match(
+            report.coordinatorResourceCoverage,
+            /Separate coordinator-process aggregate/,
+          );
         for (const row of report.records) {
           assert.equal(row.verification.checkedWrittenRecords, 2);
           assert.equal(row.verification.levelFilterVerified, true);
@@ -69,7 +89,10 @@ test(
           assert.ok(row.completion.rowsWritten >= (mode === '--smoke' ? 2202 : 2));
           assert.ok(row.completion.bytesWritten > 0);
           assert.equal(row.completion.privateOccurrences, 0);
-          if (mode === '--verify') assert.equal(row.resource, null);
+          if (mode === '--verify') {
+            assert.equal(row.resource, null);
+            assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
+          } else checkCoordinatorResource(row.coordinatorResource);
           for (const operation of row.records) {
             assert.ok(operation.sampleCount >= 1000);
             assertRawLatencySamples(operation);
@@ -80,7 +103,7 @@ test(
         }
       }
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

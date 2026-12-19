@@ -16,6 +16,7 @@ if (checkedWindow) {
 await runPureComparison(
   {
     scenarioId: 'configuration-service-comparison',
+    observeCoordinatorResources: args[0] !== '--verify',
     sustainedOperations: configWindowOperations,
     fixture: checkedWindow ? { ...configFixture, checkedWindow: true } : configFixture,
     privacyValues: [configFixture.marker],

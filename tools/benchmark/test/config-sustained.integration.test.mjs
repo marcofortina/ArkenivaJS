@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
 import { configFixture } from '../config-workload.mjs';
 import { loggingFixture } from '../logging-workload.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 for (const [adapter, operation] of [
   ['config', 'reload'],
@@ -101,6 +102,7 @@ for (const [adapter, operation, batchSize, fixture] of [
           0,
         );
         assert.equal(report.records.length, 4);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         assert.deepEqual(report.records.map((row) => row.mode).sort(), [
           'BASELINE',
           'DETAILED',
@@ -114,6 +116,7 @@ for (const [adapter, operation, batchSize, fixture] of [
         ))
           if (typeof value === 'string') assert.equal(encoded.includes(value), false);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           if (adapter === 'config') {
             assert.equal(profile.verification.checkedCases, 8);
             assert.equal(profile.verification.failedReloadPreservedState, true);

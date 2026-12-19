@@ -15,6 +15,7 @@ if (['--sustained-smoke', '--sustained-measure'].includes(args[0]))
 await runPureComparison(
   {
     scenarioId: 'logging-acknowledged-destination-comparison',
+    observeCoordinatorResources: args[0] !== '--verify',
     sustainedOperations: loggingWindowOperations,
     fixture: loggingFixture,
     privacyValues: [loggingFixture.privateValue],

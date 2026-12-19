@@ -26,6 +26,18 @@ and null resource results. `--smoke` only tests the optional sampling path with
 Every report retains `releaseGate: false`; no acceptance or repeated campaign
 is inferred. The fixed data marker must not reach telemetry or reports.
 
+Timed smoke and checked windows also retain a separate `coordinatorResource`
+for every profile. This aggregate process observation includes the loopback
+collector and worker lifecycle coordination. It records CPU, sampled RSS/heap,
+event-loop utilization/delay and GC; workers and external processes are excluded.
+It is not the worker's sampled operation interval or a per-operation allocation.
+Memory peaks use 50 ms samples and may miss shorter peaks. `--verify` retains its
+original nonmeasured report shape, without coordinator observations.
+
+Tests may set `ARKENIVA_CONFIG_LOGGING_SMOKE_TEST_DIRECTORY` to an existing fresh
+private absolute directory outside Git to retain both configuration and logging
+smoke/verification reports for inspection. Assertion failures still fail the test.
+
 The baseline uses YAML 2.9.1, Ajv 8.20.0 and flat frozen values for this corpus.
 It does not implement production secret handling, environment grammar, protected
 paths, preflight coordination, audit policy or general nested reload semantics.
