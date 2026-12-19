@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { Readable } from 'node:stream';
-import { mkdtemp, writeFile, chmod, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, writeFile, chmod, rm, symlink, open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
@@ -239,6 +239,68 @@ test('Custom font files require approved bounded regular files with safe permiss
     await rm(root, { recursive: true, force: true });
   }
 });
+test('Empty, oversized, missing and nonregular font assets fail without poisoning admission', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'arkenivajs-pdf-font-boundaries-')),
+    empty = join(root, 'empty.ttf'),
+    oversized = join(root, 'oversized.ttf');
+  await writeFile(empty, new Uint8Array(), { mode: 0o600 });
+  const file = await open(oversized, 'wx', 0o600);
+  try {
+    // A sparse file exercises the byte ceiling without retaining a large corpus.
+    await file.truncate(4 * 1024 * 1024 + 1);
+  } finally {
+    await file.close();
+  }
+  try {
+    for (const [font, expected] of [
+      [root, 'EK_PDF_PARSE'],
+      [join(root, 'missing.ttf'), 'EK_PDF_PARSE'],
+      [empty, 'EK_PDF_LIMIT'],
+      [oversized, 'EK_PDF_LIMIT'],
+    ] as const) {
+      const f = fixture({ ...config(), fontAllowlist: [font] });
+      try {
+        const builder = f.service.create();
+        builder.addText('Denied', 1, 0, 0, { font, size: 12, colorHex: '#000000' });
+        await assert.rejects(builder.save(), code(expected));
+        const recovered = await f.service.create().save();
+        assert.equal((await f.service.inspect(recovered)).pages, 1);
+      } finally {
+        await f.close();
+      }
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('Combined approved font bytes reject an excessive corpus and release the failed slot', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'arkenivajs-pdf-font-total-')),
+    fonts = Array.from({ length: 5 }, (_, index) => join(root, 'font-' + index + '.ttf'));
+  try {
+    for (const font of fonts) {
+      const file = await open(font, 'wx', 0o600);
+      try {
+        await file.truncate(4 * 1024 * 1024);
+      } finally {
+        await file.close();
+      }
+    }
+    const f = fixture({ ...config(), fontAllowlist: fonts });
+    try {
+      const builder = f.service.create();
+      for (const font of fonts)
+        builder.addText('Denied', 1, 0, 0, { font, size: 12, colorHex: '#000000' });
+      await assert.rejects(builder.save(), code('EK_PDF_LIMIT'));
+      assert.equal((await f.service.inspect(await f.service.create().save())).pages, 1);
+    } finally {
+      await f.close();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('Output ceilings and closed readiness never produce a successful partial PDF', async () => {
   const f = fixture({
     ...config(),
