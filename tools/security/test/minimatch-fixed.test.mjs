@@ -16,7 +16,7 @@ const require = createRequire(import.meta.url),
 // Exact unmodified npm release artifacts; the lockfile retains official integrity.
 const officialHashes = {
   'LICENSE.md': '2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901',
-  'README.md': 'beadc58d3a39a2c3d208cfd5ff314adee2015d78fdafebbf11bc9c78b520c3de',
+  'README.md': 'c608e03faa9adfc6de5e9f48ee799b2d8a96595952b2e16982d953af35f8d848',
   'dist/commonjs/assert-valid-pattern.d.ts':
     'ff8872a24ed233ed9b80a521c1c5214ee996f4d649f537a1e8d12196d9f83d77',
   'dist/commonjs/assert-valid-pattern.d.ts.map':
@@ -25,23 +25,23 @@ const officialHashes = {
     'fcd3b0e6efee67b11249804cc64bf4d22c883395491f79bfb484869d61823600',
   'dist/commonjs/assert-valid-pattern.js.map':
     '93d366c74b6028b0b32b257a681cb52d6b1243113916fdd6c2a67daf597d69e3',
-  'dist/commonjs/escape.d.ts': 'a7224113134dbd16bcf5e95e31b02f2d3da83aa99756a4b3cd133031670c72fc',
+  'dist/commonjs/escape.d.ts': '64ca9306dbbeec3bda22d8bb01e139662f20c999ca0a0d2f103606f0a421021d',
   'dist/commonjs/escape.d.ts.map':
-    '230a99e35af8c1a96bb303a6f649785d29ca23e9e688230641b931f1c1a5e365',
-  'dist/commonjs/escape.js': '54b57f8f50c8e834f35a30c1848ac3f79acf8dd85894505f046afaf3965e63a0',
-  'dist/commonjs/escape.js.map': 'b5f20d5a880214494df8a92d7cdec4e4d68b8b3470b81e4bf3c55f058bac6d28',
+    '0043971cf1a598f23e931c98f8dc02fead0d2b74a57246163b3afcd23bde7725',
+  'dist/commonjs/escape.js': '951ec60f05bb2ce5b802a81a25608b08b8fc6e972351152477aff6af8425c6dd',
+  'dist/commonjs/escape.js.map': 'fa7cb18cad3b78f1e7c02de3a8f5ca84de3a5ecafafd9b85941ce4aaf45b8f20',
   'dist/commonjs/index.d.ts': '60d6bfd4f12c853ca58e0d1c7ff586a1e98cf999923c6bab006a4a376585fea1',
   'dist/commonjs/index.d.ts.map':
-    '16a58b4fb83f563ef0729d4eb837996de715e084cef7e97ab12f4e90afe0dee3',
-  'dist/commonjs/index.js': '00dae9725d5e8ec07bc366cd5e7f53c989d3e968b3d0c388e62903cb5d7bd7e0',
-  'dist/commonjs/index.js.map': 'bb05ff5279ab024c9c67bcbc7d4df19b2442de996c6a219971e3d65920c76f87',
+    '392a382ab604b8da4e14656acf1e1f0e20feb97219471dccc6eff43043bdf5f6',
+  'dist/commonjs/index.js': '3a1b002635ceba395e129af8cb390d6d85da6ff3009fdec6d6eddc33faa6257d',
+  'dist/commonjs/index.js.map': 'cb3922ca48e9c5a20ed723f5a34c543c5ba0b07b000f9fd17f35da886d04b1f7',
   'dist/commonjs/package.json': '8005a3491db7d92f36ac66369861589f9c47123d3a7c71e643fc2c06168cd45a',
   'dist/commonjs/unescape.d.ts': '7d3795e78cdc9079f6b03c6f85145f469582795af61134bbcf0568ae2e1476fe',
   'dist/commonjs/unescape.d.ts.map':
-    'f9d8bff082045d428437be45a83e2a5c07cf1f3f4c3481a88779f1e24ecc76c5',
-  'dist/commonjs/unescape.js': 'bec1bb4483a2c325599949dd6668b5b7daa2dcbe046c5a09899bc8c5b51c08c1',
+    'abfe2f1734fed209151ad26c9c53d956b74aa5ae8ad72c17128e382a2ea75e18',
+  'dist/commonjs/unescape.js': '62202d293ceb3484667a75ad0d0a72f4d418288809bed1abf8ecf226ab8146b4',
   'dist/commonjs/unescape.js.map':
-    '7a386a679c12ea329eca1c76d10db048489d3292c9a5658574e9307b89392b1b',
+    '694a1c73834c58803cc7a490d2293b4a93e25b545a7b7528a0c69446b24dc97c',
   'dist/esm/assert-valid-pattern.d.ts':
     'ff8872a24ed233ed9b80a521c1c5214ee996f4d649f537a1e8d12196d9f83d77',
   'dist/esm/assert-valid-pattern.d.ts.map':
@@ -50,23 +50,23 @@ const officialHashes = {
     '90e8d3327d573b9d2391edf03dc7d50c1c0b468d720a4c0fb4a08a36ee5c50dc',
   'dist/esm/assert-valid-pattern.js.map':
     '83dd43a7bb36f95e216c8473f43f731d9ce2d1a27cfc5246226efb8a1d5232d9',
-  'dist/esm/escape.d.ts': 'a7224113134dbd16bcf5e95e31b02f2d3da83aa99756a4b3cd133031670c72fc',
-  'dist/esm/escape.d.ts.map': '230a99e35af8c1a96bb303a6f649785d29ca23e9e688230641b931f1c1a5e365',
-  'dist/esm/escape.js': '8418e37c202bcd247e76b1c205d4eff9474f15fb76c1db1ef0688cb6a8ec3c94',
-  'dist/esm/escape.js.map': 'd167494c1bc002ba3b3ae18bb41bc18b13a9f20631a3c24efe21f6394e107515',
+  'dist/esm/escape.d.ts': '64ca9306dbbeec3bda22d8bb01e139662f20c999ca0a0d2f103606f0a421021d',
+  'dist/esm/escape.d.ts.map': '0043971cf1a598f23e931c98f8dc02fead0d2b74a57246163b3afcd23bde7725',
+  'dist/esm/escape.js': '866b7036b62593530a94d0ba5e491ba35b9f41adbccf5cde6174638ad5377592',
+  'dist/esm/escape.js.map': '7ec140e93af28e51adb5cc898661059e95d30369ab48258af0ade040871850ce',
   'dist/esm/index.d.ts': '60d6bfd4f12c853ca58e0d1c7ff586a1e98cf999923c6bab006a4a376585fea1',
-  'dist/esm/index.d.ts.map': '16a58b4fb83f563ef0729d4eb837996de715e084cef7e97ab12f4e90afe0dee3',
-  'dist/esm/index.js': 'b9d440e8e784f5cac857b76970b50dfa2ff4b1c0e9dfe143dfd546833b6567b7',
-  'dist/esm/index.js.map': 'aa1ddf848d7e616bfa6b8171b918936f309b3991a124f4762e9a4e94b5060145',
+  'dist/esm/index.d.ts.map': '392a382ab604b8da4e14656acf1e1f0e20feb97219471dccc6eff43043bdf5f6',
+  'dist/esm/index.js': '10de32724dc2c9971a1d6a4c3f78a992b8f5c8c1d140d7be092e9ca3eb0928d9',
+  'dist/esm/index.js.map': '08cbc76bcb4a4fc203c2fc9d4d8a13342e7e3e2cbf14cab501a23041d08e7ddf',
   'dist/esm/package.json': '3ca9d4afd21425087cf31893b8f9f63c81b0b8408db5e343ca76e5f8aa26ab9a',
   'dist/esm/unescape.d.ts': '7d3795e78cdc9079f6b03c6f85145f469582795af61134bbcf0568ae2e1476fe',
-  'dist/esm/unescape.d.ts.map': 'f9d8bff082045d428437be45a83e2a5c07cf1f3f4c3481a88779f1e24ecc76c5',
-  'dist/esm/unescape.js': '2cd61ba96e616969f152445c61ec2ca129a0afd2028ea71309b862a4222304d6',
-  'dist/esm/unescape.js.map': '11dca08b65b198c0a72baba3d8a866ff32f4875366e76d7205ca54b428bf39cf',
-  'package.json': '0b5a1fdcbd7aa6905e5c56d1c50de03d52fa1dbd1ed48d62d4c2eb0675b4d43b',
+  'dist/esm/unescape.d.ts.map': 'abfe2f1734fed209151ad26c9c53d956b74aa5ae8ad72c17128e382a2ea75e18',
+  'dist/esm/unescape.js': 'be743543d520b616a924c9f58c1ff34413cc3bbb39d1ea4f234ce53b16a5554b',
+  'dist/esm/unescape.js.map': 'b10d1a2b47b774062b670d303e63014f12dcab3b5a5d99713b32ea6f022cedfe',
+  'package.json': '61fb2aeeb35887e9235d34ac6826005ee347406b93cc859e16d223bfdd2c8cca',
 };
 function officialRelease() {
-  assert.equal(JSON.parse(readFileSync(manifest, 'utf8')).version, '11.0.5');
+  assert.equal(JSON.parse(readFileSync(manifest, 'utf8')).version, '11.0.10');
   for (const [name, expected] of Object.entries(officialHashes))
     assert.equal(
       createHash('sha256')
@@ -96,7 +96,7 @@ const manifest = process.argv[1], kind = process.argv[2],
     await import(pathToFileURL(resolve(dirname(manifest), metadata.exports['.'].import.default)).href),
   { Minimatch, minimatch, braceExpand } = engine,
   optimizationLevel = 2;
-assert.equal(metadata.version, '11.0.5');
+assert.equal(metadata.version, '11.0.10');
 const atLimit = new Minimatch(Array(6).fill('**/../a/b').join('/'), {
   optimizationLevel, braceExpandMax: 64,
 });

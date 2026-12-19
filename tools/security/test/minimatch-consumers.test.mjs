@@ -55,7 +55,7 @@ async function ownedFiles(action) {
 
 test('All five development parents resolve official minimatch 11 and retain their matching APIs', () => {
   for (const parent of parents) {
-    assert.equal(parent('minimatch/package.json').version, '11.0.5');
+    assert.equal(parent('minimatch/package.json').version, '11.0.10');
     const { Minimatch, minimatch } = parent('minimatch');
     const matcher = new Minimatch('src/**/*.{js,ts}', { dot: true });
     assert.equal(matcher.pattern, 'src/**/*.{js,ts}');

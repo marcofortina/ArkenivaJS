@@ -17,7 +17,8 @@
     "dist",
     "README.md",
     "CHANGELOG.md",
-    "THIRD_PARTY_NOTICES.md"
+    "THIRD_PARTY_NOTICES.md",
+    "compat"
   ],
   "scripts": {
     "format:check": "prettier --check src test",
@@ -29,7 +30,7 @@
   },
   "dependencies": {
     "@arkenivajs/core": "workspace:*",
-    "mongodb": "7.7.0",
+    "mongodb": "7.9.0",
     "mongodb-connection-string-url": "7.0.2"
   },
   "devDependencies": {

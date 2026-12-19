@@ -141,6 +141,67 @@ test('Real MongoDB lost commit acknowledgments never replay the callback and ret
   }
 });
 
+test('A timed-out native write releases only its own connection and the same provider remains usable', async (context) => {
+  const f = await fixture(context);
+  let submissions = 0,
+    writeConnection: unknown;
+  const closed = new Set<unknown>();
+  f.native.on('connectionClosed', (event) => closed.add(event.connectionId));
+  f.native.on('commandStarted', (event) => {
+    if (event.commandName === 'insert') {
+      submissions++;
+      writeConnection = event.connectionId;
+      f.proxy.dropReplies();
+    }
+  });
+  await assert.rejects(
+    f.mongo.insertOne(f.name, { marker: 'cancelled-write' }, { timeoutMs: 500 }),
+    (cause: unknown) =>
+      cause instanceof KitError && cause.details.outcome === 'unknown' && cause.retryable === false,
+  );
+  f.proxy.resumeReplies();
+  const deadline = performance.now() + 3000;
+  while (!closed.has(writeConnection)) {
+    assert.ok(performance.now() < deadline, 'The cancelled native write retained its connection');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.equal(submissions, 1);
+  assert.equal(await f.collection.countDocuments({ marker: 'cancelled-write' }), 1);
+  assert.deepEqual(await f.mongo.findOne(f.name, { marker: 'absent' }), null);
+  assert.equal((await f.mongo.findMany(f.name, { marker: 'seed' })).length, 1);
+});
+
+test('The actual transaction session carries cancellation into callback commands and uses independent rollback cleanup', async (context) => {
+  const f = await fixture(context),
+    collection = f.native.db().collection(f.collection.collectionName);
+  let callbacks = 0,
+    session: ClientSession | undefined;
+  f.native.on('commandStarted', (event) => {
+    if (event.commandName === 'insert') f.proxy.dropReplies();
+  });
+  await assert.rejects(
+    f.mongo.withTransaction(
+      async (value) => {
+        assert.ok(value instanceof ClientSession);
+        session = value;
+        callbacks++;
+        await collection.insertOne({ marker: 'cancelled-transaction' }, { session: value });
+      },
+      { timeoutMs: 500 },
+    ),
+    (cause: unknown) =>
+      cause instanceof KitError && cause.details.outcome === 'unknown' && cause.retryable === false,
+  );
+  f.proxy.resumeReplies();
+  const deadline = performance.now() + 3000;
+  while (!session?.hasEnded) {
+    assert.ok(performance.now() < deadline, 'The cancelled callback retained its native session');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.equal(callbacks, 1);
+  assert.equal(await f.collection.countDocuments({ marker: 'cancelled-transaction' }), 0);
+});
+
 test('Real MongoDB read cancellation closes its own stalled request without blocking an independent application', async (context) => {
   const f = await fixture(context),
     controller = new AbortController();

@@ -9,7 +9,7 @@ import { KitError } from '@arkenivajs/core';
 import type { MongoConfiguration } from './config.js';
 import type { MongoOutcome } from './errors.js';
 
-/** Native writes use CSOT; cursor operations additionally accept the SDK's public AbortSignal. */
+/** Native commands use the reviewed SDK AbortSignal surface and retain actual write outcomes. */
 export interface MongoCallScope extends MongoOutcome {
   readonly signal: AbortSignal;
   readonly timeoutMs: number;
@@ -24,7 +24,7 @@ export interface MongoCallScope extends MongoOutcome {
   readonly cleanupFailures: unknown[];
 }
 
-/** Keep native CSOT inside the remaining monotonic budget, without overflowing Node timers. */
+/** Check the remaining monotonic budget before native submission without overflowing timers. */
 export function mongoNativeBudget(scope: MongoCallScope): number {
   if (scope.signal.aborted) {
     if (scope.signal.reason instanceof KitError && scope.signal.reason.code === 'EK_TIMEOUT')
@@ -38,7 +38,7 @@ export function mongoNativeBudget(scope: MongoCallScope): number {
   const remaining = Math.ceil(scope.timeoutMs - (performance.now() - scope.began));
   if (remaining <= 0)
     throw new KitError({ code: 'EK_TIMEOUT', message: 'MongoDB operation timed out' });
-  // Zero disables native CSOT for very large budgets; the framework still owns its monotonic deadline.
+  // Keep the legacy numeric option safe; the owned AbortSignal enforces the actual deadline.
   return remaining > 2_147_483_647 ? 0 : remaining;
 }
 

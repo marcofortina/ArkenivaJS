@@ -4,7 +4,7 @@
 # Bounded native XML codec
 
 `dataXmlPlugin(settings)` explicitly registers `XML_CAPABILITY`. Its XML 1.0
-UTF-8 parser and writer use fast-xml-parser 5.11.2, with native SAX validation
+UTF-8 parser and writer use fast-xml-parser 5.12.1, with native SAX validation
 before tree allocation. Construction captures settings without filesystem access
 or worker creation. Calls require a ready application and execute in finite
 workers; application stop terminates and awaits owned workers.

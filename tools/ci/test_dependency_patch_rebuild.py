@@ -27,6 +27,8 @@ PATCHES = (
     "packages/realtime/compat/fastify-sse-bounded-output.diff",
     "packages/security-scim/compat/scimmy-replacement-and-empty-page.diff",
     "packages/graphql/compat/typedoc-minimatch-partial.diff",
+    "packages/messaging-kafka/compat/node-pre-gyp-tar8.diff",
+    "packages/database-mongodb/compat/mongodb-scoped-abort.diff",
 )
 HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
@@ -306,6 +308,12 @@ class DependencyPatchRebuildTests(unittest.TestCase):
 
     def test_kafka_patch_payload_survives_rebuild(self):
         self.check_patch(0)
+
+    def test_native_archive_patch_payload_survives_rebuild(self):
+        self.check_patch(4)
+
+    def test_mongodb_abort_patch_payload_survives_rebuild(self):
+        self.check_patch(5)
 
     def test_realtime_patch_payload_survives_rebuild(self):
         self.check_patch(1)

@@ -1,0 +1,160 @@
+diff --git a/src/operations/execute_operation.ts b/src/operations/execute_operation.ts
+--- a/src/operations/execute_operation.ts
++++ b/src/operations/execute_operation.ts
+@@ -71,6 +71,10 @@
+     throw new MongoRuntimeError('This method requires a valid operation instance');
+   }
+ 
++  if (operation.options.signal == null && operation.session?.signal != null) {
++    operation.options = { ...operation.options, signal: operation.session.signal };
++  }
++
+   const topology =
+     client.topology == null
+       ? await abortable(autoConnect(client), operation.options)
+diff --git a/lib/operations/execute_operation.js b/lib/operations/execute_operation.js
+--- a/lib/operations/execute_operation.js
++++ b/lib/operations/execute_operation.js
+@@ -42,6 +42,10 @@
+         // TODO(NODE-3483): Extend MongoRuntimeError
+         throw new error_1.MongoRuntimeError('This method requires a valid operation instance');
+     }
++    if (operation.options.signal == null && operation.session?.signal != null) {
++      operation.options = { ...operation.options, signal: operation.session.signal };
++    }
++
+     const topology = client.topology == null
+         ? await (0, utils_1.abortable)(autoConnect(client), operation.options)
+         : client.topology;
+diff --git a/src/operations/operation.ts b/src/operations/operation.ts
+--- a/src/operations/operation.ts
++++ b/src/operations/operation.ts
+@@ -24,7 +24,7 @@
+ export type Hint = string | Document;
+ 
+ /** @public */
+-export interface OperationOptions extends BSONSerializeOptions {
++export interface OperationOptions extends BSONSerializeOptions, Abortable {
+   /** Specify ClientSession for this command */
+   session?: ClientSession;
+   willRetryWrite?: boolean;
+diff --git a/src/sessions.ts b/src/sessions.ts
+--- a/src/sessions.ts
++++ b/src/sessions.ts
+@@ -24,7 +24,7 @@
+   MongoWriteConcernError
+ } from './error';
+ import type { MongoClient, MongoOptions } from './mongo_client';
+-import { TypedEventEmitter } from './mongo_types';
++import { TypedEventEmitter, type Abortable } from './mongo_types';
+ import { executeOperation } from './operations/execute_operation';
+ import { RunCommandOperation } from './operations/run_command';
+ import { ReadConcernLevel } from './read_concern';
+@@ -51,7 +51,7 @@
+ import { WriteConcern, type WriteConcernOptions, type WriteConcernSettings } from './write_concern';
+ 
+ /** @public */
+-export interface ClientSessionOptions {
++export interface ClientSessionOptions extends Abortable {
+   /** Whether causal consistency should be enabled on this session */
+   causalConsistency?: boolean;
+   /** Whether all read operations should be read from the same snapshot for this session (NOTE: not compatible with `causalConsistency=true`) */
+@@ -112,6 +112,7 @@
+   client: MongoClient;
+   /** @internal */
+   sessionPool: ServerSessionPool;
++  readonly signal?: AbortSignal;
+   hasEnded: boolean;
+   clientOptions: MongoOptions;
+   supports: { causalConsistency: boolean };
+@@ -176,6 +177,7 @@
+     }
+ 
+     options = options ?? {};
++    Object.defineProperty(this, 'signal', { value: options.signal });
+ 
+     this.snapshotEnabled = options.snapshot === true;
+     if (options.causalConsistency === true && this.snapshotEnabled) {
+@@ -556,10 +558,10 @@
+    *
+    * @param options - Optional options, can be used to override `defaultTimeoutMS`.
+    */
+-  async abortTransaction(options?: { timeoutMS?: number }): Promise<void>;
+-  /** @internal */
+-  async abortTransaction(options?: { timeoutMS?: number; throwTimeout?: true }): Promise<void>;
+-  async abortTransaction(options?: { timeoutMS?: number; throwTimeout?: true }): Promise<void> {
++  async abortTransaction(options?: { signal?: AbortSignal; timeoutMS?: number }): Promise<void>;
++  /** @internal */
++  async abortTransaction(options?: { signal?: AbortSignal; timeoutMS?: number; throwTimeout?: true }): Promise<void>;
++  async abortTransaction(options?: { signal?: AbortSignal; timeoutMS?: number; throwTimeout?: true }): Promise<void> {
+     if (this.transaction.state === TxnState.NO_TRANSACTION) {
+       throw new MongoTransactionError('No transaction started');
+     }
+@@ -601,7 +603,8 @@
+     const operation = new RunCommandOperation(new MongoDBNamespace('admin'), command, {
+       session: this,
+       readPreference: ReadPreference.primary,
+-      bypassPinningCheck: true
++      bypassPinningCheck: true,
++      signal: options?.signal
+     });
+ 
+     try {
+diff --git a/lib/sessions.js b/lib/sessions.js
+--- a/lib/sessions.js
++++ b/lib/sessions.js
+@@ -47,6 +47,7 @@
+             throw new error_1.MongoRuntimeError('ClientSession requires a ServerSessionPool');
+         }
+         options = options ?? {};
++        Object.defineProperty(this, 'signal', { value: options.signal });
+         this.snapshotEnabled = options.snapshot === true;
+         if (options.causalConsistency === true && this.snapshotEnabled) {
+             throw new error_1.MongoInvalidArgumentError('Properties "causalConsistency" and "snapshot" are mutually exclusive');
+@@ -384,7 +385,8 @@
+         const operation = new run_command_1.RunCommandOperation(new utils_1.MongoDBNamespace('admin'), command, {
+             session: this,
+             readPreference: read_preference_1.ReadPreference.primary,
+-            bypassPinningCheck: true
++            bypassPinningCheck: true,
++            signal: options?.signal
+         });
+         try {
+             await (0, execute_operation_1.executeOperation)(this.client, operation);
+diff --git a/mongodb.d.ts b/mongodb.d.ts
+--- a/mongodb.d.ts
++++ b/mongodb.d.ts
+@@ -2271,6 +2271,7 @@
+ export declare class ClientSession extends TypedEventEmitter<ClientSessionEvents> implements AsyncDisposable {
+     /* Excluded from this release type: client */
+     /* Excluded from this release type: sessionPool */
++    readonly signal?: AbortSignal;
+     hasEnded: boolean;
+     clientOptions: MongoOptions;
+     supports: {
+@@ -2370,6 +2371,7 @@
+      * @param options - Optional options, can be used to override `defaultTimeoutMS`.
+      */
+     abortTransaction(options?: {
++        signal?: AbortSignal;
+         timeoutMS?: number;
+     }): Promise<void>;
+     /* Excluded from this release type: abortTransaction */
+@@ -2427,7 +2429,7 @@
+ };
+ 
+ /** @public */
+-export declare interface ClientSessionOptions {
++export declare interface ClientSessionOptions extends Abortable {
+     /** Whether causal consistency should be enabled on this session */
+     causalConsistency?: boolean;
+     /** Whether all read operations should be read from the same snapshot for this session (NOTE: not compatible with `causalConsistency=true`) */
+@@ -7499,7 +7501,7 @@
+ /* Excluded from this release type: OpCompressesRequestOptions */
+ 
+ /** @public */
+-export declare interface OperationOptions extends BSONSerializeOptions {
++export declare interface OperationOptions extends BSONSerializeOptions, Abortable {
+     /** Specify ClientSession for this command */
+     session?: ClientSession;
+     willRetryWrite?: boolean;

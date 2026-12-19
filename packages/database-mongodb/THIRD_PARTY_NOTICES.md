@@ -757,3 +757,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
+
+## MongoDB 7.9.0 scoped cancellation compatibility
+
+The compatibility diff declares the existing command AbortSignal input and
+lets explicit sessions supply a default signal to their operations. Rollback
+can use an independent cleanup signal after the operation is cancelled.
+The diff preserves the upstream CSOT removal, security corrections, native
+wire encoding, pool ownership and transaction state transitions. The framework
+uses this reviewed typed surface without accessing driver connection internals.

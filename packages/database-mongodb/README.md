@@ -1,6 +1,6 @@
 # @arkenivajs/database-mongodb
 
-Optional document support using the actual **mongodb 7.7.0** driver. Importing the
+Optional document support using the actual **mongodb 7.9.0** driver. Importing the
 module and creating the application open no socket. Startup captures one explicit
 MongoDB definition, authenticates and performs a scoped keys-only readiness read
 before activating `app.mongo`. Operations use native MongoDB expressions.
@@ -116,7 +116,7 @@ failures retain unknown effects even for duplicate-key errors.
 Arbitrary callback JavaScript cannot be forcibly terminated. A public deadline
 returns promptly while the callback remains owned and observed. A callback
 that settles after cancellation is rolled back and cannot start a late commit.
-Native session cleanup uses its own 5-second CSOT budget; idempotent native
+Native rollback cleanup uses its own independent 5-second cancellation signal; idempotent native
 rollback cleanup may make the driver's single documented cleanup retry.
 Rollback acknowledgment and session completion are checked independently,
 including errors the driver normally suppresses. Cleanup failures remain
@@ -129,9 +129,12 @@ default is 15 seconds, readiness 5 seconds and connection shutdown 20 seconds.
 The native pool has minimum 0, maximum 8 and at most 2 simultaneous connection
 creations, with 5-second connection/server-selection/wait-queue budgets.
 Admission is independently limited to 128 portable attempts and 8 transaction
-sessions. Read cursors use the driver's supported AbortSignal; write/commit
-APIs use native CSOT. Logical write cancellation does not prove physical
-cancellation: admission remains held until the submitted native work settles.
+sessions. Cursors, writes and session commands use owned AbortSignals through
+the reviewed MongoDB 7.9.0 compatibility diff. It declares the existing command
+signal surface and supplies a session default, without restoring upstream's
+disabled CSOT implementation. Logical write cancellation does not prove that
+a submitted mutation was rolled back: admission remains held until actual
+native settlement and unacknowledged writes retain an unknown outcome.
 
 Drain stops admission, cancels owned scopes and waits for cooperative native
 work, cursors and sessions before closing the actual MongoClient. It still
@@ -169,9 +172,13 @@ Coverage requires at least 95% of lines and branches.
 Run the [executable customer consumer](../../examples/mongodb/README.md) for an
 application-level BSON/DTO and native-session transaction example.
 
-| Driver        | Server                                           | Node                        | Platform                            | Verified date |
-| ------------- | ------------------------------------------------ | --------------------------- | ----------------------------------- | ------------- |
-| mongodb 7.7.0 | MongoDB 9.0.4, one-member replica set, TLS/SCRAM | 22.23.4 / 24.22.1 / 26.12.1 | Linux x64; Ubuntu 24.04 QEMU server | 2026-10-25    |
+| Driver                                               | Server                                            | Node                        | Platform                                        | Verified date |
+| ---------------------------------------------------- | ------------------------------------------------- | --------------------------- | ----------------------------------------------- | ------------- |
+| mongodb 7.7.0                                        | MongoDB 9.0.4, one-member replica set, TLS/SCRAM  | 22.23.4 / 24.22.1 / 26.12.1 | Linux x64; Ubuntu 24.04 QEMU server             | 2026-10-25    |
+| mongodb 7.9.0 with scoped cancellation compatibility | MongoDB 9.0.4, one-member replica sets, TLS/SCRAM | 22.23.4 / 24.22.3 / 26.12.1 | Linux x64 clients; one 2-vCPU/2-GiB QEMU server | 2026-12-19    |
+
+The December entry covers functional, failure and lifecycle regressions. It
+does not establish calibrated performance results for the upgraded driver.
 
 SRV discovery, multi-member failover, sharded clusters and alternate authentication profiles
 are outside this live compatibility claim. Server containers are separate test

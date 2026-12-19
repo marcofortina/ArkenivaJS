@@ -16,7 +16,7 @@
     "@arkenivajs/security": "workspace:*",
     "@arkenivajs/realtime": "workspace:*",
     "jose": "6.2.13",
-    "ws": "8.22.0"
+    "ws": "8.23.0"
   },
   "devDependencies": {
     "@types/ws": "8.18.2"

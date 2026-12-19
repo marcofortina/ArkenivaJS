@@ -57,7 +57,7 @@
     "jose": "6.2.13",
     "pg": "8.23.1",
     "@types/pg": "8.23.1",
-    "ws": "8.22.0",
+    "ws": "8.23.0",
     "@types/ws": "8.18.2",
     "@arkenivajs/realtime": "workspace:*",
     "@arkenivajs/messaging": "workspace:*"

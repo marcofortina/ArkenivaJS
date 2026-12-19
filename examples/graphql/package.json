@@ -20,7 +20,7 @@
     "@arkenivajs/messaging": "workspace:*",
     "@types/ws": "8.18.2",
     "jose": "6.2.13",
-    "ws": "8.22.0"
+    "ws": "8.23.0"
   },
   "license": "AGPL-3.0-or-later"
 }

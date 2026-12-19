@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- Update WebSocket transport dependencies and the reviewed matcher closure to upstream security fixes without changing public GraphQL contracts.
+
 - Replace the local minimatch 10.2.6 security backport with official fixed 11.0.5 for five development-tool consumers, adapting TypeDoc partial directory matching to its public API.
 - Refresh Mercurius's optional static dependency closure to maintained releases that include the glob traversal cancellation fix.
 - Validate subscription iterator completion flags and report incomplete source retirement without claiming successful cleanup.

@@ -4,3 +4,5 @@
 # Unified patch context preserves upstream whitespace-only lines verbatim.
 packages/realtime/compat/fastify-sse-bounded-output.diff whitespace=-blank-at-eol
 packages/security-scim/compat/scimmy-replacement-and-empty-page.diff whitespace=-blank-at-eol
+packages/messaging-kafka/compat/node-pre-gyp-tar8.diff whitespace=-blank-at-eol
+packages/database-mongodb/compat/mongodb-scoped-abort.diff whitespace=-blank-at-eol

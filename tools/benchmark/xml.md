@@ -9,7 +9,7 @@ Build the workspace and choose a fresh absolute external report directory:
 pnpm --filter @arkenivajs/benchmark-foundation xml --verify /private/xml-verification
 ```
 
-Four isolated profiles compare native fast-xml-parser 5.11.2 and saxes 6.0.0 with
+Four isolated profiles compare native fast-xml-parser 5.12.1 and saxes 6.0.0 with
 actual public XML and standard/detailed SDK instrumentation. Three self-contained
 documents exercise mixed-content order, Unicode/entities, leading-zero string
 attributes, namespaces, CDATA and comments. Expected trees are checked explicitly;

@@ -109,7 +109,7 @@ try {
       privacyField: 'inputOccurrences',
       worker: new URL('./mongodb-worker.mjs', import.meta.url),
       inputs: {
-        nativeBackend: 'mongodb@7.7.0',
+        nativeBackend: 'mongodb@7.9.0',
         operations: [
           'findOne',
           'findMany',

@@ -151,7 +151,7 @@ export class MongoConnection implements DocumentProvider {
             const db = this.transport.client.db(this.configuration.database);
             const hello: Document = await db.command(
               { hello: 1 },
-              { timeoutMS: mongoNativeBudget(scope) },
+              { timeoutMS: mongoNativeBudget(scope), signal: scope.signal },
             );
             this.transactional = typeof hello.setName === 'string' || hello.msg === 'isdbgrid';
             await this.probe(scope);
@@ -332,7 +332,7 @@ export class MongoConnection implements DocumentProvider {
         if (failure) throw failure;
         throw mongoError(cause, scope);
       } finally {
-        // Non-abortable native writes retain admission until settlement, even after their caller has stopped waiting.
+        // Native work retains admission until actual settlement, even after its caller stops waiting.
         if (!began || settled) this.attempts.delete(token);
       }
     })();
@@ -476,7 +476,10 @@ export class MongoConnection implements DocumentProvider {
     const collection = this.collection(name),
       captured = mongoDocument(document);
     return this.run('insertOne', true, input, async (scope) => {
-      const result = await collection.insertOne(captured, { timeoutMS: mongoNativeBudget(scope) });
+      const result = await collection.insertOne(captured, {
+        timeoutMS: mongoNativeBudget(scope),
+        signal: scope.signal,
+      });
       if (result.acknowledged !== true)
         throw new KitError({
           code: 'EK_DOCUMENT_OPERATION',
@@ -500,6 +503,7 @@ export class MongoConnection implements DocumentProvider {
     return this.run('updateOne', true, input, async (scope) => {
       const result = await collection.updateOne(captured, changes, {
         timeoutMS: mongoNativeBudget(scope),
+        signal: scope.signal,
       });
       if (result.acknowledged !== true)
         throw new KitError({
@@ -529,7 +533,10 @@ export class MongoConnection implements DocumentProvider {
     const collection = this.collection(name),
       captured = mongoDocument(filter);
     return this.run('deleteOne', true, input, async (scope) => {
-      const result = await collection.deleteOne(captured, { timeoutMS: mongoNativeBudget(scope) });
+      const result = await collection.deleteOne(captured, {
+        timeoutMS: mongoNativeBudget(scope),
+        signal: scope.signal,
+      });
       if (result.acknowledged !== true)
         throw new KitError({
           code: 'EK_DOCUMENT_OPERATION',
@@ -607,6 +614,7 @@ export class MongoConnection implements DocumentProvider {
         });
       const session = this.transport.client.startSession({
         defaultTimeoutMS: mongoNativeBudget(scope),
+        signal: scope.signal,
       });
       this.sessions.add(session);
       scope.session = session;
@@ -648,9 +656,12 @@ export class MongoConnection implements DocumentProvider {
       if (!scope.commitSubmitted && !scope.acknowledged) {
         try {
           if (session.inTransaction())
-            // Await native CSOT settlement before ending the same session; two competing timers can overlap aborts.
+            // A fresh rollback signal remains usable after the operation's own deadline expires.
             await this.transport.run(scope, () =>
-              session.abortTransaction({ timeoutMS: MONGODB_LIMITS.cleanupMs }),
+              session.abortTransaction({
+                timeoutMS: MONGODB_LIMITS.cleanupMs,
+                signal: AbortSignal.timeout(MONGODB_LIMITS.cleanupMs),
+              }),
             );
           if (scope.transactionUsed && !scope.abortAcknowledged)
             throw new Error('MongoDB transaction rollback was not acknowledged');

@@ -34,7 +34,7 @@ IDE startup reads only its fixed local build directory. The manifest is limited 
 
 The declaration-only Monaco compatibility correction uses its public `KeyCode`, `KeyMod`, `Uri` and `Range` types while preserving the upstream SSR-safe JavaScript imports. The selected stable React compiler runtime has a byte-identical JavaScript artifact to the replaced prerelease helper. Core and REST imports never initialize React or the IDE.
 
-The workspace uses the official fixed minimatch 11.0.5 release for the five
+The workspace uses the official fixed minimatch 11.0.10 release for the five
 transitive development-tool consumers and retires its local 10.2.6 backport.
 A narrow TypeDoc 0.28.20 compatibility correction uses the public version 11
 `match` method for partial directory matching, preserving exclusion, negation

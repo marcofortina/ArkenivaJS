@@ -49,7 +49,7 @@ try {
       privacyField: 'inputOccurrences',
       worker: new URL('./xml-worker.mjs', import.meta.url),
       inputs: {
-        nativeBackend: 'fast-xml-parser@5.11.2 and saxes@6.0.0',
+        nativeBackend: 'fast-xml-parser@5.12.1 and saxes@6.0.0',
         operations: ['parse', 'stringify'],
         documentsPerProfile: 3,
         namespaceMode: 'preserve',

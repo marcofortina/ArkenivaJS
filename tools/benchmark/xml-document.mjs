@@ -72,7 +72,7 @@ const report = await runPureComparison(
     worker: new URL('./xml-document-worker.mjs', import.meta.url),
     inputs: {
       operations: ['parse-ordered-document', 'stringify-ordered-document'],
-      nativeBackend: 'fast-xml-parser5.11.2 and saxes6.0.0',
+      nativeBackend: 'fast-xml-parser5.12.1 and saxes6.0.0',
       inputBytes: Buffer.byteLength(fixture.source),
       inputSha256: createHash('sha256').update(fixture.source).digest('hex'),
       samplesPerOperation: measured ? 100 : null,

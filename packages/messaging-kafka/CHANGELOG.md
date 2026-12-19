@@ -5,6 +5,8 @@
 
 ## 0.1.0
 
+- Update the installer archive dependency to tar 8 and adapt package/extraction promises while retaining the existing native binding and source-build policy.
+
 - Anchor compatibility additions so explicit pnpm rebuilds preserve the reviewed native source without duplicate declarations or initialization.
 - Require native compatibility format 3 and an actual private zlib 1.4 version before secret, certificate or network access.
 - Isolate the private gzip implementation with upstream symbol prefixing and hidden visibility; reject older or accessor-based metadata.
