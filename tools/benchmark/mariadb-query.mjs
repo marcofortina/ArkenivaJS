@@ -30,6 +30,7 @@ const url = mariadbQueryConnection(fixture);
 if (checkedWindow) fixture.checkedWindow = true;
 await runPureComparison(
   {
+    observeCoordinatorResources: checkedWindow || args[0] === '--smoke',
     sustainedOperations: mariadbQueryWindowOperations,
     ...(checkedWindow
       ? {

@@ -54,3 +54,18 @@ UTF8/UTC/sql_mode, prepared statement close, bigint and wrong-SAN controls are
 unchanged. Whole supervised worker retirement is required. Server resources,
 transactions, writes, all-driver policy parity, calibrated budgets, five
 repetitions and one-hour soak remain separate acceptance work.
+
+## Separate coordinator observations
+
+Timed smoke and checked windows also record `coordinatorResource` for each
+profile. CPU, sampled RSS and heap, event-loop utilization and delay, and GC
+cover the coordinator profile lifecycle, including collector work and observer
+overhead. Verification reports retain their existing untimed shape.
+
+This scope excludes supervised workers, native child processes, the Python
+process-tree observer and external database servers. Keep these observations
+separate from worker and process-tree measurements; do not sum overlapping
+scopes, interpret sampled memory as an exhaustive peak, or attribute shared
+coordinator costs to individual tenants. Database-server resources remain
+unmeasured. These functional probes do not establish calibrated budgets,
+five paired repetitions or one-hour soak acceptance.

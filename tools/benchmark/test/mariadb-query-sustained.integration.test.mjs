@@ -9,6 +9,7 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
 
 for (const [component, operation] of [['mariadb-query', 'queryOne']]) {
@@ -108,6 +109,7 @@ for (const [component, operation] of [['mariadb-query', 'queryOne']]) {
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           const result = profile.completion;
           assert.equal(result.checkedBoundQueries, 15);
           assert.equal(result.nativePoolDrained, true);
