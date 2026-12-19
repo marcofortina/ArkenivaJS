@@ -35,7 +35,8 @@ def main():
         raise SystemExit('XML conformance requires an explicitly owned VM or disposable CI runner and a non-root caller')
     if sys.argv[1:2] != ['--'] or len(sys.argv) < 3:
         raise SystemExit('Use run.py -- COMMAND [ARGUMENT ...]')
-    arguments = ['sudo', '-n', '/usr/bin/unshare', '--net', '--fork', '--', sys.executable,
+    arguments = ['sudo', '-n', '--preserve-env=ARKENIVA_TEST_REPORT_DIRECTORY',
+                 '/usr/bin/unshare', '--net', '--fork', '--', sys.executable,
                  str(Path(__file__).resolve()), '--isolated', str(os.getuid()), str(os.getgid()),
                  str(os.stat('/proc/self/ns/net').st_ino), os.environ['PATH'], *sys.argv[2:]]
     result = subprocess.run(arguments, check=False)
