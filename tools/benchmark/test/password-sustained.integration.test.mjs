@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 for (const [component, operation] of [['password', 'verifyCurrentPassword']]) {
   if (operation === 'verifyCurrentPassword')
@@ -104,11 +105,13 @@ for (const [component, operation] of [['password', 'verifyCurrentPassword']]) {
         assert.equal(report.releaseGate, false);
         assert.equal(report.collector.inputOccurrences, 0);
         assert.equal(report.records.length, 4);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         assert.doesNotMatch(encoded, /\$argon2id\$|127\.0\.0\.1/);
         assert.ok(report.collector.receivedBodies >= 2);
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           assert.equal(profile.verification.checkedHashes, 2);
           assert.equal(profile.verification.checkedVerifications, 3);
           assert.equal(profile.verification.independentSaltVerified, true);

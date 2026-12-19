@@ -48,13 +48,31 @@ overridden. Parent native Argon2 independently checks the original current PHC
 and rejects a wrong password after the measured workload.
 
 Worker CPU includes native KDF threads. Parent provider/SQL-client and PostgreSQL
-server CPU/RSS remain explicitly unknown and excluded. These observations do not
+server CPU/RSS are excluded from worker observations. These observations do not
 establish native/public admission-policy or complete resource parity. Actual
 standard/detailed SDK exports must contain no plaintext, PHCs, database
 credentials or bridge authorization. All reports retain `releaseGate: false`.
 Production KDF calibration, controlled saturation, full process memory and
 equivalent end-to-end performance measurement remain separate release work;
 no repeated campaign or one-hour soak is claimed.
+
+Timed smoke and checked windows additionally retain `coordinatorResource` for
+each profile. This aggregate process window includes the loopback telemetry
+collector and the coordinator-hosted provider bridge and PostgreSQL client while
+the worker is active. It excludes the worker, native descendants, Python and the
+PostgreSQL server. Fixture and current-PHC construction, final cross-profile
+quota/readback checks and provider cleanup are outside the coordinator window.
+CPU, 50 ms sampled RSS/heap, event-loop utilization/delay and GC retain their
+process scope; short memory peaks may be missed. Do not combine RSS scopes or
+attribute the aggregate to individual operations or tenants.
+
+Standalone provider and PostgreSQL-server resource costs remain unknown; the
+coordinator aggregate cannot separate bridge work from collector and observer
+work. The existing durable receipt fields for provider/server resources remain
+`null`. `--verify` retains its original nonmeasured shape without coordinator
+observations. `ARKENIVA_PASSWORD_SMOKE_TEST_DIRECTORY` may select a fresh private
+absolute external directory to retain actual smoke and verification reports;
+failed assertions still fail the test and cannot create verified results.
 
 ## Checked fixed-offer current-password verification
 

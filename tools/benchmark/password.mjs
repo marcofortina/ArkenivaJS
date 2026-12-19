@@ -32,6 +32,7 @@ try {
   const report = await runPureComparison(
     {
       scenarioId: 'password-native-functional-comparison',
+      observeCoordinatorResources: checkedWindow || args[0] === '--smoke',
       sustainedOperations: passwordWindowOperations,
       ...(checkedWindow
         ? {
