@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 for (const [component, operation] of [['sql-query', 'queryOne']]) {
   if (operation === 'queryOne')
@@ -102,12 +103,14 @@ for (const [component, operation] of [['sql-query', 'queryOne']]) {
         assert.equal(report.measured, false);
         assert.equal(report.releaseGate, false);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         assert.equal(report.records.length, 4);
         assert.doesNotMatch(encoded, /owned-sql-private-value|9007199254740993|127\.0\.0\.1/);
         assert.ok(report.collector.receivedBodies >= 2);
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           const result = profile.completion;
           assert.equal(result.checkedBoundQueries, 15);
           assert.equal(result.nativePoolDrained, true);

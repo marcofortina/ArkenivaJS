@@ -3,6 +3,21 @@
 
 # Actual PostgreSQL query comparison
 
+Timed smoke and checked windows also retain a separate `coordinatorResource`
+for every profile. This aggregate includes the collector, orchestration and
+observer overhead from before worker launch through physical worker retirement
+and any supervised lifecycle checkpointing. It excludes child processes, the
+Python supervisor, PostgreSQL, comparison completion checks and final report
+writing. Worker and process-tree resource fields retain their scopes;
+verification reports retain their original shape without coordinator fields.
+
+Coordinator observations report CPU seconds, interval-sampled RSS/heap bytes,
+event-loop utilization/delay and in-window GC. Resource boundaries freeze
+before bounded GC delivery draining; absent delay samples remain null. Sampled
+memory can miss brief peaks. Do not combine RSS scopes or treat whole-profile
+observations as query, tenant or measured worker-window costs. PostgreSQL
+server resource costs remain unknown.
+
 Build the workspace, load the owned disposable TLS fixture environment and choose
 a fresh absolute external report directory:
 

@@ -43,6 +43,7 @@ await runPureComparison(
         }
       : {}),
     scenarioId: 'sql-native-postgres-query-comparison',
+    observeCoordinatorResources: checkedWindow || args[0] === '--smoke',
     fixture,
     privacyValues: [
       ...Object.values(fixture).filter((value) => typeof value === 'string'),
