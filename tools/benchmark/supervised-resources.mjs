@@ -30,9 +30,9 @@ async function captureTrust(file) {
   if (typeof file !== 'string' || !isAbsolute(file)) throw failure('ERR_BENCHMARK_POLICY');
   let directory, handle;
   try {
+    handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const initial = await fs.lstat(file, { bigint: true });
     if (!initial.isFile() || initial.size < 1n || initial.size > 65536n) throw new Error();
-    handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const before = await handle.stat({ bigint: true });
     if (!before.isFile() || before.size < 1n || before.size > 65536n) throw new Error();
     for (const key of ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'])

@@ -50,16 +50,16 @@ export function createPureWorkerFailureCheckpoint() {
       const root = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
       assert.ok(directory !== root && !directory.startsWith(root + sep));
       assert.equal(realpathSync(directory), directory);
-      const before = lstatSync(directory);
-      assert.ok(before.isDirectory() && !before.isSymbolicLink());
-      assert.equal(before.uid, process.getuid());
-      assert.equal(before.mode & 0o077, 0);
       let held;
       try {
         held = openSync(
           directory,
           constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
         );
+        const before = lstatSync(directory);
+        assert.ok(before.isDirectory() && !before.isSymbolicLink());
+        assert.equal(before.uid, process.getuid());
+        assert.equal(before.mode & 0o077, 0);
         const after = fstatSync(held);
         assert.ok(after.isDirectory());
         for (const key of ['dev', 'ino', 'uid', 'mode']) assert.equal(after[key], before[key]);

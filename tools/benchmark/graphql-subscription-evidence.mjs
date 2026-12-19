@@ -95,13 +95,13 @@ const owned = (info) =>
 export async function captureSubscriptionArtifact(directory, name, maximumBytes) {
   assert.match(name, /^(?:otlp\.jsonl|(?:BASELINE|FRAMEWORK|STANDARD|DETAILED)-delivery\.jsonl)$/);
   assert.ok(Number.isSafeInteger(maximumBytes) && maximumBytes >= 0 && maximumBytes <= 34603008);
-  const path = join(directory, name),
-    initial = await lstat(path, { bigint: true });
-  assert.ok(owned(initial) && initial.size <= BigInt(maximumBytes));
+  const path = join(directory, name);
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK),
     hash = createHash('sha256');
   let bytes = 0;
   try {
+    const initial = await lstat(path, { bigint: true });
+    assert.ok(owned(initial) && initial.size <= BigInt(maximumBytes));
     assert.ok(same(initial, await file.stat({ bigint: true })));
     for await (const chunk of file.createReadStream({ autoClose: false, highWaterMark: 16384 })) {
       bytes += chunk.length;
@@ -176,9 +176,7 @@ export async function captureSubscriptionUsage(directory, destination) {
     }
   };
   for (const name of ordered) {
-    const path = join(directory, name),
-      initial = await lstat(path, { bigint: true });
-    assert.ok(owned(initial) && initial.size <= 11141120n);
+    const path = join(directory, name);
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     let copy;
     const digest = createHash('sha256'),
@@ -187,6 +185,8 @@ export async function captureSubscriptionUsage(directory, destination) {
     let memberBytes = 0,
       tail = '';
     try {
+      const initial = await lstat(path, { bigint: true });
+      assert.ok(owned(initial) && initial.size <= 11141120n);
       const before = await file.stat({ bigint: true });
       assert.ok(owned(before) && same(initial, before));
       if (destination)

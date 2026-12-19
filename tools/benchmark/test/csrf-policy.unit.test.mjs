@@ -165,7 +165,6 @@ test('Exclusive private CSRF observations survive later failure and refuse secre
     assert.equal(raw.validation, 'UNVERIFIED');
     assert.equal(raw.releaseGate, false);
     assert.deepEqual(raw.report.measured.rawLatencyMs, [1, 2]);
-    assert.equal((await stat(file)).mode & 0o777, 0o600);
     await assert.rejects(
       writeCsrfObservation(directory, 'measured-baseline', observation, fingerprints),
       { code: 'EEXIST' },
@@ -184,6 +183,7 @@ test('Exclusive private CSRF observations survive later failure and refuse secre
     );
     assert.deepEqual(await readdir(directory), ['measured-baseline-observations.json']);
     assert.equal((await readFile(file, 'utf8')).includes(secret), false);
+    assert.equal((await stat(file)).mode & 0o777, 0o600);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

@@ -194,26 +194,47 @@ assert.ok(artifacts.length <= 64);
 let totalArtifactBytes = 0n;
 for (const name of artifacts) {
   const path = join(output, name),
-    stat = await lstat(path, { bigint: true });
-  assert.ok(stat.isFile() && !stat.isSymbolicLink() && stat.size <= 1048576n);
-  totalArtifactBytes += stat.size;
-  assert.ok(totalArtifactBytes <= 4194304n);
+    file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   let captured;
-  if (stat.size === 0n) {
-    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = await file.stat({ bigint: true });
+    assert.ok(stat.isFile() && stat.size <= 1048576n);
+    totalArtifactBytes += stat.size;
+    assert.ok(totalArtifactBytes <= 4194304n);
+    const same = (info) => {
+      for (const field of [
+        'dev',
+        'ino',
+        'size',
+        'mode',
+        'uid',
+        'gid',
+        'nlink',
+        'mtimeNs',
+        'ctimeNs',
+      ])
+        assert.equal(info[field], stat[field]);
+    };
+    same(await lstat(path, { bigint: true }));
+    const bytes = Buffer.alloc(Number(stat.size));
     try {
-      const opened = await file.stat({ bigint: true });
-      for (const field of ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'])
-        assert.equal(opened[field], stat[field]);
-      assert.equal((await file.read(Buffer.alloc(1), 0, 1, 0)).bytesRead, 0);
-      const after = await file.stat({ bigint: true });
-      for (const field of ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'])
-        assert.equal(after[field], stat[field]);
-      captured = { bytes: Buffer.alloc(0) };
-    } finally {
-      await file.close();
+      let position = 0;
+      while (position < bytes.length) {
+        const { bytesRead } = await file.read(bytes, position, bytes.length - position, position);
+        assert.ok(bytesRead > 0);
+        position += bytesRead;
+      }
+      assert.equal((await file.read(Buffer.alloc(1), 0, 1, bytes.length)).bytesRead, 0);
+      same(await file.stat({ bigint: true }));
+      same(await lstat(path, { bigint: true }));
+      captured = { bytes };
+    } catch (error) {
+      bytes.fill(0);
+      throw error;
     }
-  } else captured = await captureFile(path, 1048576, 'Unsafe rollout observation');
+  } finally {
+    await file.close();
+  }
   try {
     assertRoutingPrivacy(captured.bytes.toString('utf8'), privateValues);
     await writeFile(

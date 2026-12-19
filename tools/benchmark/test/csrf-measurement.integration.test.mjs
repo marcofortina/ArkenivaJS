@@ -37,8 +37,8 @@ test(
         if (['STANDARD', 'DETAILED'].includes(row.mode)) assert.equal(row.rejectedExports, 7);
         else assert.equal(row.collectorBytes, 0);
         const file = join(output, 'measured-' + row.mode.toLowerCase() + '-observations.json');
-        assert.equal((await stat(file)).mode & 0o777, 0o600);
         const raw = JSON.parse(await readFile(file, 'utf8'));
+        assert.equal((await stat(file)).mode & 0o777, 0o600);
         assert.equal(raw.validation, 'UNVERIFIED');
         assert.equal(raw.releaseGate, false);
         assert.equal(raw.report.measured.completed, 2);

@@ -130,15 +130,11 @@ export async function readUpstreamUsage(directory, fixture) {
     ...suffixes.reverse().map((index) => 'usage.jsonl.' + index),
     'usage.jsonl',
   ]) {
-    const file = join(directory, name),
-      initial = await lstat(file, { bigint: true });
-    assert.ok(
-      initial.isFile() &&
-        initial.uid === BigInt(process.getuid()) &&
-        initial.nlink === 1n &&
-        (initial.mode & 0o077n) === 0n,
-    );
-    const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW),
+    const file = join(directory, name);
+    const handle = await open(
+        file,
+        constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+      ),
       digest = createHash('sha256');
     let bytes = 0,
       rows = 0,
@@ -166,6 +162,13 @@ export async function readUpstreamUsage(directory, fixture) {
       }
     };
     try {
+      const initial = await lstat(file, { bigint: true });
+      assert.ok(
+        initial.isFile() &&
+          initial.uid === BigInt(process.getuid()) &&
+          initial.nlink === 1n &&
+          (initial.mode & 0o077n) === 0n,
+      );
       const held = await handle.stat({ bigint: true });
       for (const key of ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'])
         assert.equal(held[key], initial[key]);

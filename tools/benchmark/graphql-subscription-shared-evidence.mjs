@@ -33,33 +33,32 @@ export async function captureSharedArtifacts(directory, metadata, privateValues)
       );
       const path = join(parent, name),
         artifact = relative + name,
-        initial = await lstat(path, { bigint: true });
-      if (initial.isDirectory()) {
-        await walk(path, artifact + '/', depth + 1);
-        continue;
-      }
-      assert.ok(
-        initial.isFile() &&
-          initial.nlink === 1n &&
-          (initial.mode & 0o077n) === 0n &&
-          (!process.getuid || initial.uid === BigInt(process.getuid())) &&
-          initial.size <= 33554432n,
-      );
-      assert.ok(members.length < 256);
-      const file = await open(
-          path,
-          constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-        ),
+        file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK),
         hash = createHash('sha256');
       let bytes = 0,
         json = '';
       const privacy = sharedPrivacyScanner(privateValues);
-      const same = (info) =>
-        ['dev', 'ino', 'size', 'mode', 'uid', 'gid', 'nlink', 'mtimeNs', 'ctimeNs'].every(
-          (key) => info[key] === initial[key],
-        );
       try {
+        const initial = await lstat(path, { bigint: true });
+        const same = (info) =>
+          ['dev', 'ino', 'size', 'mode', 'uid', 'gid', 'nlink', 'mtimeNs', 'ctimeNs'].every(
+            (key) => info[key] === initial[key],
+          );
         assert.ok(same(await file.stat({ bigint: true })));
+        if (initial.isDirectory()) {
+          await walk(path, artifact + '/', depth + 1);
+          const after = await lstat(path, { bigint: true });
+          assert.ok(after.isDirectory() && after.dev === initial.dev && after.ino === initial.ino);
+          continue;
+        }
+        assert.ok(
+          initial.isFile() &&
+            initial.nlink === 1n &&
+            (initial.mode & 0o077n) === 0n &&
+            (!process.getuid || initial.uid === BigInt(process.getuid())) &&
+            initial.size <= 33554432n,
+        );
+        assert.ok(members.length < 256);
         for await (const chunk of file.createReadStream({
           autoClose: false,
           highWaterMark: 16384,

@@ -112,7 +112,6 @@ test('GraphQL raw observations preserve exact private bytes and refuse overflow,
     assert.equal(result.count, 2);
     assert.equal(result.bytes, bytes.length);
     assert.equal(result.sha256, createHash('sha256').update(bytes).digest('hex'));
-    assert.equal((await stat(path)).mode & 0o777, 0o600);
     assert.deepEqual(bytes.toString('utf8').trim().split('\n').map(JSON.parse), [
       row,
       { ...row, index: 1, tenantIndex: 1 },
@@ -122,6 +121,7 @@ test('GraphQL raw observations preserve exact private bytes and refuse overflow,
     await symlink(path, linked);
     await assert.rejects(createGraphqlRawWriter(linked));
     assert.deepEqual(await readFile(path), bytes);
+    assert.equal((await stat(path)).mode & 0o777, 0o600);
   } finally {
     try {
       if (writer) await writer.close();

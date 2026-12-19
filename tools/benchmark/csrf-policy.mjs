@@ -256,10 +256,10 @@ export async function writeCsrfObservation(directory, name, observation, private
 
 /** Operator metadata is bounded, whitelisted and hash-bound; it grants no runtime authority. */
 export async function readCsrfEnvironment(path) {
-  const initial = await lstat(path, { bigint: true });
-  assert.ok(initial.isFile() && initial.size > 0n && initial.size <= 16384n);
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
+    const initial = await lstat(path, { bigint: true });
+    assert.ok(initial.isFile() && initial.size > 0n && initial.size <= 16384n);
     const before = await handle.stat({ bigint: true });
     for (const field of ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'])
       assert.equal(initial[field], before[field]);

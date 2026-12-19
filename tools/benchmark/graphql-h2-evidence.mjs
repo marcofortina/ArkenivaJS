@@ -21,13 +21,13 @@ const owned = (item) =>
 export async function captureGraphqlH2Artifact(directory, name, maximumBytes) {
   assert.match(name, /^(?:(?:latency|wire|otlp)\.jsonl|usage\.jsonl(?:\.[1-9][0-9]{0,2})?)$/);
   assert.ok(Number.isSafeInteger(maximumBytes) && maximumBytes >= 0 && maximumBytes <= 67108864);
-  const path = join(directory, name),
-    initial = await lstat(path, { bigint: true });
-  assert.ok(owned(initial) && initial.size <= BigInt(maximumBytes));
+  const path = join(directory, name);
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK),
     hash = createHash('sha256');
   let bytes = 0;
   try {
+    const initial = await lstat(path, { bigint: true });
+    assert.ok(owned(initial) && initial.size <= BigInt(maximumBytes));
     assert.ok(same(initial, await file.stat({ bigint: true })));
     for await (const chunk of file.createReadStream({ autoClose: false, highWaterMark: 16384 })) {
       bytes += chunk.length;
@@ -101,9 +101,7 @@ export async function captureGraphqlH2Usage(directory, privateValues) {
     }
   };
   for (const name of order) {
-    const path = join(directory, name),
-      initial = await lstat(path, { bigint: true });
-    assert.ok(owned(initial) && initial.size <= 11141120n);
+    const path = join(directory, name);
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK),
       digest = createHash('sha256'),
       decoder = new TextDecoder('utf-8', { fatal: true });
@@ -111,6 +109,8 @@ export async function captureGraphqlH2Usage(directory, privateValues) {
       tail = '';
     const beforeRows = rows;
     try {
+      const initial = await lstat(path, { bigint: true });
+      assert.ok(owned(initial) && initial.size <= 11141120n);
       assert.ok(same(initial, await file.stat({ bigint: true })));
       for await (const chunk of file.createReadStream({ autoClose: false, highWaterMark: 16384 })) {
         bytes += chunk.length;
