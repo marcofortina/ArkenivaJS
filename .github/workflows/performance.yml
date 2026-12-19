@@ -96,10 +96,12 @@ jobs:
           ARKENIVA_WEBAUTHN_BROWSER_DISPOSABLE: '1'
           ARKENIVA_WEBAUTHN_BROWSER_URL: http://127.0.0.1:19222
           ARKENIVA_BENCHMARK_RUNNER: github-hosted-disposable-runner
-      - name: Verify bounded fixed-offer MFA with durable state and a native authenticator
+      - name: Verify fixed-offer MFA functional smoke at one offer per second
         id: mfa-offered
         env:
           ARKENIVA_MFA_OFFERED_DISPOSABLE: '1'
+          # This declared load is a functional probe on shared runners.
+          ARKENIVA_MFA_OFFERED_TEST_RATE: '1'
           ARKENIVA_MFA_OFFERED_TEST_DIRECTORY: ${{ runner.temp }}/mfa-offered-benchmark
           ARKENIVA_WEBAUTHN_BROWSER_DISPOSABLE: '1'
           ARKENIVA_WEBAUTHN_BROWSER_URL: http://127.0.0.1:19222

@@ -158,6 +158,17 @@ environment. An optional fresh absolute external
 `ARKENIVA_MFA_OFFERED_TEST_DIRECTORY` preserves private output after success
 or failure; otherwise its temporary output is removed.
 
+`ARKENIVA_MFA_OFFERED_TEST_RATE` explicitly selects the short integration
+probe's integer rate from 1 through 20, using the same strict CLI parser.
+Its default remains five. The manual GitHub workflow declares one offer per
+second for its shared-runner functional probe, retaining all four profiles,
+all three scenarios, two warmups and four steady slots per scenario/profile.
+Every slot, error, drop, provider, replay, privacy and export check still
+applies. This selection is fixed before execution; it never falls back from
+a rejected load or changes a saved result. A passing one-offer probe does
+not qualify a five-offer window or establish calibrated capacity. The
+single-scenario duration integration keeps its separate rate of two.
+
 ## Single-scenario fixed-offer duration trial
 
 ```sh

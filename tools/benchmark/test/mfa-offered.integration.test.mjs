@@ -9,11 +9,10 @@ import { mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { qualifyMfaOffers } from '../mfa-load-policy.mjs';
+import { mfaPlan, qualifyMfaOffers } from '../mfa-load-policy.mjs';
 
 const sustained = process.env.ARKENIVA_MFA_OFFERED_SUSTAINED === '1';
-const rate = sustained ? 2 : 5,
-  seconds = sustained ? 180 : 4;
+const seconds = sustained ? 180 : 4;
 const scenario = process.env.ARKENIVA_MFA_OFFERED_TEST_SCENARIO ?? 'totp.verify';
 
 test(
@@ -38,8 +37,15 @@ test(
     await assert.rejects(stat(output), { code: 'ENOENT' });
     try {
       const args = sustained
-        ? ['--offered-measure', '--rate', String(rate), '--scenario', scenario, '--output', output]
-        : ['--offered-smoke', '--rate', String(rate), '--output', output];
+        ? ['--offered-measure', '--rate', '2', '--scenario', scenario, '--output', output]
+        : [
+            '--offered-smoke',
+            '--rate',
+            process.env.ARKENIVA_MFA_OFFERED_TEST_RATE ?? '5',
+            '--output',
+            output,
+          ];
+      const { offeredRate: rate } = mfaPlan(args);
       await promisify(execFile)(
         process.execPath,
         [fileURLToPath(new URL('../mfa.mjs', import.meta.url)), ...args],
