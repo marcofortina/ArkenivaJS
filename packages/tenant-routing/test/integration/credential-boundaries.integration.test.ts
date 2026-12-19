@@ -10,6 +10,23 @@ import type { TenantUpstreamCredentials } from '../../dist/index.js';
 import { registryContentChecksum } from '../../dist/registry.js';
 import { fixture, registry, send, settings, tlsFiles } from '../http-fixture.js';
 
+// Match complete private timestamps; a public random request ID may contain 2099.
+const privateCredentialData =
+  /private-|Bearer|Digest|2099-02-30T00:00:00\.000Z|2099-01-01T00:00:00\.1234567890Z|127\.0\.0\.1|orders:read|api:\/\/partner/;
+
+test('Credential privacy checks distinguish private timestamps from public request IDs', () => {
+  const safeResponse = JSON.stringify({
+    error: {
+      code: 'EK_TROUTE_UPSTREAM',
+      message: 'Operation implementation unavailable',
+      requestId: '3b34dc24-34c8-4e05-97c1-2099338eebeb',
+    },
+  });
+  assert.doesNotMatch(safeResponse, privateCredentialData);
+  for (const value of ['2099-02-30T00:00:00.000Z', '2099-01-01T00:00:00.1234567890Z'])
+    assert.match(JSON.stringify({ error: { message: value } }), privateCredentialData);
+});
+
 test('Invalid credential data and expiry never reach a trusted HTTPS target or poison subsequent authorized work', async (t) => {
   const material = await tlsFiles();
   t.after(() => material.close());
@@ -127,10 +144,7 @@ test('Invalid credential data and expiry never reach a trusted HTTPS target or p
     assert.equal(denied.status, 503, denied.body);
     assert.equal((denied.json().error as { code: string }).code, 'EK_TROUTE_UPSTREAM');
     assert.equal(received.length, 0);
-    assert.doesNotMatch(
-      denied.body,
-      /private-|Bearer|Digest|2099|127\.0\.0\.1|orders:read|api:\/\/partner/,
-    );
+    assert.doesNotMatch(denied.body, privateCredentialData);
   }
   assert.equal(executableEffects, 0);
   returned = valid;
