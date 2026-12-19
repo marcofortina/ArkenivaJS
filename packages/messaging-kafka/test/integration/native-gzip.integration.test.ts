@@ -45,6 +45,7 @@ test(
       },
     };
     const marker = randomUUID(),
+      ownedTopic = 'owned-gzip-' + randomUUID(),
       group = 'owned-gzip-' + randomUUID(),
       client = new KafkaJS.Kafka({
         log_level: 0,
@@ -83,6 +84,7 @@ test(
       offsets: string[] = [],
       partitions: number[] = [],
       commitObservations: OffsetCommitObservation[] = [];
+    let topicCreated = false;
     let complete!: () => void, fail!: (cause: unknown) => void;
     const received = new Promise<void>((resolve, reject) => {
       complete = resolve;
@@ -97,7 +99,19 @@ test(
       await producer.connect();
       await consumer.connect();
       await admin.connect();
-      await consumer.subscribe({ topics: ['orders.created'] });
+      topicCreated = await admin.createTopics({
+        topics: [{ topic: ownedTopic, numPartitions: 1, replicationFactor: 1 }],
+        timeout: 5000,
+      });
+      assert.equal(topicCreated, true, 'The gzip fixture must create its own isolated topic');
+      // Start the checked batch at eight so its receipts cross the decimal boundary.
+      const padding = await producer.send({
+        topic: ownedTopic,
+        messages: Array.from({ length: 8 }, () => ({ value: Buffer.alloc(0) })),
+      });
+      assert.equal(padding.length, 1);
+      assert.equal(padding[0]!.baseOffset, '0');
+      await consumer.subscribe({ topics: [ownedTopic] });
       await consumer.run({
         partitionsConsumedConcurrently: 1,
         eachMessage: async ({ topic, partition, message }) => {
@@ -143,7 +157,7 @@ test(
         },
       });
       const receipts = await producer.send({
-        topic: 'orders.created',
+        topic: ownedTopic,
         messages: expected.map((value) => ({
           key: Buffer.from(marker),
           value,
@@ -154,15 +168,17 @@ test(
       });
       assert.equal(receipts.length, 1);
       assert.equal(receipts[0]!.errorCode, 0);
+      assert.equal(receipts[0]!.baseOffset, '8');
       assert.match(receipts[0]!.baseOffset!, /^(?:0|[1-9][0-9]*)$/);
       await received;
       assert.deepEqual(values, expected);
+      assert.deepEqual(offsets, ['8', '9', '10', '11', '12']);
       assert.ok(partitions.every((value) => value === receipts[0]!.partition));
       assert.equal(offsets[0], receipts[0]!.baseOffset);
       assert.ok(offsets.slice(1).every((value, index) => BigInt(value) > BigInt(offsets[index]!)));
       const committed = await admin.fetchOffsets({
         groupId: group,
-        topics: ['orders.created'],
+        topics: [ownedTopic],
         timeout: 5000,
       });
       await requireCommittedOffset(
@@ -173,7 +189,7 @@ test(
         async () => {
           const subsequent = await admin.fetchOffsets({
             groupId: group,
-            topics: ['orders.created'],
+            topics: [ownedTopic],
             timeout: 5000,
           });
           return subsequent[0]?.partitions.find(
@@ -187,7 +203,11 @@ test(
         await consumer.disconnect();
       } finally {
         try {
-          await admin.disconnect();
+          try {
+            if (topicCreated) await admin.deleteTopics({ topics: [ownedTopic], timeout: 5000 });
+          } finally {
+            await admin.disconnect();
+          }
         } finally {
           await producer.disconnect();
         }

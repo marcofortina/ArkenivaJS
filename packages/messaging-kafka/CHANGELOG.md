@@ -5,6 +5,8 @@
 
 ## 0.1.0
 
+- Preserve numeric ordering when aggregating exact producer offsets across decimal boundaries; verify gzip receipts at offsets 8 through 12 on an isolated owned topic.
+
 - Update the installer archive dependency to tar 8 and adapt package/extraction promises while retaining the existing native binding and source-build policy.
 
 - Anchor compatibility additions so explicit pnpm rebuilds preserve the reviewed native source without duplicate declarations or initialization.

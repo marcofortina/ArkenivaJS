@@ -430,7 +430,7 @@ diff --git a/lib/kafkajs/_producer.js b/lib/kafkajs/_producer.js
      delete report['opaque'];
  
 +    let exact;
-+    try { exact = exactOffset(report.offsetString ?? report.offset).toString(); }
++    try { exact = exactOffset(report.offsetString ?? report.offset); }
 +    catch (error) { opaque.reject(error); return; }
      const recordMetadata = {
        topicName: report.topic,

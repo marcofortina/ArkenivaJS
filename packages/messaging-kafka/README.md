@@ -59,6 +59,12 @@ Run `pnpm --filter @arkenivajs/messaging-kafka build`, `test:unit` and `typechec
 
 The live suite uses actual native bindings, KRaft brokers, TLS/SASL/ACLs, a linked C++ integer bridge, independent Java timestamp-zero production, competing consumers, a process crash after fsync, broker restart, typed offset failures and real Pino/OTLP privacy exports. A separate native gzip case configures the supported SDK producer's global `kafkaJS.compression = KafkaJS.CompressionTypes.GZIP`, then independently consumes exact binary, empty and repeated records/nullable headers and verifies the broker's committed group offset. Per-send compression is unsupported by this SDK. This is codec conformance coverage, not a new framework compression setting or a comparative-performance claim. Platform conformance, comparative performance and release acceptance require their corresponding evidence; passing a local fixture is not a production support claim.
 
+The gzip fixture creates and removes its own single-partition topic. Eight
+padding records place the checked five-record batch at offsets 8 through 12,
+so the producer must report the numeric minimum across the decimal boundary.
+Internal delivery offsets remain integers until the aggregated public receipt
+is converted to an exact decimal string.
+
 The gzip test treats its first committed-offset read as authoritative. On a
 mismatch, it collects one further bounded read after an event-loop turn and
 retains safe offset and completion metadata. A later correct offset never turns

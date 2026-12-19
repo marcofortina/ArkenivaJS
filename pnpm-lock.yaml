@@ -185,7 +185,7 @@ overrides:
 packageExtensionsChecksum: sha256-+6QzCQW/mydxB2oS8DkcoFZg8lzz/D7pLZTn4z8zdGU=
 
 patchedDependencies:
-  '@confluentinc/kafka-javascript@1.11.0': 5a1f7dd5b5a77f19f5815996e94efede03c6ad054394a4447d5dc7310856302e
+  '@confluentinc/kafka-javascript@1.11.0': a36058ee8de1df7ac9adfe77af64d8a930eed7f63809e3dde751300d9e0ec35b
   '@fastify/sse@0.6.1': 141464a1393fedacdc829a06afb92173221d45659010c9e1e1fa09e6d7720742
   '@graphiql/react@0.39.1': f92286ca9621c17b473ebe19d8ed9d55bcd5bc97dee2510268c36e9fbd92399c
   '@mapbox/node-pre-gyp@2.0.3': 2748524bc63a34800d99abcea31c9ba096e5aa598d28fb82d6a32e7283afcd32
@@ -1833,7 +1833,7 @@ importers:
         version: link:../core
       '@confluentinc/kafka-javascript':
         specifier: 1.11.0
-        version: 1.11.0(patch_hash=5a1f7dd5b5a77f19f5815996e94efede03c6ad054394a4447d5dc7310856302e)
+        version: 1.11.0(patch_hash=a36058ee8de1df7ac9adfe77af64d8a930eed7f63809e3dde751300d9e0ec35b)
     devDependencies:
       '@arkenivajs/logging':
         specifier: workspace:*
@@ -2583,7 +2583,7 @@ importers:
         version: link:../../packages/webhooks
       '@confluentinc/kafka-javascript':
         specifier: 1.11.0
-        version: 1.11.0(patch_hash=5a1f7dd5b5a77f19f5815996e94efede03c6ad054394a4447d5dc7310856302e)
+        version: 1.11.0(patch_hash=a36058ee8de1df7ac9adfe77af64d8a930eed7f63809e3dde751300d9e0ec35b)
       '@fastify/cookie':
         specifier: 11.1.3
         version: 11.1.3
@@ -6452,7 +6452,7 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@confluentinc/kafka-javascript@1.11.0(patch_hash=5a1f7dd5b5a77f19f5815996e94efede03c6ad054394a4447d5dc7310856302e)':
+  '@confluentinc/kafka-javascript@1.11.0(patch_hash=a36058ee8de1df7ac9adfe77af64d8a930eed7f63809e3dde751300d9e0ec35b)':
     dependencies:
       '@mapbox/node-pre-gyp': 2.0.3(patch_hash=2748524bc63a34800d99abcea31c9ba096e5aa598d28fb82d6a32e7283afcd32)
       bindings: 1.5.0
