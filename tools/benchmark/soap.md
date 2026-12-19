@@ -157,3 +157,19 @@ lifecycle resources include native parser descendants and exclude the parent
 server. STANDARD/DETAILED sampling is .1/1. This path does not establish
 SOAP 1.2/RPC/WS-Security parity, calibrated capacity or overhead, repeated
 campaigns, soak acceptance or release readiness.
+
+## Separate coordinator observations
+
+Timed smoke and checked windows also retain per-profile `coordinatorResource`
+records for CPU, sampled RSS and heap, event-loop utilization and delay, and GC.
+The profile lifecycle includes collector work, the coordinator-hosted native
+HTTPS SOAP server while it serves that profile, and observer overhead. Fixture
+preparation before the profile and final aggregate protocol checks are outside
+this window. Untimed verification keeps its existing report shape.
+
+This scope excludes supervised workers, their native parser descendants, the
+Python process-tree observer and external processes. It does not isolate native
+server cost from collector and coordinator cost. Keep resource scopes separate;
+do not sum overlapping observations, infer exhaustive memory peaks or assign
+shared coordinator costs to individual tenants. These functional observations
+provide no calibrated capacity, full-policy overhead or release acceptance.

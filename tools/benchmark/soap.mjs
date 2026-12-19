@@ -43,6 +43,7 @@ try {
   let checkedProtocol;
   const report = await runPureComparison(
     {
+      observeCoordinatorResources: measured || checkedWindow,
       scenarioId: 'soap-native-verified-https-interoperability',
       superviseProcessTree: true,
       sustainedOperations: soapWindowOperations,
