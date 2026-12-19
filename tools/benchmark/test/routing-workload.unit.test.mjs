@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   routingCoordinates,
@@ -106,7 +106,20 @@ test(
   'Four actual HTTPS routing profiles retain tenant dispatch, denied effects, private bounded discovery and parented usage',
   { timeout: 30000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-routing-harness-'));
+    const requested = process.env.ARKENIVA_ROUTING_VERIFY_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-routing-harness-'))
+          : undefined,
+      directory = requested ?? temporary;
+    if (requested !== undefined) {
+      assert.ok(
+        typeof requested === 'string' && requested.length > 0 && resolve(requested) === requested,
+      );
+      const root = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+      assert.ok(requested !== root && !requested.startsWith(root + sep));
+      await mkdir(directory, { mode: 0o700 });
+    }
     try {
       const output = join(directory, 'verify');
       await promisify(execFile)(
@@ -121,7 +134,9 @@ test(
       assert.equal(report.records.length, 4);
       assert.equal(report.collector.privateInputOccurrences, 0);
       assert.ok(report.collector.receivedBodies >= 2);
+      assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
       for (const record of report.records) {
+        assert.equal(Object.hasOwn(record, 'coordinatorResource'), false);
         assert.equal(record.resource, null);
         assert.deepEqual(record.records, []);
         assert.equal(record.completion.completedSampleCallbacks, 0);
@@ -156,7 +171,7 @@ test(
         /owned-routing-(?:north|south)-row|unapproved-client-selection|Bearer |private-north-implementation|private-south-implementation/,
       );
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(directory, { recursive: true, force: true });
     }
   },
 );

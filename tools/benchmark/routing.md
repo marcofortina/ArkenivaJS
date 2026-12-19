@@ -81,3 +81,26 @@ One short serial run provides no confidence interval, equivalent-policy overhead
 open-loop scheduling, concurrent tenant fairness, scaling, calibrated CI budget
 or release approval. The controller refuses `--full`; five repeated complete
 campaigns and the one-hour soak remain separate work.
+
+## Separate coordinator observations
+
+Timed legacy probes retain per-profile `coordinatorResource` observations for
+CPU, sampled RSS/heap, event-loop utilization/delay and GC. This separate parent
+profile lifecycle includes the real JWKS fixture, collector, orchestration and
+observer overhead. PKI/fixture setup, final protocol checks, report writing and
+fixture retirement are outside this boundary. Untimed verification keeps its
+existing report shape without these fields.
+
+Workers, native child processes and external services are excluded. Keep
+resource scopes separate; do not sum overlapping observations, infer exhaustive
+memory peaks or assign shared parent costs to tenants. Original verified JWTs,
+schema checks, tenant-derived dispatch, bounded private capability discovery,
+handler counts, actual SDK and parented technical usage remain mandatory.
+These observations establish no larger registry, upstream, matched open-loop
+load, fairness, calibrated overhead or release acceptance.
+
+Disposable tests may retain reports in fresh absolute directories outside the
+source tree using `ARKENIVA_ROUTING_VERIFY_TEST_DIRECTORY` or
+`ARKENIVA_ROUTING_SMOKE_TEST_DIRECTORY`. The tests create these directories
+privately; default temporary reports are removed. Load profiles, sample counts,
+private-input checks and repeated/soak acceptance requirements are unchanged.

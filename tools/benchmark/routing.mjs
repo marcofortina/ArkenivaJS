@@ -22,6 +22,7 @@ const authority = await startRoutingFixture();
 try {
   await runPureComparison(
     {
+      observeCoordinatorResources: args[0] === '--smoke',
       scenarioId: 'tenant-routing-native-https-local-catalog-verification',
       fixture: authority.fixture,
       privacyValues: routingPrivateValues(authority.fixture),
@@ -46,7 +47,7 @@ try {
       observationCoverage:
         'Four actual certificate-verified HTTPS profiles check signed JWTs, schema validation, tenant-derived local dispatch, forbidden-operation effects, known foreign-row absence, immutable logical-operation mapping, revision/generation and private capability discovery including explicit overflow rejection. Standard/detailed additionally verify actual JSONL child/HTTP parentage, no duplicated child bytes and native SDK private-input exclusion. Trusted tenant/registry identifiers remain allowed trace diagnostics.',
       limitations:
-        'Fixed-memory catalog and synthetic issuer. Optional smoke is sequential closed-loop HTTPS, with a fresh TLS connection and JWT/schema/receipt assertions per callback; whole-worker CPU/memory includes client, server, warmup, sampling and SDK. Native reference retains signature/scope/binding/row authorization but omits framework provenance brands, complete hostile-input/registry validation, operation admission/deadline/cancellation and lifecycle policy. No policy-equivalent overhead, REST-without-router profile, HTTP upstream, 100/10000 bindings, large discovery, cold start, rollout, open-loop/concurrent fairness, confidence interval, calibrated variance budget, five repetitions or one-hour soak acceptance.',
+        'Fixed-memory catalog and synthetic issuer. Optional smoke is sequential closed-loop HTTPS, with a fresh TLS connection and JWT/schema/receipt assertions per callback; whole-worker CPU/memory includes client, server, warmup, sampling and SDK. Native reference retains signature/scope/binding/row authorization but omits framework provenance brands, complete hostile-input/registry validation, operation admission/deadline/cancellation and lifecycle policy. Separate coordinator observations retain parent JWKS/collector/orchestration and observer overhead while excluding fixture PKI setup/retirement and child processes; keep resource scopes separate. No policy-equivalent overhead, REST-without-router profile, HTTP upstream, 100/10000 bindings, large discovery, cold start, rollout, open-loop/concurrent fairness, confidence interval, calibrated variance budget, five repetitions or one-hour soak acceptance.',
     },
     args,
   );
