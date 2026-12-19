@@ -235,7 +235,13 @@ overhead, repeated campaigns or a one-hour soak.
 
 The integration target `test:integration:apikey-calibration` uses declared rates
 `5,10,25` by default. `ARKENIVA_APIKEY_CALIBRATION_TEST_RATES` can explicitly select
-a smaller functional CI corpus; it never changes the independent 25/s smoke.
+the functional CI candidate list; it never changes the independent 25/s smoke.
+The PostgreSQL 18 CI matrix predeclares `1,5,10`: the one-offer candidate
+adds a low-load functional choice for shared runners. The five- and ten-offer
+candidates remain in the plan with their complete acceptance or rejection
+evidence. Every candidate keeps fifty offers, five warmups and the original
+provider, durability, deadline, privacy and zero-drop requirements. Acceptance
+at one offer per second does not qualify either higher load.
 An optional fresh absolute external
 `ARKENIVA_APIKEY_CALIBRATION_TEST_EVIDENCE_DIRECTORY` retains bounded owned JSON
 before integration assertions, including failed or rejected candidates. The
