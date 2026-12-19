@@ -21,6 +21,7 @@ const marker = 'owned-header-response-value';
 await runPureComparison(
   {
     scenarioId: 'http-security-headers-comparison',
+    observeCoordinatorResources: checkedWindow || args[0] === '--smoke',
     sustainedOperations: headerWindowOperations,
     ...(checkedWindow
       ? {

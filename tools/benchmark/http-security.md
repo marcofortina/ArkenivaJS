@@ -28,6 +28,20 @@ in the same child process. Sampled RSS/heap can miss short peaks. Both modes ret
 `releaseGate: false`; neither establishes a dedicated-runner performance budget,
 five repeated trials or a one-hour soak.
 
+Timed smoke and checked windows also retain a separate `coordinatorResource`
+for every profile. This aggregate process window includes the loopback telemetry
+collector and worker lifecycle coordination, ending after physical retirement.
+It excludes workers, Python and external processes. The header client and server
+remain inside the worker resource scope. Coordinator CPU, 50 ms sampled RSS/heap,
+event-loop utilization/delay and GC must not be assigned to individual requests
+or tenants, combined with worker RSS, or equated with the operation interval.
+Short memory peaks may be missed. `--verify` retains its original report shape
+without coordinator observations.
+
+`ARKENIVA_HTTP_SECURITY_SMOKE_TEST_DIRECTORY` may select a fresh private absolute
+external directory to retain the actual smoke and verification reports. Failed
+assertions still fail the test and cannot create verified results.
+
 CSRF is explicitly disabled for this public response workload. Test-only storage
 and authorization dependencies throw on every operation; an ephemeral random HMAC
 key serves only the adapter initialization and is erased after framework shutdown.
