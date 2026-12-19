@@ -9,6 +9,7 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { xmlFunctionalProbeRate } from '../xml-probe-policy.mjs';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
 import { xmlFixture as fixture } from '../xml-workload.mjs';
 
@@ -77,7 +78,8 @@ for (const [component, operation] of [
       skip: process.env.ARKENIVA_XML_DISPOSABLE !== '1',
     },
     async (t) => {
-      const requested = process.env.ARKENIVA_XML_WINDOW_TEST_DIRECTORY,
+      const rate = xmlFunctionalProbeRate(process.env.ARKENIVA_XML_WINDOW_TEST_RATE),
+        requested = process.env.ARKENIVA_XML_WINDOW_TEST_DIRECTORY,
         temporary =
           requested === undefined
             ? await mkdtemp(join(tmpdir(), 'ak-foundation-window-'))
@@ -92,7 +94,7 @@ for (const [component, operation] of [
             '--operation',
             operation,
             '--rate',
-            '5',
+            String(rate),
             '--batch',
             '1',
             '--output',
@@ -114,12 +116,12 @@ for (const [component, operation] of [
         for (const profile of report.records) {
           assert.equal(profile.verification.nativeWriterInteroperabilityVerified, true);
           assert.equal(profile.verification.documentsVerified, 3);
-          assert.equal(profile.completion.actualCallbacks, 15);
-          assert.equal(profile.completion.checkedDocuments, 15);
+          assert.equal(profile.completion.actualCallbacks, 3 * rate);
+          assert.equal(profile.completion.checkedDocuments, 3 * rate);
           assert.equal(profile.completion.inputUnchanged, true);
           assert.equal(
             profile.completion.independentSerializedParseChecks,
-            operation.startsWith('stringify') ? 15 : 0,
+            operation.startsWith('stringify') ? 3 * rate : 0,
           );
           assert.equal(report.inputs.realXsdConfigured, false);
           assert.equal(profile.completion.retainedDocumentsAfterCompletion, 0);
@@ -146,9 +148,9 @@ for (const [component, operation] of [
           const record = profile.records[0];
           assert.equal(record.operation, operation);
           assert.equal(record.loadProfile.asynchronousValidation, true);
-          assert.equal(record.helperCalls, 10);
-          assert.equal(record.warmupHelperCalls, 5);
-          qualifyPureBatchOffers(record.loadProfile, { rate: 5, batchSize: 1, seconds: 2 });
+          assert.equal(record.helperCalls, 2 * rate);
+          assert.equal(record.warmupHelperCalls, rate);
+          qualifyPureBatchOffers(record.loadProfile, { rate, batchSize: 1, seconds: 2 });
           for (const [phase, seconds] of [
             ['warmup', 1],
             ['steady', 2],
@@ -162,7 +164,7 @@ for (const [component, operation] of [
             assert.equal(saved.validation, 'UNVERIFIED');
             assert.equal(saved.load.asynchronousValidation, true);
             assert.equal(saved.releaseGate, false);
-            qualifyPureBatchOffers(saved.load, { rate: 5, batchSize: 1, seconds });
+            qualifyPureBatchOffers(saved.load, { rate, batchSize: 1, seconds });
           }
         }
         t.diagnostic(
@@ -170,9 +172,10 @@ for (const [component, operation] of [
             component,
             operation,
             profiles: 4,
-            steadyCalls: 40,
-            warmupCalls: 20,
-            actualCallbacks: 60,
+            offeredRatePerSecond: rate,
+            steadyCalls: 8 * rate,
+            warmupCalls: 4 * rate,
+            actualCallbacks: 12 * rate,
             errors: 0,
             drops: 0,
           }),

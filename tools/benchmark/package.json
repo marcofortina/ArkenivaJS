@@ -179,7 +179,7 @@
     "test:integration:json-sustained": "node --test test/json-sustained.integration.test.mjs",
     "test:integration:core-sustained": "node --test test/core-sustained.integration.test.mjs",
     "test:integration:csv-sustained": "node --test test/csv-sustained.integration.test.mjs",
-    "test:integration:xml-sustained": "node --test test/xml-sustained.integration.test.mjs",
+    "test:integration:xml-sustained": "node --test test/xml-probe-policy.unit.test.mjs test/xml-sustained.integration.test.mjs",
     "test:integration:auth-sustained": "node --test test/auth-sustained.integration.test.mjs",
     "test:integration:password-sustained": "node --test test/password-sustained.integration.test.mjs",
     "test:integration:webhooks-sustained": "node --test test/webhooks-probe-policy.unit.test.mjs test/webhooks-sustained.integration.test.mjs"

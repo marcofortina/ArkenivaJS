@@ -132,3 +132,19 @@ Worker measurement and complete supervised lifecycle resource windows remain
 distinct. Fixed-invoice observations do not establish large-document capacity,
 full-policy equivalence, calibrated overhead, repeated variance or release
 acceptance; five-repeat campaigns and a one-hour soak remain separate work.
+
+## Shared-runner functional rate
+
+The checked parser/writer integration tests keep five offers per second by
+default. Automatic shared-runner CI explicitly sets
+`ARKENIVA_XML_WINDOW_TEST_RATE=1` for a functional probe. The test selector accepts
+only the canonical strings `1` and `5`, without coercion, before allocating
+reports. Callback, document and independent serialized-parse counts reconcile
+with the declared rate. Every selected offer must still complete and validate;
+drops, errors, incomplete validation and unretired processes reject the result.
+
+This test-only selection leaves direct CLI rates, measurement modes, parser and
+writer behavior, deadlines and strict completion gates unchanged. CI retains
+bounded phase, worker-failure and final JSON observations for 14 days on success
+or failure. A one-offer functional pass does not qualify a rejected five-offer
+trial as successful or establish calibrated capacity or release acceptance.

@@ -93,9 +93,24 @@ jobs:
         env:
           ARKENIVA_CSV_BENCHMARK_DISPOSABLE: '1'
       - name: Verify XML windows with independent output parsing
-        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:xml-sustained
+        id: xml-window
         env:
           ARKENIVA_XML_DISPOSABLE: '1'
+          # Shared-runner functional coverage; five offers remain the default regression load.
+          ARKENIVA_XML_WINDOW_TEST_RATE: '1'
+          ARKENIVA_XML_WINDOW_TEST_DIRECTORY: ${{ runner.temp }}/xml-window-evidence
+        run: |
+          umask 077
+          mkdir -m 700 "$ARKENIVA_XML_WINDOW_TEST_DIRECTORY"
+          pnpm --filter @arkenivajs/benchmark-foundation test:integration:xml-sustained
+      - name: Retain completed or failed XML window observations
+        if: always() && (steps.xml-window.outcome == 'success' || steps.xml-window.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xml-window-node-${{ matrix.node }}
+          path: ${{ runner.temp }}/xml-window-evidence/**/*.json
+          retention-days: 14
+          if-no-files-found: error
       - name: Verify authenticated native and public routing metadata lookups
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:routing-lookup
       - name: Verify opt-in native descendant resource accounting
