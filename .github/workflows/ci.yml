@@ -732,7 +732,7 @@ jobs:
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:apikey-calibration
         env:
           ARKENIVA_APIKEY_CALIBRATION_DISPOSABLE: '1'
-          ARKENIVA_APIKEY_CALIBRATION_TEST_RATES: '10'
+          ARKENIVA_APIKEY_CALIBRATION_TEST_RATES: '5,10'
           ARKENIVA_APIKEY_CALIBRATION_TEST_EVIDENCE_DIRECTORY: ${{ runner.temp }}/apikey-calibration-evidence
       - name: Retain completed or failed API-key calibration observations
         if: always() && (steps.apikey-calibration.outcome == 'success' || steps.apikey-calibration.outcome == 'failure')
