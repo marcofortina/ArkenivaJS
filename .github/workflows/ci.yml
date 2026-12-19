@@ -719,9 +719,23 @@ jobs:
       - name: Verify isolated native password profiles and persisted KDF admission
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:password
       - name: Verify checked webhook pairs and final durable replay denials
-        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:webhooks-sustained
+        id: webhooks-window
+        run: |
+          umask 077
+          install -d -m 700 "$ARKENIVA_WEBHOOKS_WINDOW_TEST_DIRECTORY"
+          node -e 'console.log(JSON.stringify({ kind: "runtime-identity", node: process.version, commit: process.env.GITHUB_SHA, job: process.env.GITHUB_JOB }));' > "$ARKENIVA_WEBHOOKS_WINDOW_TEST_DIRECTORY/runtime.json"
+          pnpm --filter @arkenivajs/benchmark-foundation test:integration:webhooks-sustained
         env:
           ARKENIVA_WEBHOOKS_BENCHMARK_DISPOSABLE: '1'
+          ARKENIVA_WEBHOOKS_WINDOW_TEST_DIRECTORY: ${{ runner.temp }}/webhooks-window-evidence
+      - name: Retain checked webhook windows and bounded failure observations
+        if: always() && (steps.webhooks-window.outcome == 'success' || steps.webhooks-window.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: webhooks-window-node-${{ matrix.node }}-postgres-${{ matrix.postgres }}
+          path: ${{ runner.temp }}/webhooks-window-evidence
+          retention-days: 14
+          if-no-files-found: error
       - name: Verify native webhook signatures and durable one-use nonce claims
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:webhooks
         env:
