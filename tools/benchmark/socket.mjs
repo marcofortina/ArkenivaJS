@@ -83,6 +83,7 @@ try {
   await chmod(fixture.privateKeyFile, 0o600);
   await runPureComparison(
     {
+      observeCoordinatorResources: measure,
       scenarioId: sustained
         ? `socket-window-${sustained[2]}-independent-client-lifecycle`
         : unix
@@ -172,7 +173,7 @@ try {
         (tls
           ? 'Additional TLS connect-origin timings begin before client construction after CA reading; handshake timing spans TCP connect through secureConnect, while payload timings begin at secureConnect. Certificate metadata inspection is outside those TLS event windows but remains inside full child lifecycle latency. '
           : '') +
-        'Other transport scenarios remain verification only. Raw stream chunks are never treated as framed messages. Native Node baseline omits framework admission, bounded queues, cancellation and lifecycle checks. UDP proves only observed local request/reply, with no reliability or OS-loss claim. Sampled summed RSS is not exact peak/PSS; opaque kernel buffers remain unknown. No handshake-rate, backpressure campaign, calibrated policy-equivalent overhead, dedicated-runner budgets, five repetitions, one-hour soak or release acceptance.',
+        'Other transport scenarios remain verification only. Raw stream chunks are never treated as framed messages. Native Node baseline omits framework admission, bounded queues, cancellation and lifecycle checks. UDP proves only observed local request/reply, with no reliability or OS-loss claim. Separate coordinator observations include parent collector/orchestration and observer overhead, excluding child processes, certificate setup/removal and final reporting. Keep resource scopes separate. Sampled summed RSS is not exact peak/PSS; opaque kernel buffers remain unknown. No handshake-rate, backpressure campaign, calibrated policy-equivalent overhead, dedicated-runner budgets, five repetitions, one-hour soak or release acceptance.',
     },
     sustained || unix || tls || tcp64k || udp ? ['--smoke', args[1]] : args,
   );

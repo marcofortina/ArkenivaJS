@@ -7,8 +7,8 @@ import { createServer } from 'node:net';
 import { setImmediate } from 'node:timers';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { exchangeSocket } from '../socket-client.mjs';
@@ -63,7 +63,20 @@ test(
   'Four socket profiles verify five native transport scenarios with independent client processes',
   { timeout: 30000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-socket-harness-'));
+    const requested = process.env.ARKENIVA_SOCKET_VERIFY_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-socket-harness-'))
+          : undefined,
+      directory = requested ?? temporary;
+    if (requested !== undefined) {
+      assert.ok(
+        typeof requested === 'string' && requested.length > 0 && resolve(requested) === requested,
+      );
+      const root = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+      assert.ok(requested !== root && !requested.startsWith(root + sep));
+      await mkdir(directory, { mode: 0o700 });
+    }
     const script = fileURLToPath(new URL('../socket.mjs', import.meta.url));
     try {
       const output = join(directory, 'verify');
@@ -79,7 +92,9 @@ test(
       assert.ok(report.collector.receivedBodies >= 2);
       assert.equal(report.collector.inputOccurrences, 0);
       assert.doesNotMatch(encoded, /arkenivajs-socket-comparison-|127\.0\.0\.1|localhost/);
+      assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
       for (const row of report.records) {
+        assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
         assert.equal(row.verification.independentClientProcess, true);
         assert.equal(row.verification.tlsWrongNameRejected, true);
         assert.equal(row.verification.unixPathRemoved, true);
@@ -118,7 +133,7 @@ test(
       );
       await assert.rejects(access(unsupported));
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(directory, { recursive: true, force: true });
     }
   },
 );

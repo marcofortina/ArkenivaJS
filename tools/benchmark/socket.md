@@ -422,3 +422,28 @@ Unix path ownership and mode remain private and the owned path must be
 removed; TLS clients verify the hostname and temporary CA without session
 resumption. This is a finite backpressure and isolation check, with no
 claim about kernel buffer size, PSS, peak memory or calibrated throughput.
+
+## Separate coordinator observations
+
+Timed legacy probes and fixed-offer windows retain per-profile
+`coordinatorResource` observations for CPU, sampled RSS/heap, event-loop
+utilization/delay and GC. This separate parent lifecycle scope includes
+collector, orchestration and observer overhead. Certificate generation/removal,
+comparison completion checks and final report writing are outside that scope.
+Untimed verification retains its existing report shape.
+
+Workers, Python supervision, native child clients and external processes are
+excluded from coordinator accounting. Keep resource scopes separate; do not
+sum overlapping observations, infer exhaustive memory peaks or assign shared
+parent costs to tenants. Original exact echoes, listener byte/connection
+counts, TLS hostname verification, Unix ownership/path retirement, fixed-offer
+outcomes and physical process waits remain mandatory. These observations do
+not establish capacity, calibrated overhead or release acceptance.
+
+Disposable tests may retain reports using fresh absolute directories outside
+the source tree. `ARKENIVA_SOCKET_VERIFY_TEST_DIRECTORY` names a new private
+verification directory. `ARKENIVA_SOCKET_SMOKE_TEST_DIRECTORY` and
+`ARKENIVA_SOCKET_WINDOW_TEST_DIRECTORY` name existing private parent directories;
+each transport creates its own fresh child. Without these private test settings,
+temporary reports are removed. Load profiles, sample counts, deadlines, drop
+rejection and five-repetition/one-hour-soak acceptance requirements are unchanged.

@@ -2,19 +2,34 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+
+async function smokeDirectory(transport, prefix) {
+  const requested = process.env.ARKENIVA_SOCKET_SMOKE_TEST_DIRECTORY;
+  if (requested === undefined)
+    return { directory: await mkdtemp(join(tmpdir(), prefix)), temporary: true };
+  assert.ok(
+    typeof requested === 'string' && requested.length > 0 && resolve(requested) === requested,
+  );
+  const root = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+  assert.ok(requested !== root && !requested.startsWith(root + sep));
+  const directory = join(requested, transport);
+  await mkdir(directory, { mode: 0o700 });
+  return { directory, temporary: false };
+}
 
 test(
   'Sampled TCP profiles reconcile independent client lifecycles with actual listener counters',
   { timeout: 145000, skip: process.env.ARKENIVA_SOCKET_BENCHMARK_DISPOSABLE !== '1' },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-socket-smoke-'));
+    const { directory, temporary } = await smokeDirectory('tcp64', 'arkenivajs-socket-smoke-');
     try {
       const output = join(directory, 'report');
       await promisify(execFile)(
@@ -33,6 +48,7 @@ test(
       assert.ok(report.collector.receivedBodies >= 2);
       assert.doesNotMatch(encoded, /arkenivajs-socket-comparison-|127\.0\.0\.1|localhost/);
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.verification.scenarios.length, 5);
         assert.equal(row.verification.tlsWrongNameRejected, true);
         assert.equal(row.verification.unixPathRemoved, true);
@@ -68,7 +84,7 @@ test(
         assert.equal(row.quality !== null, ['STANDARD', 'DETAILED'].includes(row.mode));
       }
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(directory, { recursive: true, force: true });
     }
   },
 );
@@ -77,7 +93,7 @@ test(
   'Sampled Unix4KiB profiles reconcile independent clients and owned socket retirement',
   { timeout: 145000, skip: process.env.ARKENIVA_SOCKET_BENCHMARK_DISPOSABLE !== '1' },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-socket-unix-smoke-'));
+    const { directory, temporary } = await smokeDirectory('unix', 'arkenivajs-socket-unix-smoke-');
     try {
       const output = join(directory, 'report');
       await promisify(execFile)(
@@ -99,6 +115,7 @@ test(
       assert.ok(report.collector.receivedBodies >= 2);
       assert.doesNotMatch(encoded, /arkenivajs-socket-comparison-|127\.0\.0\.1|localhost/);
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.verification.scenarios.length, 5);
         assert.equal(row.verification.tlsWrongNameRejected, true);
         assert.equal(row.verification.unixPathRemoved, true);
@@ -158,7 +175,7 @@ test(
             assert.equal(row.quality[key], 0);
       }
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(directory, { recursive: true, force: true });
     }
   },
 );
@@ -167,7 +184,7 @@ test(
   'Sampled TLS64 profiles reconcile fresh authorized handshakes and independent client lifecycles',
   { timeout: 145000, skip: process.env.ARKENIVA_SOCKET_BENCHMARK_DISPOSABLE !== '1' },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-socket-tls-smoke-'));
+    const { directory, temporary } = await smokeDirectory('tls', 'arkenivajs-socket-tls-smoke-');
     try {
       const output = join(directory, 'report');
       await promisify(execFile)(
@@ -192,6 +209,7 @@ test(
       assert.ok(report.collector.receivedBodies >= 2);
       assert.doesNotMatch(encoded, /arkenivajs-socket-comparison-|127\.0\.0\.1|localhost/);
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.verification.scenarios.length, 5);
         assert.equal(row.verification.tlsWrongNameRejected, true);
         assert.equal(row.verification.independentClientProcessesWaited, 6);
@@ -279,7 +297,7 @@ test(
             assert.equal(row.quality[key], 0);
       }
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(directory, { recursive: true, force: true });
     }
   },
 );
@@ -288,7 +306,10 @@ test(
   'Sampled TCP64KiB profiles reconcile complete echoes and independent listener byte counters',
   { timeout: 145000, skip: process.env.ARKENIVA_SOCKET_BENCHMARK_DISPOSABLE !== '1' },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-socket-tcp64k-smoke-'));
+    const { directory, temporary } = await smokeDirectory(
+      'tcp64k',
+      'arkenivajs-socket-tcp64k-smoke-',
+    );
     try {
       const output = join(directory, 'report');
       await promisify(execFile)(
@@ -310,6 +331,7 @@ test(
       assert.ok(report.collector.receivedBodies >= 2);
       assert.doesNotMatch(encoded, /arkenivajs-socket-comparison-|127\.0\.0\.1|localhost/);
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.verification.scenarios.length, 5);
         assert.equal(row.verification.tlsWrongNameRejected, true);
         assert.equal(row.verification.unixPathRemoved, true);
@@ -365,7 +387,7 @@ test(
             assert.equal(row.quality[key], 0);
       }
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(directory, { recursive: true, force: true });
     }
   },
 );
@@ -374,7 +396,7 @@ test(
   'Sampled UDP256 profiles reconcile owned replies, local drops and monotonic handler observations',
   { timeout: 145000, skip: process.env.ARKENIVA_SOCKET_BENCHMARK_DISPOSABLE !== '1' },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-socket-udp-smoke-'));
+    const { directory, temporary } = await smokeDirectory('udp', 'arkenivajs-socket-udp-smoke-');
     try {
       const output = join(directory, 'report');
       await promisify(execFile)(
@@ -396,6 +418,7 @@ test(
       assert.ok(report.collector.receivedBodies >= 2);
       assert.doesNotMatch(encoded, /arkenivajs-socket-comparison-|127\.0\.0\.1|localhost/);
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.verification.scenarios.length, 5);
         assert.equal(row.verification.tlsWrongNameRejected, true);
         assert.equal(row.verification.unixPathRemoved, true);
@@ -479,7 +502,7 @@ test(
             assert.equal(row.quality[key], 0);
       }
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(directory, { recursive: true, force: true });
     }
   },
 );

@@ -2,11 +2,12 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, readdir, stat, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, readdir, stat, rm } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { runPureComparison } from '../pure-comparison.mjs';
@@ -56,7 +57,20 @@ for (const [transport, bytes] of [
       skip: process.env.ARKENIVA_SOCKET_SUSTAINED_DISPOSABLE !== '1',
     },
     async () => {
-      const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-socket-window-test-'));
+      const requested = process.env.ARKENIVA_SOCKET_WINDOW_TEST_DIRECTORY,
+        temporary =
+          requested === undefined
+            ? await mkdtemp(join(tmpdir(), 'arkenivajs-socket-window-test-'))
+            : undefined,
+        directory = requested === undefined ? temporary : join(requested, transport);
+      if (requested !== undefined) {
+        assert.ok(
+          typeof requested === 'string' && requested.length > 0 && resolve(requested) === requested,
+        );
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+        assert.ok(requested !== root && !requested.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       try {
         const output = join(directory, 'out');
         await promisify(execFile)(
@@ -96,6 +110,7 @@ for (const [transport, bytes] of [
           assert.equal(checkpoint.validation, 'UNVERIFIED');
           assert.equal(checkpoint.releaseGate, false);
           assert.equal(checkpoint.accepted, true);
+          checkCoordinatorResource(checkpoint.coordinatorResource);
           assert.equal(checkpoint.processTreeResource.remainingOwnedProcesses, 0);
           assert.equal(checkpoint.records[0].sampleCount, 4);
         }
@@ -105,6 +120,7 @@ for (const [transport, bytes] of [
           /arkenivajs-socket-comparison-|127\.0\.0\.1|localhost|tenantIndex/,
         );
         for (const row of report.records) {
+          checkCoordinatorResource(row.coordinatorResource);
           assert.equal(row.accepted, true);
           assert.equal(row.processTreeResource.allChildrenWaited, true);
           assert.equal(row.processTreeResource.remainingOwnedProcesses, 0);
@@ -144,7 +160,7 @@ for (const [transport, bytes] of [
           if (transport === 'unix') assert.equal(row.completion.unixPathRemoved, true);
         }
       } finally {
-        await rm(directory, { recursive: true, force: true });
+        if (temporary) await rm(directory, { recursive: true, force: true });
       }
     },
   );
