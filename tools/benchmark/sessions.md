@@ -93,3 +93,24 @@ continues to return `resource: null` and claims no GC measurement.
 New reports bind the actual shared collector source files through SHA-256;
 the durable observation separately binds the session parent and its helpers.
 Provenance is additive and does not change previously retained reports.
+
+Timed smoke reports also retain a separate `coordinatorResource` observation
+for each complete parent-side profile lifecycle. It includes aggregate provider,
+SQL-client, collector and observer JavaScript, with CPU, event-loop and GC
+observations and 50 ms sampled RSS/heap peaks. It excludes workers, native child
+processes, the Python observer and the external PostgreSQL server. Isolated
+provider/server costs remain unknown. The existing parent-campaign observation
+remains unchanged and overlaps these per-profile lifecycle scopes: do not sum
+them or interpret sampled memory as exhaustive peaks or per-tenant allocation.
+Initial fixture setup and final independent SQL reconciliation are outside the
+coordinator profile boundary. Untimed verification keeps its existing record
+shape without this additional field.
+
+`ARKENIVA_SESSIONS_SMOKE_TEST_DIRECTORY` can retain bounded disposable test
+evidence in a fresh absolute directory outside the benchmark tree. The test
+creates it privately, retains verification and smoke reports, and preserves all
+runtime authority, wrong-secret, epoch-revocation, activity-CAS, HMAC, privacy
+and cleanup assertions. Default temporary evidence is removed as before.
+Iteration counts, quotas, native-reference qualifications and deadlines remain
+unchanged. This does not establish full resource-policy parity, calibrated
+overhead, repeated campaigns, one-hour soak or release acceptance.

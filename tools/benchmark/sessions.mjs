@@ -42,6 +42,7 @@ try {
   }
   const report = await runPureComparison(
     {
+      observeCoordinatorResources: args[0] === '--smoke',
       scenarioId: 'sessions-native-durable-validation-and-activity',
       fixture: authority.fixture,
       privacyValues: authority.privacyValues,
@@ -59,7 +60,7 @@ try {
       observationCoverage:
         'Four isolated profiles validate actual public-issued MFA sessions with the same external HMAC, signed account authority and PostgreSQL CAS activity refresh. Wrong secrets fail; authentication/MFA times and original assurance remain unchanged. Parent independently verifies refreshed rows, fixed absolute expiry and actual persisted HMACs. Actual SDK exports exclude credentials and identities.',
       limitations:
-        'Benchmark-only valid-session reference uses the specified record/MAC protocol, native primitives and existing shared providers. It omits complete hostile-record validation, invalid-token admission semantics, freshness policy, cancellation, retry jitter/classification and lifecycle policy. Parent-issued test-only authentication events do not establish production providers, session creation/renewal/revocation or complete cross-pod acceptance. Raw validation samples include bridge round trips and provider work. Parent campaign resources are recorded separately in durable-observation.json, without per-profile attribution; PostgreSQL server resources remain unknown. No complete resource parity, dedicated-runner budget, five repetitions or one-hour soak acceptance.',
+        'Benchmark-only valid-session reference uses the specified record/MAC protocol, native primitives and existing shared providers. It omits complete hostile-record validation, invalid-token admission semantics, freshness policy, cancellation, retry jitter/classification and lifecycle policy. Parent-issued test-only authentication events do not establish production providers, session creation/renewal/revocation or complete cross-pod acceptance. Raw validation samples include bridge round trips and provider work. Parent campaign resources are recorded separately in durable-observation.json, without per-profile attribution. Timed coordinator observations separately cover aggregate parent provider, SQL-client, collector and observer JavaScript per profile; these overlapping scopes must not be summed. PostgreSQL-server and isolated provider resources remain unknown. No complete resource parity, dedicated-runner budget, five repetitions or one-hour soak acceptance.',
     },
     args,
   );

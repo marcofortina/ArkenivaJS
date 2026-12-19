@@ -2,11 +2,12 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -90,9 +91,22 @@ test(
   'Verified and sampled session profiles reconcile raw latency with actual SQL state, authority and activity HMACs',
   { timeout: 180000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-sessions-harness-'));
+    const requested = process.env.ARKENIVA_SESSIONS_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-sessions-harness-'))
+          : undefined,
+      directory = requested ?? temporary;
     const script = fileURLToPath(new URL('../sessions.mjs', import.meta.url));
     try {
+      if (requested !== undefined) {
+        assert.equal(typeof requested, 'string');
+        assert.ok(requested.length > 0 && resolve(requested) === requested);
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       for (const mode of ['--verify', '--smoke']) {
         const measured = mode === '--smoke',
           output = join(directory, mode.slice(2));
@@ -173,6 +187,7 @@ test(
             2 + row.completion.sampledValidations + row.completion.warmupValidations,
           );
           if (measured) {
+            checkCoordinatorResource(row.coordinatorResource);
             assert.equal(row.records.length, 1);
             const record = row.records[0];
             assert.equal(record.operation, 'validate');
@@ -188,6 +203,7 @@ test(
             assert.equal(row.resource.gcDelivery.observerDisconnected, true);
             assert.equal(row.resource.gcDelivery.drainedEventLoopTurns, 2);
           } else {
+            assert.equal('coordinatorResource' in row, false);
             assert.deepEqual(row.records, []);
             assert.equal(row.resource, null);
           }
@@ -201,7 +217,7 @@ test(
       );
       await assert.rejects(access(unsupported));
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );
