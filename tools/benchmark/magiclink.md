@@ -65,3 +65,23 @@ unknown. This is a short functional sampling harness, not complete resource
 parity or a release performance campaign. Reports retain `releaseGate: false`;
 dedicated-runner budgets, five paired repetitions and one-hour soak acceptance
 remain separate work.
+
+Timed smoke reports additionally retain a separate `coordinatorResource`
+observation for each complete parent-side profile lifecycle. It includes the
+shared public issuer, provider, SQL-client, collector and observer JavaScript
+work in aggregate, with CPU, event-loop and GC observations and 50 ms sampled
+RSS/heap peaks. It excludes workers, native child processes, the Python observer
+and the external PostgreSQL server. Isolated issuer/provider costs remain
+unknown. Do not sum these resource scopes or interpret sampled memory as an
+exhaustive peak, per-operation measurement or tenant allocation. Initial fixture
+setup and final independent durable reconciliation are outside this boundary.
+Untimed verification retains its existing shape without the added field.
+
+`ARKENIVA_MAGICLINK_SMOKE_TEST_DIRECTORY` can retain bounded disposable test
+evidence in a fresh absolute directory outside the benchmark tree. The test
+creates it privately, retains both verification and smoke reports, and preserves
+all actual authentication, one-winner consumption, replay, nonce, quota, privacy
+and cleanup assertions. Default temporary evidence is removed as before.
+Iteration counts, quotas, native-consumer qualifications and deadlines remain
+unchanged. This does not establish independent native issuer equivalence,
+complete resource-policy parity, calibrated overhead or release acceptance.

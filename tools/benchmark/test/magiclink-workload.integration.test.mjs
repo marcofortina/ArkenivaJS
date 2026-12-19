@@ -2,11 +2,12 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createApplication } from '@arkenivajs/core';
@@ -83,9 +84,22 @@ test(
   'Four magic-link profiles verify concurrent redemption and optionally sample bounded public issuance plus exact durable consumption',
   { timeout: 180000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-magiclink-harness-'));
+    const requested = process.env.ARKENIVA_MAGICLINK_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-magiclink-harness-'))
+          : undefined,
+      directory = requested ?? temporary;
     const script = fileURLToPath(new URL('../magiclink.mjs', import.meta.url));
     try {
+      if (requested !== undefined) {
+        assert.equal(typeof requested, 'string');
+        assert.ok(requested.length > 0 && resolve(requested) === requested);
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       for (const campaign of ['verify', 'smoke']) {
         const measured = campaign === 'smoke';
         const output = join(directory, campaign);
@@ -147,6 +161,7 @@ test(
           });
           assert.equal(row.completion.checkedConsumptions, measured ? 120 : 0);
           if (measured) {
+            checkCoordinatorResource(row.coordinatorResource);
             assert.equal(row.completion.sampledLinks, 100);
             assert.equal(row.completion.warmupLinks, 20);
             assert.equal(row.completion.verifiedOwnerAndIntent, true);
@@ -166,6 +181,7 @@ test(
             );
             assert.ok(row.resource.elapsedMs > 0);
           } else {
+            assert.equal('coordinatorResource' in row, false);
             assert.deepEqual(row.records, []);
             assert.equal(row.resource, null);
           }
@@ -179,7 +195,7 @@ test(
       );
       await assert.rejects(access(unsupported));
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

@@ -17,6 +17,7 @@ const authority = await startMagiclinkFixture(args[0] === '--smoke');
 try {
   const report = await runPureComparison(
     {
+      observeCoordinatorResources: args[0] === '--smoke',
       scenarioId: 'magiclink-native-durable-one-use-consumption',
       fixture: authority.fixture,
       privacyValues: authority.privacyValues,
@@ -38,7 +39,7 @@ try {
       observationCoverage:
         'Four isolated profiles consume actual framework-issued magic links through the same external HMAC and signed account authority with real transactional PostgreSQL. Untimed concurrent attempts yield exactly one winner; replay, GET prefetch and wrong purpose fail. Optional multi-subject smoke times a shared parent public issue then the selected native/public consume receipt, with two independently authenticated subjects per profile and 60 claims each under the unchanged64 limit. Parent independently verifies484 consumed records, exact issue/consume quotas,480 unique nonces and480 replay rejections with unchanged state. Actual SDK exports exclude bearer secrets, identities and keyed digests.',
       limitations:
-        'Positive-corpus native consumption reference is benchmark-only and uses the specified record protocol, native hash primitive and existing shared providers; it is not a production magic-link implementation. It omits full hostile-record handling, startup negative probes, admission, cancellation, retry classification and lifecycle policy. Shared parent public issuance is included in each sample but is not a separately implemented native issuer or independently attributed issue latency. Parent-issued links and test-only authenticated provider bridge do not establish production provider or full cross-pod acceptance. No mail transport is configured: delivery count is zero, with no delivery parity or MFA assurance claim. Worker resources exclude parent issuer/provider/SQL client and PostgreSQL server. No issue/revoke equivalence, complete resource parity, dedicated-runner budget, five repetitions or one-hour soak acceptance.',
+        'Positive-corpus native consumption reference is benchmark-only and uses the specified record protocol, native hash primitive and existing shared providers; it is not a production magic-link implementation. It omits full hostile-record handling, startup negative probes, admission, cancellation, retry classification and lifecycle policy. Shared parent public issuance is included in each sample but is not a separately implemented native issuer or independently attributed issue latency. Parent-issued links and test-only authenticated provider bridge do not establish production provider or full cross-pod acceptance. No mail transport is configured: delivery count is zero, with no delivery parity or MFA assurance claim. Worker resources exclude parent issuer/provider/SQL client and PostgreSQL server. Timed coordinator observations separately include aggregate parent issuer, provider, SQL-client and collector JavaScript; isolated issuer/provider and external PostgreSQL-server resources remain unknown. No issue/revoke equivalence, complete resource parity, dedicated-runner budget, five repetitions or one-hour soak acceptance.',
     },
     args,
   );
