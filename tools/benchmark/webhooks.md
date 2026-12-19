@@ -78,6 +78,24 @@ pipeline resource costs. Workers retain the existing 256 MiB old-space limit,
 DETAILED use the shared helper's explicit diagnostic trace sampling ratio 1;
 STANDARD here does not represent the normal production sampling policy.
 
+Timed smoke and checked windows also retain a separate `coordinatorResource`
+per profile. This aggregate process window includes the loopback telemetry
+collector and the coordinator-hosted authorization/key/nonce provider bridge and
+PostgreSQL client while that worker is active. It excludes workers, Python and
+the PostgreSQL server. Fixture/key construction, final cross-profile durable
+readback and provider/schema cleanup are outside this window. CPU, 50 ms sampled
+RSS/heap, event-loop utilization/delay and GC retain their process scope; short
+memory peaks may be missed. Do not combine RSS scopes or assign these aggregates
+to individual requests or tenants. The coordinator cannot isolate provider work
+from collector/observer work and does not establish full pipeline resource parity.
+`--verify` retains its original nonmeasured shape without these observations.
+
+`ARKENIVA_WEBHOOKS_SMOKE_TEST_DIRECTORY` may select an existing fresh private
+absolute external directory to retain actual smoke and verification reports.
+Failed assertions still fail the test and cannot create verified results. Nonce
+preparation, signature framing, replay protection, provider policies and physical
+cleanup remain unchanged.
+
 This is a valid-corpus signing and durable verification **component** comparison.
 The native adapter does not implement all framework hostile-input, rotation,
 timestamp, admission or lifecycle policies, so the result cannot establish

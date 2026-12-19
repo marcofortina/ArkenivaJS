@@ -55,6 +55,7 @@ try {
   const report = await runPureComparison(
     {
       scenarioId: 'webhooks-durable-native-verification',
+      observeCoordinatorResources: measured || checkedWindow,
       sustainedOperations: webhookWindowOperations,
       ...(checkedWindow
         ? {

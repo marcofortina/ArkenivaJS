@@ -5,11 +5,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { startWebhookFixture } from '../webhooks-fixture.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 test('Owned webhook provider bridge rejects missing credentials and foreign claim namespaces', async () => {
   const authority = await startWebhookFixture();
@@ -42,9 +43,21 @@ test(
   'Four webhook profiles prove actual SQL nonce claims, native signatures, byte fidelity and export privacy',
   { timeout: 30000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-webhook-harness-')),
+    const requested = process.env.ARKENIVA_WEBHOOKS_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-webhook-harness-'))
+          : undefined,
+      directory = requested === undefined ? temporary : join(requested, 'verification'),
       script = fileURLToPath(new URL('../webhooks.mjs', import.meta.url));
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const output = join(directory, 'verify');
       await promisify(execFile)(process.execPath, [script, '--verify', output], {
         timeout: 25000,
@@ -72,6 +85,7 @@ test(
       );
       for (const row of report.records) {
         assert.equal(row.resource, null);
+        assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
         assert.equal(row.records.length, 0);
         assert.deepEqual(row.verification, {
           nativeSignatureMatched: true,
@@ -95,7 +109,7 @@ test(
       );
       await assert.rejects(access(rejected), { code: 'ENOENT' });
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );
@@ -104,8 +118,20 @@ test(
   'Explicit webhook smoke retains actual paired samples with independently persisted one-use SQL claims',
   { timeout: 120000, skip: process.env.ARKENIVA_WEBHOOKS_BENCHMARK_DISPOSABLE !== '1' },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-webhook-smoke-'));
+    const requested = process.env.ARKENIVA_WEBHOOKS_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-webhook-smoke-'))
+          : undefined,
+      directory = requested === undefined ? temporary : join(requested, 'sampling');
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const output = join(directory, 'smoke');
       await promisify(execFile)(
         process.execPath,
@@ -121,6 +147,7 @@ test(
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
       assert.equal(report.collector.inputOccurrences, 0);
+      assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
       assert.ok(report.collector.receivedBodies >= 2);
       assert.doesNotMatch(
         encoded,
@@ -133,6 +160,7 @@ test(
         secretReads = 0,
         replayDenials = 0;
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.measured, false);
         assert.equal(row.timed, true);
         assert.equal(row.classification, 'FUNCTIONAL_PROBE');
@@ -179,7 +207,7 @@ test(
         secretReads,
       });
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

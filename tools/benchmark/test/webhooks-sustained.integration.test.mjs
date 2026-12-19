@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { webhooksFunctionalProbeRate } from '../webhooks-probe-policy.mjs';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 for (const [component, operation] of [['webhooks', 'sign-and-durable-verify']]) {
   if (operation === 'sign-and-durable-verify')
@@ -105,6 +106,7 @@ for (const [component, operation] of [['webhooks', 'sign-and-durable-verify']]) 
         assert.equal(report.releaseGate, false);
         assert.equal(report.collector.inputOccurrences, 0);
         assert.equal(report.records.length, 4);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         assert.doesNotMatch(
           encoded,
           /owned-webhook-private-payload|owned-comparison-tenant|owned-receiver|127\.0\.0\.1/,
@@ -113,6 +115,7 @@ for (const [component, operation] of [['webhooks', 'sign-and-durable-verify']]) 
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           assert.equal(profile.verification.nativeSignatureMatched, true);
           assert.equal(profile.verification.unchangedBytesVerified, true);
           assert.equal(profile.verification.reserializedBodyRejected, true);
