@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 for (const [component, operation] of [['cache', 'roundtrip']]) {
   if (operation === 'roundtrip')
@@ -103,11 +104,13 @@ for (const [component, operation] of [['cache', 'roundtrip']]) {
         assert.equal(report.releaseGate, false);
         assert.equal(report.collector.inputOccurrences, 0);
         assert.equal(report.records.length, 4);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         assert.doesNotMatch(encoded, /owned-cache-private-value|cache-comparison:|127\.0\.0\.1/);
         assert.ok(report.collector.receivedBodies >= 2);
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           assert.deepEqual(profile.verification, {
             actualEnvelopeVerified: true,
             actualTtlVerified: true,

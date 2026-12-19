@@ -42,6 +42,20 @@ The Redis integration CI job runs `test:integration:cache` on all supported Node
 lines. It validates both bounded harness modes and a healthy wrong-SAN endpoint;
 those tests verify execution and TLS rejection, without accepting timing budgets.
 
+Timed smoke and checked windows also retain a separate `coordinatorResource`
+for every profile. This aggregate process window includes the loopback telemetry
+collector and worker lifecycle coordination through physical retirement. It
+excludes workers, Python and the Redis server. Coordinator CPU, 50 ms sampled
+RSS/heap, event-loop utilization/delay and GC must not be assigned to individual
+operations or tenants, combined with worker RSS, or equated with the operation
+interval. Short memory peaks may be missed. `--verify` retains its original
+nonmeasured shape without coordinator observations.
+
+`ARKENIVA_CACHE_SMOKE_TEST_DIRECTORY` may select a fresh private absolute external
+directory to retain actual smoke and verification reports. Failed assertions
+still fail the test and cannot create verified results. TTL, Redis admission,
+command/result checks and physical cleanup remain unchanged.
+
 ## Checked fixed-offer cache windows
 
 Use the existing explicitly disposable Redis fixture with its private

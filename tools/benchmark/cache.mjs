@@ -31,6 +31,7 @@ const fixture = {
 const { url } = cacheConnection(fixture);
 await runPureComparison({
   scenarioId: 'cache-native-redis-comparison',
+  observeCoordinatorResources: checkedWindow || args[0] === '--smoke',
   sustainedOperations: cacheWindowOperations,
   ...(checkedWindow
     ? {
