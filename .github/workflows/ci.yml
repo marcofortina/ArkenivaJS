@@ -1017,9 +1017,22 @@ jobs:
       - name: Verify four etcd profiles with exact revisions, watches and actual lease renewal
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:etcd
       - name: Verify every offered etcd CAS and independent revision readback
+        id: etcd-window
         env:
           ARKENIVA_ETCD_BENCHMARK_DISPOSABLE: '1'
-        run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:etcd-sustained
+          ARKENIVA_ETCD_WINDOW_TEST_DIRECTORY: ${{ runner.temp }}/etcd-window-evidence
+        run: |
+          umask 077
+          mkdir -m 700 "$ARKENIVA_ETCD_WINDOW_TEST_DIRECTORY"
+          pnpm --filter @arkenivajs/benchmark-foundation test:integration:etcd-sustained
+      - name: Retain completed or failed etcd window observations
+        if: always() && (steps.etcd-window.outcome == 'success' || steps.etcd-window.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: etcd-window-node-${{ matrix.node }}
+          path: ${{ runner.temp }}/etcd-window-evidence/**/*.json
+          retention-days: 14
+          if-no-files-found: error
       - run: pnpm --filter @arkenivajs/example-etcd test:integration
       - run: pnpm test:packed:examples --integration etcd
       - if: always() && env.ETCD_FIXTURE_DIRECTORY != ''
