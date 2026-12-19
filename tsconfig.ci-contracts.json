@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "outDir": ".build/ci-contracts" },
+  "include": ["test/ci.contract.test.ts", "test/coverage-entrypoints.contract.test.ts"]
+}

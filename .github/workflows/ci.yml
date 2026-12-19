@@ -36,6 +36,10 @@ jobs:
       - run: npm install --global corepack@0.36.0
       - run: corepack enable && corepack install
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Verify workflow contracts before application builds
+        run: |
+          pnpm exec tsc -p tsconfig.ci-contracts.json
+          node --test .build/ci-contracts/ci.contract.test.js .build/ci-contracts/coverage-entrypoints.contract.test.js
       - run: pnpm verify
       - name: Verify tenant dispatch, fixed upstreams, capabilities and private observations over real HTTP
         run: pnpm --filter @arkenivajs/tenant-routing test:integration:http
