@@ -48,6 +48,7 @@ try {
   let checkedProtocol;
   const report = await runPureComparison(
     {
+      observeCoordinatorResources: measured || checkedWindow,
       scenarioId: 'grpc-native-mutual-tls-unary-and-stream-verification',
       superviseProcessTree: true,
       sustainedOperations: grpcWindowOperations,

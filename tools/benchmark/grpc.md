@@ -169,3 +169,22 @@ The short integration probe offers five unary calls per second, validating
 verification stream messages. It checks supervised lifecycle resources and zero
 errors or drops. It remains a functional probe, without calibrated overhead,
 full server resource attribution, five repetitions or one-hour soak acceptance.
+
+## Separate coordinator observations
+
+Timed smoke and checked windows also retain per-profile `coordinatorResource`
+records for CPU, sampled RSS and heap, event-loop utilization and delay, and GC.
+The profile lifecycle includes collector work, the coordinator-hosted native
+gRPC server and private trust-bridge request handling for that profile, and
+observer overhead. PKI preparation and final aggregate protocol checks are
+outside these windows. Untimed verification keeps its existing report shape.
+
+This scope excludes client workers, native OpenSSL child processes, the Python
+process-tree observer and external processes. It does not isolate native server
+or trust-provider cost from coordinator work, or include their child-process
+costs. Keep resource scopes separate; do not sum overlapping observations or
+infer exhaustive memory peaks or tenant allocation. Mutual TLS and native
+certificate/CRL controls remain distinct from authenticated application or tenant
+authority, which this comparison does not grant. These functional observations
+provide no full client/server cost accounting, calibrated overhead or release
+acceptance.

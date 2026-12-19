@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createApplication } from '@arkenivajs/core';
@@ -126,9 +126,21 @@ test(
   'Four gRPC profiles verify actual mutual-TLS unary/stream calls and independent server evidence',
   { timeout: 30000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-grpc-harness-'));
+    const requested = process.env.ARKENIVA_GRPC_VERIFY_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-grpc-verify-'))
+          : undefined,
+      directory = requested ?? temporary;
     const script = fileURLToPath(new URL('../grpc.mjs', import.meta.url));
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const output = join(directory, 'verify');
       await promisify(execFile)(process.execPath, [script, '--verify', output], {
         timeout: 25000,
@@ -156,7 +168,9 @@ test(
       assert.equal(protocol.actualStreamedMessages, 12);
       assert.ok(protocol.nativeChainAndCrlChecks >= 3);
       assert.equal(protocol.releaseGate, false);
+      assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
       for (const row of report.records) {
+        assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
         assert.deepEqual(row.verification, {
           nativeClientIdentityVerified: true,
           actualUnaryVerified: true,
@@ -180,7 +194,7 @@ test(
       );
       await assert.rejects(access(unsupported));
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );
