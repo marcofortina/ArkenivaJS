@@ -3,11 +3,37 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runPureComparison } from '../pure-comparison.mjs';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
+
+function runAsyncControl(output, verifyCompletion) {
+  return runPureComparison(
+    {
+      verifyCompletion,
+      scenarioId: 'core-asynchronous-result-check-control',
+      sustainedOperations: ['resolve-256'],
+      fixture: { marker: 'owned-async-core-private-value' },
+      privacyValues: ['owned-async-core-private-value'],
+      privacyField: 'inputOccurrences',
+      worker: new URL('./fixtures/async-core-window-worker.mjs', import.meta.url),
+      inputs: { validationControlOnly: true, lookupsPerCall: 256 },
+    },
+    [
+      '--sustained-smoke',
+      '--operation',
+      'resolve-256',
+      '--rate',
+      '5',
+      '--batch',
+      '1',
+      '--output',
+      output,
+    ],
+  );
+}
 
 test(
   'Actual core workers preserve async validation through IPC and each checked phase',
@@ -21,28 +47,7 @@ test(
         requested === undefined ? await mkdtemp(join(tmpdir(), 'ak-async-check-')) : undefined,
       output = requested ?? join(temporary, 'reports');
     try {
-      const report = await runPureComparison(
-        {
-          scenarioId: 'core-asynchronous-result-check-control',
-          sustainedOperations: ['resolve-256'],
-          fixture: { marker: 'owned-async-core-private-value' },
-          privacyValues: ['owned-async-core-private-value'],
-          privacyField: 'inputOccurrences',
-          worker: new URL('./fixtures/async-core-window-worker.mjs', import.meta.url),
-          inputs: { validationControlOnly: true, lookupsPerCall: 256 },
-        },
-        [
-          '--sustained-smoke',
-          '--operation',
-          'resolve-256',
-          '--rate',
-          '5',
-          '--batch',
-          '1',
-          '--output',
-          output,
-        ],
-      );
+      const report = await runAsyncControl(output);
       assert.equal(report.records.length, 4);
       assert.equal(report.collector.inputOccurrences, 0);
       assert.equal(report.collector.receivedBodies, 0);
@@ -69,6 +74,31 @@ test(
       }
     } finally {
       if (temporary) await rm(temporary, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  'An existing CSV link prevents completion without redirecting the export',
+  {
+    timeout: 30000,
+    skip: process.env.ARKENIVA_PURE_SUSTAINED_DISPOSABLE !== '1',
+  },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'ak-csv-private-'));
+    const output = join(directory, 'report'),
+      target = join(directory, 'unexpected.csv');
+    try {
+      await assert.rejects(
+        runAsyncControl(output, async () => {
+          await symlink(target, join(output, 'batches.csv'));
+        }),
+        { code: 'EEXIST' },
+      );
+      for (const path of [target, join(output, 'report.json')])
+        await assert.rejects(access(path), { code: 'ENOENT' });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
     }
   },
 );

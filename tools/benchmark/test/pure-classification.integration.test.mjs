@@ -39,6 +39,7 @@ for (const operation of ['--verify', '--smoke'])
         const encoded = await readFile(join(output, 'report.json'), 'utf8'),
           report = JSON.parse(encoded),
           summary = JSON.parse(child.stdout.trim());
+        await assert.rejects(access(join(output, 'batches.csv')), { code: 'ENOENT' });
         assert.equal(report.classification, 'FUNCTIONAL_PROBE');
         assert.equal(report.measured, false);
         assert.equal(report.timed, sampled);

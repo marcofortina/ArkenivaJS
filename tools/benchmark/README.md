@@ -9,6 +9,17 @@ coordinator's CPU affinity, CPU 0 governor and the visible cgroup v2 root
 quotas or exclusive use of a machine. Untimed verification keeps its original
 report shape. No process environment or complete process status is exported.
 
+For `runPureComparison` sustained windows, keep `batches.csv` with its
+`report.json`. The CSV contains one row per steady batch in profile execution
+order. Batch numbering starts at one for each mode. Both times are in
+milliseconds. The inner timer covers the calls and result retention. The
+end-to-end timer also includes validation and scheduling after admission.
+A batch time is not an individual call percentile. Warmup and helper results
+are excluded. The CSV keeps the run's `measured` flag and sets `releaseGate`
+to false. Use only a completed JSON report with its matching CSV. A partial
+directory or an isolated CSV cannot establish a successful run. Untimed
+verification and ordinary Tinybench smoke runs do not write this file.
+
 Supported `runPureWorker` smoke adapters explicitly retain Tinybench's measured
 `rawLatency.values` in milliseconds, with one value per `sampleCount` and warmup
 excluded. The finite sample ceiling rejects excess rather than truncating results.

@@ -495,6 +495,13 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
     };
     const encoded = JSON.stringify(report, null, 2) + '\n';
     for (const value of privacyValues) assert.equal(encoded.includes(value), false);
+    // The final JSON marks completion only after all qualified batch samples have been written.
+    if (sustainedPlan) {
+      const { pureBatchCsv } = await import('./pure-sustained-policy.mjs');
+      const csv = pureBatchCsv(sustainedPlan, records);
+      for (const value of privacyValues) assert.equal(csv.includes(value), false);
+      await writeFile(resolve(directory, 'batches.csv'), csv, { mode: 0o600, flag: 'wx' });
+    }
     await writeFile(resolve(directory, 'report.json'), encoded, { mode: 0o600, flag: 'wx' });
     console.log(
       JSON.stringify({

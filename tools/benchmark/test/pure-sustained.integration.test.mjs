@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { captureFile } from '../../../scripts/file-capture.mjs';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
 import { runPureComparison } from '../pure-comparison.mjs';
 import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
@@ -131,6 +132,39 @@ test(
           false,
         );
       noIdentifiers(encoded);
+      const csv = await captureFile(
+        join(output, 'batches.csv'),
+        65536,
+        'Missing private batch data',
+      );
+      assert.equal(csv.info.mode & 0o777n, 0o600n);
+      const text = csv.bytes.toString('utf8');
+      noIdentifiers(text);
+      const [header, ...lines] = text.trimEnd().split('\n');
+      assert.equal(
+        header,
+        'mode,operation,measured,releaseGate,batch,operationsPerBatch,innerBatchMs,endToEndBatchMs',
+      );
+      assert.equal(lines.length, 40);
+      let index = 0;
+      for (const {
+        mode,
+        records: [record],
+      } of report.records)
+        for (const [offset, value] of record.rawLatency.values.entries())
+          assert.equal(
+            lines[index++],
+            [
+              mode,
+              'uuidV4',
+              false,
+              false,
+              offset + 1,
+              8,
+              value,
+              record.loadProfile.rawLatencyMs[offset],
+            ].join(','),
+          );
       for (const profile of report.records) {
         checkCoordinatorResource(profile.coordinatorResource);
         assert.equal(profile.verification.checkedFreshIdentifiers, 200);

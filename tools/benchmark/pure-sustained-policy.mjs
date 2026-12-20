@@ -6,15 +6,13 @@ import { resolve, isAbsolute } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { csrfOffers, qualifyingCsrfLoad } from './csrf-policy.mjs';
 
+const operationPattern = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
+
 /** Select one declared operation; the caller must bind it to its trusted adapter. */
 export function pureSustainedPlan(args, operations) {
   assert.ok(Array.isArray(operations) && operations.length > 0 && operations.length <= 64);
   assert.ok(new Set(operations).size === operations.length);
-  assert.ok(
-    operations.every(
-      (name) => typeof name === 'string' && /^[A-Za-z][A-Za-z0-9._-]{0,63}$/.test(name),
-    ),
-  );
+  assert.ok(operations.every((name) => typeof name === 'string' && operationPattern.test(name)));
   assert.ok(Array.isArray(args) && args.length === 9);
   assert.ok(['--sustained-smoke', '--sustained-measure'].includes(args[0]));
   const settings = new Map();
@@ -164,7 +162,7 @@ export function qualifyPureBatchOffers(record, { rate, batchSize, seconds }) {
   assert.equal(record.callsStarted, record.offered * batchSize);
   assert.equal(record.callsCompleted, record.callsStarted);
   assert.equal(record.resultsValidated, record.callsCompleted);
-  assert.ok(record.rawLatencyMs.every((value) => Number.isFinite(value) && value >= 0));
+  for (const value of record.rawLatencyMs) assert.ok(Number.isFinite(value) && value >= 0);
   for (const observation of record.innerBatchObservations) {
     assert.equal(observation.error, false);
     assert.equal(observation.completedCalls, batchSize);
@@ -174,4 +172,51 @@ export function qualifyPureBatchOffers(record, { rate, batchSize, seconds }) {
   assert.equal(record.maximumRetainedResultCount, batchSize);
   assert.equal(record.validationOutsideInnerTiming, true);
   assert.equal(record.individualOperationTailLatencyObserved, false);
+}
+
+/** Export only qualified steady batches. One admission slot preserves observation order. */
+export function pureBatchCsv(plan, profiles) {
+  const { operation, rate, batchSize, steadySeconds, measured } = plan;
+  assert.equal(typeof operation, 'string');
+  assert.match(operation, operationPattern);
+  assert.equal(typeof measured, 'boolean');
+  assert.equal(steadySeconds, measured ? 180 : 2);
+  const modes = new Set(['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED']);
+  assert.equal(profiles.length, modes.size);
+  const rows = [
+    'mode,operation,measured,releaseGate,batch,operationsPerBatch,innerBatchMs,endToEndBatchMs',
+  ];
+  for (const profile of profiles) {
+    assert.ok(modes.delete(profile.mode), 'Expected one profile per comparison mode');
+    assert.equal(profile.measured, measured);
+    assert.equal(profile.records.length, 1);
+    const [record] = profile.records;
+    const { loadProfile: load, rawLatency } = record;
+    qualifyPureBatchOffers(load, { rate, batchSize, seconds: steadySeconds });
+    assert.equal(record.operation, operation);
+    assert.equal(record.measured, measured);
+    assert.equal(record.releaseGate, false);
+    assert.equal(record.operationsPerBatch, batchSize);
+    assert.equal(record.helperCalls, load.callsCompleted);
+    assert.equal(record.sampleCount, load.completed);
+    assert.equal(rawLatency.unit, 'batch-milliseconds');
+    assert.equal(rawLatency.values.length, load.completed);
+    for (let i = 0; i < load.completed; i++) {
+      const inner = load.innerBatchObservations[i].innerElapsedMs;
+      assert.equal(rawLatency.values[i], inner);
+      rows.push(
+        [
+          profile.mode,
+          operation,
+          measured,
+          false,
+          i + 1,
+          batchSize,
+          inner,
+          load.rawLatencyMs[i],
+        ].join(','),
+      );
+    }
+  }
+  return rows.join('\n') + '\n';
 }

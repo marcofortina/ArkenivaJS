@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   pureSustainedPlan,
+  pureBatchCsv,
   pureBatchOffers,
   qualifyPureBatchOffers,
 } from '../pure-sustained-policy.mjs';
@@ -298,4 +299,119 @@ test('Asynchronous check failures stay private and invalid selection flags fail 
       ),
     );
   assert.equal(calls, 0);
+});
+
+/** Model qualified batches with deterministic, distinct inner and validation times. */
+async function csvFixture(measured = false) {
+  const plan = pureSustainedPlan(args(measured ? '--sustained-measure' : '--sustained-smoke'), [
+    'uuidV4',
+  ]);
+  const c = clock();
+  // Retire pending promise callbacks before moving the fake clock to the next offer.
+  const timing = {
+    now: c.now,
+    async wait(ms) {
+      const before = c.now();
+      await c.wait(0);
+      c.advance(Math.max(0, before + ms - c.now()));
+    },
+  };
+  const loadProfile = await pureBatchOffers(
+    () => {
+      c.advance(0.125);
+      return 'private-batch-result';
+    },
+    () => c.advance(0.25),
+    { rate: plan.rate, batchSize: plan.batchSize, seconds: plan.steadySeconds },
+    timing,
+  );
+  const record = {
+    operation: plan.operation,
+    sampleCount: loadProfile.completed,
+    operationsPerBatch: plan.batchSize,
+    helperCalls: loadProfile.callsCompleted,
+    measured,
+    releaseGate: false,
+    rawLatency: {
+      unit: 'batch-milliseconds',
+      values: loadProfile.innerBatchObservations.map((x) => x.innerElapsedMs),
+    },
+    loadProfile,
+  };
+  return {
+    plan,
+    profiles: ['STANDARD', 'BASELINE', 'DETAILED', 'FRAMEWORK'].map((mode) => ({
+      mode,
+      measured,
+      records: [structuredClone(record)],
+    })),
+  };
+}
+
+test('Batch CSV retains both clocks in execution order and excludes helper values', async () => {
+  for (const measured of [false, true]) {
+    const { plan, profiles } = await csvFixture(measured);
+    const csv = pureBatchCsv(plan, profiles);
+    const [header, ...lines] = csv.trimEnd().split('\n');
+    assert.equal(
+      header,
+      'mode,operation,measured,releaseGate,batch,operationsPerBatch,innerBatchMs,endToEndBatchMs',
+    );
+    assert.equal(lines.length, 4 * plan.rate * plan.steadySeconds);
+    assert.ok(!csv.includes('private-batch-result'));
+    assert.ok(csv.endsWith('\n'));
+    let index = 0;
+    for (const { mode } of profiles)
+      for (let batch = 1; batch <= plan.rate * plan.steadySeconds; batch++)
+        assert.equal(lines[index++], [mode, 'uuidV4', measured, false, batch, 8, 1, 3].join(','));
+  }
+});
+
+test('Batch CSV refuses incomplete, unqualified or inconsistent evidence before export', async () => {
+  const { plan, profiles } = await csvFixture();
+  assert.throws(() => pureBatchCsv(plan, profiles.slice(1)));
+  for (const change of [
+    (p) => {
+      p.mode = '=FORMULA';
+    },
+    (p) => {
+      p.mode = 'BASELINE';
+    },
+    (p) => {
+      p.records[0].operation = 'other';
+    },
+    (p) => {
+      p.records[0].releaseGate = true;
+    },
+    (p) => {
+      p.measured = true;
+    },
+    (p) => {
+      p.records[0].rawLatency.values[0] = 42;
+    },
+    (p) => {
+      delete p.records[0].loadProfile.rawLatencyMs[0];
+    },
+    (p) => {
+      p.records[0].loadProfile.rawLatencyMs[0] = Infinity;
+    },
+    (p) => {
+      p.records[0].loadProfile.rawLatencyMs[0] = '=1';
+    },
+    (p) => {
+      p.records[0].loadProfile.schedulingDrops = 1;
+    },
+    (p) => {
+      p.records[0].sampleCount--;
+    },
+  ]) {
+    const edited = structuredClone(profiles);
+    change(edited[0]);
+    assert.throws(() => pureBatchCsv(plan, edited));
+  }
+  for (const name of ['=1', 'x,y', '@function', 'a\nb']) {
+    const edited = structuredClone(profiles);
+    for (const p of edited) p.records[0].operation = name;
+    assert.throws(() => pureBatchCsv({ ...plan, operation: name }, edited));
+  }
 });
