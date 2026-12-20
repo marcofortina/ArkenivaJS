@@ -3,11 +3,34 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, readFile, stat, chmod, rm, readdir } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { mkdtemp, open, readFile, rm, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+
+async function createManifest(path: string, text: string) {
+  const file = await open(path, 'wx', 0o640);
+  try {
+    await file.chmod(0o640);
+    await file.writeFile(text);
+    return await file.stat({ bigint: true });
+  } finally {
+    await file.close();
+  }
+}
+
+async function inspectManifest(path: string) {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const identity = await file.stat({ bigint: true });
+    assert.ok(identity.isFile());
+    return { text: await file.readFile('utf8'), identity };
+  } finally {
+    await file.close();
+  }
+}
 
 for (const mask of [0o022, 0o077])
   for (const scenario of ['stable', 'replacement', 'mtime', 'ctime', 'lock', 'chmod'] as const)
@@ -19,10 +42,8 @@ for (const mask of [0o022, 0o077])
         foreign = original.replace('trusted', 'foreign');
       try {
         assert.equal(Number(2n ** 53n), Number(2n ** 53n + 1n));
-        await writeFile(manifest, original, { mode: 0o640 });
-        await chmod(manifest, 0o640);
-        assert.equal((await stat(manifest)).mode & 0o777, 0o640);
-        const originalIdentity = await stat(manifest, { bigint: true });
+        const originalIdentity = await createManifest(manifest, original);
+        assert.equal(originalIdentity.mode & 0o777n, 0o640n);
         const { stdout } = await promisify(execFile)(
           process.execPath,
           [
@@ -41,6 +62,8 @@ for (const mask of [0o022, 0o077])
           code?: string;
         };
         assert.equal(result.accepted, scenario === 'stable' || scenario === 'lock');
+        // The worker may replace the manifest. Inspect one fresh descriptor after it exits.
+        const { text, identity } = await inspectManifest(manifest);
         if (scenario === 'lock') {
           assert.equal(
             await readFile(join(cwd, '.wide-service.arkenivajs.lock'), 'utf8'),
@@ -48,23 +71,19 @@ for (const mask of [0o022, 0o077])
           );
           assert.equal(result.replaced, true);
         } else if (scenario === 'stable') {
-          assert.equal(
-            JSON.parse(await readFile(manifest, 'utf8')).dependencies['@arkenivajs/dns'],
-            '0.1.0',
-          );
-          assert.equal((await stat(manifest)).mode & 0o777, 0o640);
+          assert.equal(JSON.parse(text).dependencies['@arkenivajs/dns'], '0.1.0');
+          assert.equal(identity.mode & 0o777n, 0o640n);
         } else if (scenario === 'chmod') {
           assert.equal(result.code, 'EK_BACKEND_UNAVAILABLE');
           assert.equal(result.replaced, false);
-          assert.equal(await readFile(manifest, 'utf8'), original);
-          const observedIdentity = await stat(manifest, { bigint: true });
-          assert.equal(observedIdentity.ino, originalIdentity.ino);
-          assert.equal(observedIdentity.dev, originalIdentity.dev);
-          assert.equal(Number(observedIdentity.mode & 0o777n), 0o640);
+          assert.equal(text, original);
+          assert.equal(identity.ino, originalIdentity.ino);
+          assert.equal(identity.dev, originalIdentity.dev);
+          assert.equal(Number(identity.mode & 0o777n), 0o640);
         } else {
           assert.equal(result.code, 'EK_CONFIG_INVALID');
           assert.equal(result.replaced, true);
-          assert.equal(await readFile(manifest, 'utf8'), foreign);
+          assert.equal(text, foreign);
         }
         assert.ok(result.bigintCaptures > 0);
         assert.equal(result.permissionCalls, scenario === 'lock' ? 0 : 1);
