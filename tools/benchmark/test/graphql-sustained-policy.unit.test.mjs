@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, readFile, stat, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, stat, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -212,6 +212,66 @@ test('Actual stock JSONL rotations preserve complete SDK parentage under explici
       (await captureGraphqlH2Usage(directory, [], 1000, 1048576)).sha256,
       observed.sha256,
     );
+  } finally {
+    try {
+      await meter?.close();
+    } finally {
+      try {
+        await exporter?.close();
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    }
+  }
+});
+
+test('Usage evidence rejects duplicate event identities independently of operation identities', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gql-event-identity-'));
+  let meter, exporter;
+  try {
+    exporter = await createJsonlExporter({ workspace: directory, path: 'usage.jsonl' });
+    const tenant = Object.freeze({
+      tenantId: 'owned-event-tenant',
+      identity: {
+        subject: 'owned-event-subject',
+        issuer: 'https://issuer.invalid',
+        audience: ['api'],
+        scopes: [],
+        claims: {},
+      },
+      verifiedAt: new Date().toISOString(),
+      source: 'oidc',
+    });
+    meter = createMeter({
+      service: { name: 'event-identity-test', version: '1.0.0', environment: 'test' },
+      auth: { isVerifiedTenant: (value) => value === tenant },
+      exporter,
+    });
+    for (let index = 0; index < 2; index++) {
+      const parent = meter.start({
+        tenant,
+        operation: 'POST /graphql',
+        requestId: 'owned-event-request-' + index,
+      });
+      meter.run(parent, () => meter.start({ tenant, operation: 'graphql.query' }).end('ok'));
+      parent.end('ok');
+    }
+    await meter.close();
+    const path = join(directory, 'usage.jsonl'),
+      original = await readFile(path, 'utf8'),
+      events = original.trim().split('\n').map(JSON.parse),
+      verified = await captureGraphqlH2Usage(directory, []);
+    assert.equal(verified.rows, 4);
+    assert.equal(verified.correctlyParented, 2);
+    for (const field of ['eventId', 'operationId']) {
+      const changed = events.map((event) => ({ ...event }));
+      changed[1][field] = changed[0][field];
+      // Alter only a closed, private fixture; all other event fields stay unchanged.
+      await writeFile(path, changed.map((event) => JSON.stringify(event)).join('\n') + '\n');
+      await assert.rejects(captureGraphqlH2Usage(directory, []), { code: 'ERR_ASSERTION' });
+    }
+    await writeFile(path, original);
+    assert.equal((await captureGraphqlH2Usage(directory, [])).sha256, verified.sha256);
   } finally {
     try {
       await meter?.close();

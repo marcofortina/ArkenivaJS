@@ -83,6 +83,7 @@ export async function captureGraphqlH2Usage(
   const parents = new Map(),
     children = [],
     identities = new Set(),
+    eventIdentities = new Set(),
     members = [],
     totalHash = createHash('sha256');
   let bytes = 0,
@@ -93,6 +94,8 @@ export async function captureGraphqlH2Usage(
     for (const value of privateValues)
       assert.equal(encoded.includes(value), false, 'Private GraphQL input reached usage');
     const event = parseMeteringEvent(JSON.parse(encoded));
+    assert.equal(eventIdentities.has(event.eventId), false);
+    eventIdentities.add(event.eventId);
     assert.equal(identities.has(event.operationId), false);
     identities.add(event.operationId);
     if (event.operation === 'POST /graphql')

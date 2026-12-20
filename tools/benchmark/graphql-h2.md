@@ -88,8 +88,9 @@ Real OTLP JSON receives sensitive-value and metric-label checks. GraphQL usage
 children must correlate with HTTP parents without duplicate byte counters.
 Usage capture reads every contiguous owned stock rotation, oldest first and then
 the active file, with strict descriptor identity/stability, private permissions,
-complete UTF-8 lines, unique events and parentage. Missing, linked, truncated or
-oversized members fail. A bounded 64 MiB/100,000-row capture must equal every
+complete UTF-8 lines, independently unique event/operation IDs and parentage.
+Missing, linked, truncated or oversized members fail. A bounded
+64 MiB/100,000-row capture must equal every
 acknowledged exported row, so retention loss cannot silently pass. Normal exporter
 defaults remain 10 MiB and five retained rotations; a focused test uses its public
 64 KiB minimum and sufficient retention to exercise actual rotation.

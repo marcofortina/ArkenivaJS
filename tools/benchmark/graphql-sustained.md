@@ -136,8 +136,9 @@ observations added to make the benchmark pass.
 
 Sustained usage capture retains 32 stock 10 MiB JSONL rotations and streams all
 members oldest-first through the existing ownership/privacy/parentage reader.
-It rejects more than one million rows or 256 MiB of usage data. Duplicate event
-IDs, child byte counters, missing parents and changed files remain invalid.
+It rejects more than one million rows or 256 MiB of usage data. Event IDs and
+operation IDs are checked independently for duplicates across all rotations.
+Child byte counters, missing parents and changed files remain invalid.
 Exact parent/child counts must match authenticated HTTP completions, and all rows
 must match the SDK's enqueued and exported totals. Complete missing pairs cannot
 qualify even when the remaining records form valid parent/child relationships.
