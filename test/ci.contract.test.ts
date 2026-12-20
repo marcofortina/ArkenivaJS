@@ -201,6 +201,27 @@ test('LDAP integration requires verified OpenLDAP and packed consumers on every 
     'pnpm test:packed:examples --integration ldap',
   ])
     assert.ok(commands.includes(command));
+  const window = job.steps.find((step: { id?: string }) => step.id === 'ldap-window');
+  assert.equal(window.env.ARKENIVA_LDAP_BENCHMARK_DISPOSABLE, '1');
+  assert.equal(window.env.ARKENIVA_LDAP_WINDOW_TEST_RATE, '1');
+  assert.equal(
+    window.env.ARKENIVA_LDAP_WINDOW_TEST_DIRECTORY,
+    '${{ runner.temp }}/ldap-window-evidence',
+  );
+  assert.ok(window.run.includes('umask 077'));
+  assert.ok(window.run.includes('mkdir -m 700 "$ARKENIVA_LDAP_WINDOW_TEST_DIRECTORY"'));
+  assert.ok(window.run.includes('test:integration:ldap-sustained'));
+  const retained = job.steps.find((step: { with?: { name?: string } }) =>
+    step.with?.name?.startsWith('ldap-window-node-'),
+  );
+  assert.equal(
+    retained.if,
+    "always() && (steps.ldap-window.outcome == 'success' || steps.ldap-window.outcome == 'failure')",
+  );
+  assert.equal(retained.uses, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9');
+  assert.equal(retained.with.path, '${{ runner.temp }}/ldap-window-evidence/**/*.json');
+  assert.equal(retained.with['retention-days'], 14);
+  assert.equal(retained.with['if-no-files-found'], 'error');
   assert.ok(!JSON.stringify(job).includes('NODE_TLS_REJECT_UNAUTHORIZED'));
   assert.ok(!JSON.stringify(job).includes('continue-on-error'));
 });

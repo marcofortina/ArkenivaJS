@@ -162,3 +162,9 @@ independent readback, runtime identity checks, SDK privacy and physical process
 retirement. A one-offer functional pass does not qualify five-offer capacity.
 Keep rejected higher-load trials and use separately declared, calibrated loads
 for performance comparisons and release acceptance.
+
+CI explicitly selects the one-offer functional window and creates its private
+evidence directory outside the checkout with mode 0700. Pinned artifact upload
+retains completed or failed numeric JSON observations for fourteen days and
+rejects missing evidence. Failed checkpoints remain `UNVERIFIED`; retention does
+not convert a failed offer or an incomplete profile into passing evidence.
