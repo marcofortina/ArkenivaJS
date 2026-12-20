@@ -244,10 +244,13 @@ test('Security storage retains finite admission after timeout until an uncoopera
 test('Security storage does not initiate cancelled work or acknowledge a provider response after its deadline', async (t) => {
   disposable(t);
   const b = backend();
-  let calls = 0;
+  let calls = 0,
+    now = performance.now();
+  t.mock.method(performance, 'now', () => now);
   b.sql.queryOne = async <T extends object>() => {
     calls++;
-    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    // Cross the deadline only after the provider has received the write.
+    now += 20;
     return { epoch: '1' } as unknown as T;
   };
   const store = createPostgresSecurityStateStore(b.sql, 'main', schema),
@@ -257,12 +260,16 @@ test('Security storage does not initiate cancelled work or acknowledge a provide
   controller.abort();
   await rejected;
   assert.equal(calls, 0);
+  // Expiry before the admission microtask must prevent SQL dispatch entirely.
+  const expired = store.currentOwnerEpoch(ns, owner, { timeoutMs: 5 });
+  now += 5;
+  await assert.rejects(expired, code('EK_TIMEOUT'));
+  assert.equal(calls, 0);
   await assert.rejects(store.bumpOwnerEpoch(ns, owner, { timeoutMs: 5 }), (error) => {
     assert.ok(code('EK_TIMEOUT')(error));
     assert.ok(error instanceof KitError);
     assert.equal(error.details.outcome, 'unknown');
     return true;
   });
-  await new Promise<void>((resolve) => setTimeout(resolve, 25));
   assert.equal(calls, 1);
 });
