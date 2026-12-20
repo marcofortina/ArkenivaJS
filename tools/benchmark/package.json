@@ -188,7 +188,8 @@
     "test:integration:password-sustained": "node --test test/password-sustained.integration.test.mjs",
     "test:integration:webhooks-sustained": "node --test test/webhooks-probe-policy.unit.test.mjs test/webhooks-sustained.integration.test.mjs",
     "ldap-groups": "node ldap-groups.mjs",
-    "test:integration:ldap-groups": "node --test --test-concurrency=1 test/ldap-groups-workload.unit.test.mjs test/ldap-groups.integration.test.mjs"
+    "test:integration:ldap-groups": "node --test --test-concurrency=1 test/ldap-groups-workload.unit.test.mjs test/ldap-groups.integration.test.mjs",
+    "test:integration:ldap-groups-sustained": "node --test --test-concurrency=1 test/ldap-groups-window-workload.unit.test.mjs test/ldap-groups-sustained.integration.test.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",

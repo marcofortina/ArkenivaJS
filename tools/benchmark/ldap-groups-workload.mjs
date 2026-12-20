@@ -97,8 +97,15 @@ export function ldapGroupProjection(groups) {
 }
 
 /** Await a real directory traversal on every callback and clear private results on all exits. */
-export async function prepareLdapGroups(service, fixture, { maxCalls = 120 } = {}) {
-  assert.ok(Number.isSafeInteger(maxCalls) && maxCalls >= 1 && maxCalls <= 120);
+export async function prepareLdapGroups(
+  service,
+  fixture,
+  { maxCalls = 120, checkedWindow = false } = {},
+) {
+  assert.equal(typeof checkedWindow, 'boolean');
+  assert.ok(
+    Number.isSafeInteger(maxCalls) && maxCalls >= 1 && maxCalls <= (checkedWindow ? 4800 : 120),
+  );
   const independent = nativeLdapGroups(fixture);
   let userDn,
     expected,

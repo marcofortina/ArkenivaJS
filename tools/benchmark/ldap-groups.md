@@ -49,3 +49,29 @@ supported Node line. Its private mode-0700 evidence directory remains outside
 the checkout. Pinned artifact upload retains numeric JSON observations for
 fourteen days on success or failure; missing evidence fails the gate. Retained
 failed observations remain `UNVERIFIED` and establish no passing performance.
+
+## Checked fixed-offer windows
+
+```sh
+ARKENIVA_LDAP_BENCHMARK_DISPOSABLE=1 ARKENIVA_LDAP_FIXTURE=/private/fixture/runtime.json pnpm --filter @arkenivajs/benchmark-foundation ldap-groups --sustained-smoke --operation resolveNestedGroups --rate 1 --batch 1 --output /private/group-window
+```
+
+Every selected offer awaits one complete real traversal and checks its projected
+results. The functional window uses one warmup second and two steady seconds;
+`--sustained-measure` selects the existing 60/180-second controlled windows.
+Keep batch size one, all offered slots and exact callback counts. Any error,
+saturation, scheduling drop or unvalidated return rejects the comparison.
+
+Only this explicit window mode permits up to 4800 numeric callback observations;
+the legacy 120-call corpus limit and its tests remain unchanged. Private group
+projections remain bounded to the same two records and are cleared at completion
+or failure. STANDARD/DETAILED sampling is .1/1. Functional profile deadlines are
+30 seconds; controlled profiles use the existing 300-second envelope. Public
+operation deadlines, TLS validation, group bounds and worker isolation remain.
+
+`ARKENIVA_LDAP_WINDOW_TEST_RATE=1` explicitly selects shared-runner functional
+coverage; unset or explicit `5` retains the existing five-offer default. Other
+strings fail. `ARKENIVA_LDAP_GROUPS_WINDOW_TEST_DIRECTORY` retains numeric phase,
+worker-failure and final JSON observations outside the checkout. Failed phase
+checkpoints stay `UNVERIFIED`. Short-window success establishes no calibrated
+capacity, complete security-policy parity, repeated-campaign or soak acceptance.

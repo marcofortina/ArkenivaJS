@@ -6,10 +6,16 @@ import { ldapPlugin, LDAP_CAPABILITY } from '@arkenivajs/security-ldap';
 import { runPureWorker } from './pure-worker.mjs';
 import { ldapSettings } from './ldap-workload.mjs';
 import { nativeLdapGroups, prepareLdapGroups } from './ldap-groups-workload.mjs';
+import {
+  ldapGroupWindowOperations,
+  ldapGroupWindowWorkload,
+} from './ldap-groups-window-workload.mjs';
 
-let active;
+let active, window;
 runPureWorker({
   name: 'ldap',
+  sustainedOperations: ldapGroupWindowOperations,
+  validateSample: (operation) => window.validate(operation),
   native: nativeLdapGroups,
   framework: (fixture) => ({
     plugin: ldapPlugin({ ...ldapSettings(fixture), maxGroupDepth: 2, maxEntries: 2 }),
@@ -17,15 +23,25 @@ runPureWorker({
     dispose: () => active?.close(),
   }),
   async verify(service, fixture) {
-    active = await prepareLdapGroups(service, fixture);
+    active = await prepareLdapGroups(service, fixture, {
+      maxCalls: fixture.checkedWindow ? 4800 : 120,
+      checkedWindow: fixture.checkedWindow === true,
+    });
     return active.verification;
   },
   asynchronous: true,
   iterations: 100,
   warmupIterations: 20,
   retainRawSamples: true,
-  workload: () => active.workload,
-  async complete(_service, { measure, records }) {
+  workload(_service, fixture) {
+    if (fixture.checkedWindow) {
+      window = ldapGroupWindowWorkload(active);
+      return window.workload;
+    }
+    return active.workload;
+  },
+  async complete(_service, { measure, records, fixture }) {
+    if (fixture.checkedWindow) return window.complete(records);
     if (measure) {
       assert.equal(records.length, 1);
       assert.equal(records[0].operation, 'resolveNestedGroups');
