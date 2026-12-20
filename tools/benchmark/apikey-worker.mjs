@@ -11,7 +11,7 @@ import { apiKeyPlugin, APIKEY_CAPABILITY } from '@arkenivajs/security-apikey';
 import { loggingPlugin } from '@arkenivajs/logging';
 import { createTelemetry } from '@arkenivajs/telemetry';
 import { directApiKeyVerifier } from './apikey-native.mjs';
-import { wrongApiKeySecret, expectApiKeyDenial } from './apikey-denials.mjs';
+import { expectApiKeyDenial } from './apikey-denials.mjs';
 import { credentialIdentifier } from './apikey-observations.mjs';
 import { rememberSensitiveValues } from './mfa-privacy.mjs';
 import { quantile } from './http-analysis.mjs';
@@ -38,8 +38,9 @@ const { fixture, comparisonKey } = await initialized,
   identify = credentialIdentifier(comparisonKey),
   sensitive = new Set();
 const remember = (value) => rememberSensitiveValues(value, sensitive, identify);
-remember(fixture.token);
-remember(fixture.token.split('.'));
+// The parent checks the wire token directly. Keep only the public key ID
+// and protocol marker in the worker's comparison set.
+remember(['ak1', fixture.keyId]);
 remember(fixture.subject);
 remember(fixture.context);
 const enabled = ['STANDARD', 'DETAILED'].includes(options.mode),
@@ -86,10 +87,12 @@ function request(method, args, operation = {}) {
       if (method === 'authority.require') {
         remember(args[1]);
         remember(args[2]);
-      } else if (method.startsWith('hmac.')) {
-        remember(args[1]);
-        if (method === 'hmac.verify') remember(args[2]);
-      } else remember(args);
+      } else if (method === 'hmac.verify') {
+        // The last component is the submitted proof, checked by the parent.
+        remember(args[1].slice(0, -1));
+        remember(args[2]);
+      } else if (method === 'hmac.digest') remember(args[1]);
+      else remember(args);
       providerCalls++;
       process.send({ type: 'rpc', id, method, args, timeoutMs });
     });
@@ -175,9 +178,7 @@ try {
     await app.start();
     verify = app.resolve(APIKEY_CAPABILITY).verify;
   }
-  const corpusKey = options.denied ? wrongApiKeySecret(fixture.token) : fixture.token;
-  remember(corpusKey);
-  remember(corpusKey.split('.'));
+  const corpusKey = fixture.token;
   const invoke = options.denied
     ? () => expectApiKeyDenial(options.mode, verify, corpusKey, fixture.context)
     : () => verify(corpusKey, fixture.context);

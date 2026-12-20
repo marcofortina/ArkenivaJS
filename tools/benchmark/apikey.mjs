@@ -12,9 +12,11 @@ import { basename, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { apiKeyFixture } from '../../examples/postgres/dist-test/integration/api-key-fixture.js';
 import { countSensitiveValues, fingerprint } from './mfa-privacy.mjs';
+import { wrongApiKeySecret } from './apikey-denials.mjs';
 import { runOrder } from './http-analysis.mjs';
 import {
   credentialIdentifier,
+  credentialGuard,
   privateCredentialJson,
   writeApiKeyObservation,
 } from './apikey-observations.mjs';
@@ -193,6 +195,8 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
       keyRef: backend.settings.hmacKeyRef,
       context: { clientIp: '192.0.2.15' },
     };
+    const submitted = denied ? wrongApiKeySecret(fixture.token) : fixture.token,
+      guard = credentialGuard(fixture.token, submitted);
     const providerMethods = new Map();
     for (const name of [
       'read',
@@ -290,7 +294,12 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
             if (noise > 1048576) child.kill('SIGKILL');
           });
         child.on('message', (message) => {
-          if (message.type === 'ready') child.send({ type: 'initialize', fixture, comparisonKey });
+          if (message.type === 'ready')
+            child.send({
+              type: 'initialize',
+              fixture: { ...fixture, token: submitted },
+              comparisonKey,
+            });
           else if (message.type === 'cancel') controllers.get(message.id)?.abort();
           else if (message.type === 'rpc') {
             try {
@@ -310,6 +319,7 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
                   message.timeoutMs > 0 &&
                   message.timeoutMs <= 5000,
               );
+              if (message.method === 'hmac.verify') guard.verifyInput(message.args[1]);
               const controller = new AbortController();
               controllers.set(message.id, controller);
               calls[message.method] = (calls[message.method] ?? 0) + 1;
@@ -365,9 +375,11 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
         });
       }).finally(() => comparisonKey.fill(0));
       assert.ok(
-        Array.isArray(result.fingerprints) && result.fingerprints.includes(identify(fixture.token)),
+        Array.isArray(result.fingerprints) && result.fingerprints.includes(identify(fixture.keyId)),
         'Credential privacy corpus does not match the active profile',
       );
+      guard.inspect(result.report);
+
       const providerDiagnostic = providerTiming
         ? {
             diagnosticOnly: true,
@@ -380,6 +392,7 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
       if (providerDiagnostic)
         assert.equal(providerDiagnostic.samples.length, result.report.providerCalls);
       try {
+        for (const body of capture.bodies) guard.inspect(body);
         assert.equal(result.report.mode, mode);
         assert.equal(result.report.record.offeredRatePerSecond, calibrationRate ?? 25);
         assert.equal(result.report.record.offeredOperations, 50);
@@ -632,6 +645,7 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
         ],
       },
     };
+    guard.inspect(report);
     await writeFile(resolve(directory, 'report.json'), JSON.stringify(report, null, 2) + '\n', {
       mode: 0o600,
       flag: 'wx',

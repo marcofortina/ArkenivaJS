@@ -21,7 +21,7 @@ Reports/directories use private permissions. No packages are published.
 ## Matched work and profile boundaries
 
 The parent creates one ephemeral credential through the public API after actual
-signed OIDC authentication. Every worker receives the same token, approved scope,
+signed OIDC authentication. Every worker receives the selected token, approved scope,
 network policy and account binding over closed IPC. Native HMAC keys remain in
 the parent fixture, together with the complete PostgreSQL state provider and
 independent account authority. Each verification performs the same durable
@@ -118,12 +118,19 @@ use mode `0600` and exclusive creation; a privacy or persistence failure stops t
 run. The strict load, exporter, 387-call and 55-counter gates remain mandatory.
 `report.json` is written only after all four profiles and final source checks pass.
 
-Each profile uses a fresh random 256-bit comparison key for HMAC-SHA256
-leak detection. Only the worker and its parent share this key over private
-IPC. It is separate from the provider keys. The parent checks the worker's
-corpus against the issued token before accepting observations. Both profile
-checkpoints and failure records reject private values and comparison tags
-in serialized property names and values.
+The parent selects the requested credential before worker startup. A denial
+worker receives only the altered credential. The parent checks each proof's
+key ID and secret against the selected input before forwarding it to the real
+provider. It inspects decoded OTLP and report keys and values directly for
+the key ID and both secret components, including embedded text. This comparison
+requires no token digest.
+
+Other provider values use a fresh random 256-bit comparison key per profile
+for HMAC-SHA256 leak detection. Only the worker and its parent share this key
+over private IPC. It is separate from the provider keys. The parent checks
+the worker's comparison set against the issued ID before accepting observations.
+Both profile checkpoints and failure records reject private values and
+comparison tags in serialized property names and values.
 
 No raw corpus, OTLP bodies or sensitive comparison fingerprints are persisted in
 reports or checkpoints. Worker diagnostics are never forwarded. Shutdown aborts

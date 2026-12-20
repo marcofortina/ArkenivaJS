@@ -3,12 +3,13 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   credentialIdentifier,
+  credentialGuard,
   privateCredentialJson,
   writeApiKeyObservation,
 } from '../apikey-observations.mjs';
@@ -173,4 +174,47 @@ test('Private IPC copies match only within one credential profile and are cleare
       );
   }
   assert.throws(() => privateCredentialJson({}, corpus));
+});
+
+test('Direct inspection covers both credentials, embedded components and property names', () => {
+  const id = randomUUID(),
+    issued = randomBytes(32).toString('base64url'),
+    submitted = (issued[0] === 'X' ? 'Y' : 'X') + issued.slice(1),
+    wire = (proof) => 'ak1.' + id + '.' + proof,
+    guard = credentialGuard(wire(issued), wire(submitted));
+  const parts = ['issuer', 'owner', 'tenant', id, submitted];
+  guard.verifyInput(parts);
+  for (const invalid of [
+    null,
+    [],
+    [...parts, 'extra'],
+    parts.with(3, randomUUID()),
+    parts.with(4, issued),
+  ]) {
+    assert.throws(() => guard.verifyInput(invalid), /differs from the selected profile/);
+  }
+  guard.inspect({ nested: [{ ok: true, description: '' }] });
+  for (const value of [id, issued, submitted, wire(issued), wire(submitted)]) {
+    for (const item of [{ note: 'before' + value + 'after' }, { [value]: true }]) {
+      assert.throws(
+        () => guard.inspect({ nested: [item] }),
+        (error) => error.message.includes('private material') && !error.message.includes(value),
+      );
+    }
+  }
+  assert.throws(
+    () =>
+      guard.inspect({
+        get field() {
+          throw new Error('Unexpected getter');
+        },
+      }),
+    /data properties/,
+  );
+  assert.throws(() => guard.inspect('a'.repeat(2097153)), /string too long/);
+  assert.throws(() => credentialGuard(wire(issued), 'invalid'), /Invalid credential corpus/);
+  assert.throws(
+    () => credentialGuard(wire(issued), wire(submitted).replace(id, randomUUID())),
+    /inconsistent IDs/,
+  );
 });
