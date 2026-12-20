@@ -45,7 +45,22 @@ component identifiers, reference existing components, include every locked direc
 dependency with an actual dependency edge, and retain runtime dependency edges
 for included workspace packages. An unknown declared license, missing dependency
 or dangling reference fails the command. The semantic checks complement the
-package manager's standard-format output; they are not a legal license analysis.
+package manager's standard-format output.
+
+The verifier checks full and runtime documents against the same license
+declarations. Workspace packages must match their own versions and AGPL
+metadata. The verifier accepts a finite set of common declarations. It binds
+composite terms, fonts, libvips, MariaDB and other individually reviewed
+cases to the exact package, version and complete expression. An unexpected
+declaration stops the inventory. Every version reported by `pnpm licenses
+list` must also appear with the same declaration in the SPDX documents.
+
+When adding or upgrading a dependency, review its direct and transitive
+terms and the actual upstream notices, including those for bundled assets
+and native libraries. Preserve the upstream owners and notices in any
+redistributed material. Record the review before changing the verification
+rules. Review ambiguous and copyleft terms again for the intended distribution
+before publication. Matching metadata alone cannot establish legal compatibility.
 
 Separate project documents preserve the dependency edges that can be lost by
 pnpm's merged workspace output. `inventory.json` lists the documents and their

@@ -7,7 +7,11 @@ import { mkdtempSync, rmSync, symlinkSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSupplyChainEvidence, validateSbom } from '../supply-chain.mjs';
+import {
+  checkInstalledLicenses,
+  createSupplyChainEvidence,
+  validateSbom,
+} from '../supply-chain.mjs';
 
 const manifest = { name: '@arkenivajs/example', version: '0.1.0', license: 'AGPL-3.0-or-later' };
 const document = () => ({
@@ -77,6 +81,72 @@ test('Supply-chain checks reject duplicate identifiers, dangling edges and unkno
   const root = document();
   root.packages[0].versionInfo = '9.0.0';
   assert.throws(() => validateSbom(root, manifest, dependencies));
+});
+
+test('Transitive declarations fail closed on unreviewed or reassigned license terms', () => {
+  const graph = document();
+  const item = {
+    SPDXID: 'SPDXRef-optional',
+    name: 'mariadb',
+    versionInfo: '3.5.4',
+    licenseDeclared: 'LGPL-2.1-or-later',
+  };
+  graph.packages.push(item);
+  graph.relationships.push({
+    spdxElementId: 'SPDXRef-fastify',
+    relationshipType: 'DEPENDS_ON',
+    relatedSpdxElement: item.SPDXID,
+  });
+  validateSbom(graph, manifest, dependencies);
+  for (const change of [
+    { name: 'another-driver' },
+    { versionInfo: '3.5.5' },
+    { licenseDeclared: 'MIT' },
+    { name: 'another-driver', licenseDeclared: 'AGPL-3.0-or-later' },
+    { licenseDeclared: 'LicenseRef-Restricted' },
+    { licenseDeclared: 'MIT OR LicenseRef-Restricted' },
+    { licenseDeclared: ' ' },
+  ]) {
+    graph.packages[2] = { ...item, ...change };
+    assert.throws(() => validateSbom(graph, manifest, dependencies), /reviewed declared license/);
+  }
+});
+
+test('Composite terms are bound to their exact package, version and full expression', () => {
+  const graph = document();
+  const item = graph.packages[1];
+  Object.assign(item, { name: 'pako', versionInfo: '1.0.11', licenseDeclared: '(MIT AND Zlib)' });
+  validateSbom(graph, manifest);
+  item.licenseDeclared = '(MIT OR Zlib)';
+  assert.throws(() => validateSbom(graph, manifest), /reviewed declared license/);
+  item.name = 'other';
+  item.licenseDeclared = '(MIT AND Zlib)';
+  assert.throws(() => validateSbom(graph, manifest), /reviewed declared license/);
+});
+
+test('Installed versions and all project reports must agree with SPDX', () => {
+  const graph = document();
+  const manifests = new Map([[manifest.name, manifest]]);
+  const licenses = new Map();
+  validateSbom(graph, manifest, dependencies, manifests, licenses);
+  const item = { name: 'fastify', versions: ['5.12.7'] };
+  assert.deepEqual(checkInstalledLicenses({ MIT: [item] }, licenses), [
+    { ...item, license: 'MIT' },
+  ]);
+  for (const report of [
+    {},
+    { MIT: [] },
+    { MIT: [{ ...item, versions: [] }] },
+    { ISC: [item] },
+    { MIT: [{ ...item, versions: ['5.12.7', '5.12.8'] }] },
+  ]) {
+    assert.throws(() => checkInstalledLicenses(report, licenses));
+  }
+  graph.packages[1].licenseDeclared = 'ISC';
+  assert.throws(
+    () => validateSbom(graph, manifest, dependencies, manifests, licenses),
+    /Inconsistent SPDX declarations/,
+  );
 });
 
 test('Evidence destinations reject Git paths, relative paths and symlink paths into the checkout', () => {

@@ -13,8 +13,64 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 
+// Keep ordinary declarations separate from version-specific distribution reviews.
+const standardDeclarations = new Set([
+  '0BSD',
+  'Apache-2.0',
+  'BSD-2-Clause',
+  'BSD-3-Clause',
+  'BlueOak-1.0.0',
+  'ISC',
+  'MIT',
+  'MIT-0',
+]);
+const specificDeclarations = new Map([
+  ['@fontsource/noto-sans@5.3.0', 'OFL-1.1'],
+  ['@fontsource/noto-sans-hebrew@5.3.0', 'OFL-1.1'],
+  ['@img/sharp-libvips-linux-arm64@1.3.4', 'LGPL-3.0-or-later'],
+  ['@img/sharp-libvips-linux-x64@1.3.4', 'LGPL-3.0-or-later'],
+  ['@zone-eu/mailsplit@5.4.29', '(MIT OR EUPL-1.1+)'],
+  ['@zxing/text-encoding@0.9.0', '(Unlicense OR Apache-2.0)'],
+  ['argparse@2.0.1', 'Python-2.0'],
+  ['argparse@3.0.4', 'PSF-2.0'],
+  ['jszip@3.10.2', '(MIT OR GPL-3.0-or-later)'],
+  ['mariadb@3.5.4', 'LGPL-2.1-or-later'],
+  ['oracledb@26.0.0', '(Apache-2.0 OR UPL-1.0)'],
+  ['pako@1.0.11', '(MIT AND Zlib)'],
+  ['tweetnacl@0.14.5', 'Unlicense'],
+  ['tweetnacl@1.0.3', 'Unlicense'],
+]);
+
+/** Reconcile installed declarations with the same package versions in the full SPDX graph. */
+export function checkInstalledLicenses(licenses, declarations) {
+  const rows = [];
+  for (const [license, components] of Object.entries(licenses)) {
+    assert.ok(Array.isArray(components) && components.length > 0);
+    for (const { name, versions } of components) {
+      assert.ok(typeof name === 'string' && Array.isArray(versions) && versions.length > 0);
+      for (const version of versions) {
+        assert.ok(typeof version === 'string' && version.length > 0);
+        assert.equal(
+          declarations.get(name + '@' + version),
+          license,
+          'Installed license disagrees with SPDX for ' + name,
+        );
+      }
+      rows.push({ name, versions, license });
+    }
+  }
+  assert.ok(rows.length > 0, 'Installed license report is empty');
+  return rows;
+}
+
 /** Check component identity, declared licenses and a closed local dependency graph. */
-export function validateSbom(document, manifest, dependencies = []) {
+export function validateSbom(
+  document,
+  manifest,
+  dependencies = [],
+  manifests = new Map([[manifest.name, manifest]]),
+  declarations = new Map(),
+) {
   assert.equal(document.spdxVersion, 'SPDX-2.3');
   assert.equal(document.dataLicense, 'CC0-1.0');
   assert.equal(document.SPDXID, 'SPDXRef-DOCUMENT');
@@ -25,11 +81,24 @@ export function validateSbom(document, manifest, dependencies = []) {
     identifiers.add(component.SPDXID);
     assert.ok(typeof component.name === 'string' && component.name.length > 0);
     assert.ok(typeof component.versionInfo === 'string' && component.versionInfo.length > 0);
+    const identity = component.name + '@' + component.versionInfo;
+    const project = manifests.get(component.name);
+    const expected = project ? 'AGPL-3.0-or-later' : specificDeclarations.get(identity);
+    if (project) assert.equal(component.versionInfo, project.version, 'Workspace version mismatch');
     assert.ok(
-      typeof component.licenseDeclared === 'string' &&
-        !['', 'NOASSERTION', 'NONE'].includes(component.licenseDeclared),
+      expected === undefined
+        ? standardDeclarations.has(component.licenseDeclared)
+        : component.licenseDeclared === expected,
       'Every SBOM component requires a reviewed declared license: ' + component.name,
     );
+    if (declarations.has(identity)) {
+      assert.equal(
+        declarations.get(identity),
+        component.licenseDeclared,
+        'Inconsistent SPDX declarations for ' + identity,
+      );
+    }
+    declarations.set(identity, component.licenseDeclared);
   }
   const primary = document.packages.find((item) => item.SPDXID === 'SPDXRef-RootPackage');
   assert.equal(primary?.name, manifest.name);
@@ -180,18 +249,22 @@ export function createSupplyChainEvidence(destination, allowDirty = false) {
     }
   };
   const workspaceSboms = [];
-  const components = new Set();
+  const components = new Map();
   for (const project of projects) {
     const document = pnpm(['--filter', project.manifest.name, 'sbom', '--sbom-format', 'spdx']);
-    const counts = validateSbom(document, project.manifest, dependenciesFor(project, false));
+    const counts = validateSbom(
+      document,
+      project.manifest,
+      dependenciesFor(project, false),
+      manifests,
+      components,
+    );
     checkWorkspaceEdges(document, false);
     const filename =
       (project.directory === '.' ? 'workspace-root' : project.directory.replaceAll('/', '-')) +
       '.full.spdx.json';
     save(filename, document);
     workspaceSboms.push({ name: project.manifest.name, file: filename, ...counts });
-    for (const component of document.packages)
-      components.add(component.name + '@' + component.versionInfo);
   }
   const packages = [];
   for (const project of projects.filter((item) => item.directory.startsWith('packages/'))) {
@@ -204,23 +277,14 @@ export function createSupplyChainEvidence(destination, allowDirty = false) {
       'spdx',
       '--prod',
     ]);
-    const counts = validateSbom(document, project.manifest, runtime);
+    const counts = validateSbom(document, project.manifest, runtime, manifests, components);
     checkWorkspaceEdges(document, true);
     const filename = basename(project.directory) + '.runtime.spdx.json';
     save(filename, document);
     packages.push({ name: project.manifest.name, file: filename, ...counts });
   }
   const licenses = pnpm(['licenses', 'list', '--json']);
-  save(
-    'licenses.json',
-    Object.entries(licenses).flatMap(([license, components]) =>
-      components.map((component) => ({
-        name: component.name,
-        versions: component.versions,
-        license,
-      })),
-    ),
-  );
+  save('licenses.json', checkInstalledLicenses(licenses, components));
   const inventory = {
     formatVersion: 1,
     revision,
