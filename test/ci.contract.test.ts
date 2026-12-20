@@ -187,6 +187,35 @@ test('AMQP integration requires an owned verified broker, restart and packed nat
   assert.ok(!JSON.stringify(job).includes('NODE_TLS_REJECT_UNAUTHORIZED'));
   assert.ok(!JSON.stringify(job).includes('continue-on-error'));
 });
+test('Cache windows retain separate JSON evidence even when a Redis worker fails', () => {
+  const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')),
+    job = workflow.jobs['redis-integration'],
+    probe = job.steps.find((step: { id?: string }) => step.id === 'cache-window'),
+    retained = job.steps[job.steps.indexOf(probe) + 1];
+  assert.deepEqual(job.strategy.matrix.node, ['22.23.4', '24.22.1', '26.12.1']);
+  assert.equal(job.strategy['fail-fast'], false);
+  assert.equal(
+    probe.env.ARKENIVA_CACHE_WINDOW_TEST_DIRECTORY,
+    '${{ runner.temp }}/cache-window-evidence',
+  );
+  assert.deepEqual(probe.run.trim().split('\n'), [
+    'umask 077',
+    'mkdir -m 700 "$ARKENIVA_CACHE_WINDOW_TEST_DIRECTORY"',
+    'pnpm --filter @arkenivajs/benchmark-foundation test:integration:cache-sustained',
+  ]);
+  assert.equal(
+    retained.if,
+    "always() && (steps.cache-window.outcome == 'success' || steps.cache-window.outcome == 'failure')",
+  );
+  assert.equal(retained.uses, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9');
+  assert.deepEqual(retained.with, {
+    name: 'cache-window-node-${{ matrix.node }}',
+    path: '${{ runner.temp }}/cache-window-evidence/**/*.json',
+    'retention-days': 14,
+    'if-no-files-found': 'error',
+  });
+  assert.ok(!JSON.stringify(job).includes('continue-on-error'));
+});
 test('LDAP integration requires verified OpenLDAP and packed consumers on every supported Node line', () => {
   const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')),
     job = workflow.jobs['ldap-integration'];

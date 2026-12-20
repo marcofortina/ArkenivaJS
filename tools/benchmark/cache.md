@@ -87,6 +87,13 @@ STANDARD/DETAILED sampling is .1/1. Legacy verification and smoke remain
 unchanged, including actual expiry, corrupt-state preservation and wrong-SAN
 TLS rejection controls.
 
+The Redis CI job sets `ARKENIVA_CACHE_WINDOW_TEST_DIRECTORY` to a private
+directory outside the checkout. It retains only JSON from that directory
+in a separate cache artifact for each Node version for 14 days. When a
+worker fails, inspect the last phase, saturation and scheduling drops,
+worker failure stage and lifecycle observations. Partial observations stay
+`UNVERIFIED`. Collecting them never overrides a failed probe.
+
 Inner timings include actual acknowledged Redis calls and decoded-result
 checks. Whole worker/supervised lifecycle resources exclude Redis server
 CPU/memory. The fixed valid corpus does not establish complete policy or
