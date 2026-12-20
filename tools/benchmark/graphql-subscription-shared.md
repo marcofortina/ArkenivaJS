@@ -44,6 +44,18 @@ corpora in all four SDK profiles, using real mTLS NATS rather than a local-only
 provider. `ARKENIVA_SHARED_TEST_DIRECTORY` optionally retains those private
 receipts under an existing external parent instead of rerunning the campaign.
 
+The existing production-network launcher also supports
+`python3 packages/graphql/test/fixtures/run-production.py --shared-benchmark`.
+It requires the already prepared private mTLS NATS environment and disposable
+network opt-in, provisions its usual temporary IP-SAN authority, selects a real
+unused non-listening loopback port and holds it through both connection corpora,
+so another owned service cannot reuse the negative endpoint. The
+authority address and certificate directory retire in `finally`, including on
+test failure. Ordinary production package checks retain their original default
+command. CI invokes this mode only after broker preparation and retains private
+observations for 14 days on success or failure; credential and authority fixture
+files are outside the observation tree and are never uploaded.
+
 Before consumers subscribe, the existing native NATS test relay pauses genuine encrypted broker replies. Exactly one publication must return the existing `EK_TIMEOUT`/unknown-outcome result; it is never retried. The relay reconnects and only a separate public transport-health probe is retried. New subscriptions must receive no historical/uncertain value. Invalid signatures, absent scopes, untrusted WSS CA and invalid Origin must fail; the closed endpoint must reject startup. No broker durability guarantee, subscriber acknowledgement or exactly-once business delivery is inferred from Core NATS flush or WebSocket delivery.
 
 The profiles are stock Fastify/Mercurius execution (`BASELINE`), protected GraphQL (`FRAMEWORK`), ordinary telemetry/metering with sampling ratio 0.1 (`STANDARD`) and detailed ratio 1 (`DETAILED`). Both reference and framework reuse the same real production `AuthService`, shared provider and managed broker transport. The reference enforces actual token/tenant/scope admission and per-event verification, but does not reproduce the framework's complete parser, field, lifecycle, periodic idle revalidation or metering policy. There is no claim of complete policy equivalence or calibrated adapter overhead. Shared module imports are loaded in all workers: BASELINE is native GraphQL execution, not a bare-upstream memory footprint. The broker itself is outside every measured process scope; no NATS pool or per-tenant resource attribution is invented.

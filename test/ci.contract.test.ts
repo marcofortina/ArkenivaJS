@@ -762,3 +762,43 @@ test('Signed POST window CI retains checked observations with an explicit shared
   assert.equal(retained.with['retention-days'], 14);
   assert.equal(retained.with['if-no-files-found'], 'error');
 });
+
+test('Shared GraphQL CI uses real production fixtures and retains both connection corpora', () => {
+  const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')),
+    job = workflow.jobs['messaging-integration'],
+    step = job.steps.find((entry: { id?: string }) => entry.id === 'graphql-shared-peers');
+  assert.deepEqual(job.strategy.matrix.node, ['22.23.4', '24.22.1', '26.12.1']);
+  assert.equal(step.env.ARKENIVA_GRAPHQL_DISPOSABLE_NETWORK, '1');
+  assert.equal(
+    step.env.ARKENIVA_SHARED_TEST_DIRECTORY,
+    '${{ runner.temp }}/graphql-shared-peer-evidence',
+  );
+  assert.ok(step.run.includes('umask 077'));
+  assert.ok(step.run.includes('mkdir -m 700 "$ARKENIVA_SHARED_TEST_DIRECTORY"'));
+  assert.ok(
+    step.run.includes(
+      'python3 packages/graphql/test/fixtures/run-production.py --shared-benchmark',
+    ),
+  );
+  assert.equal(step['continue-on-error'], undefined);
+  const index = job.steps.indexOf(step);
+  const setup = job.steps.findIndex((entry: { run?: string }) => entry.run?.includes('prepare.py')),
+    startup = job.steps.findIndex((entry: { run?: string }) => entry.run?.includes('up -d --wait'));
+  assert.ok(setup >= 0 && setup < index);
+  assert.ok(startup >= 0 && startup < index);
+  assert.ok(
+    job.steps.findIndex((entry: { run?: string }) => entry.run?.includes('compose.yaml down')) >
+      index,
+  );
+  const retained = job.steps.find((entry: { with?: { name?: string } }) =>
+    entry.with?.name?.startsWith('graphql-shared-peers-node-'),
+  );
+  assert.equal(
+    retained.if,
+    "always() && (steps.graphql-shared-peers.outcome == 'success' || steps.graphql-shared-peers.outcome == 'failure')",
+  );
+  assert.equal(retained.uses, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9');
+  assert.equal(retained.with.path, '${{ runner.temp }}/graphql-shared-peer-evidence/**');
+  assert.equal(retained.with['retention-days'], 14);
+  assert.equal(retained.with['if-no-files-found'], 'error');
+});

@@ -1305,6 +1305,23 @@ jobs:
         env:
           ARKENIVA_GRAPHQL_DISPOSABLE_NETWORK: '1'
         run: pnpm --filter @arkenivajs/graphql test:integration:production
+      - name: Verify four and 100 production shared GraphQL WSS peers
+        id: graphql-shared-peers
+        env:
+          ARKENIVA_GRAPHQL_DISPOSABLE_NETWORK: '1'
+          ARKENIVA_SHARED_TEST_DIRECTORY: '${{ runner.temp }}/graphql-shared-peer-evidence'
+        run: |
+          umask 077
+          mkdir -m 700 "$ARKENIVA_SHARED_TEST_DIRECTORY"
+          python3 packages/graphql/test/fixtures/run-production.py --shared-benchmark
+      - name: Retain shared GraphQL peer observations
+        if: always() && (steps.graphql-shared-peers.outcome == 'success' || steps.graphql-shared-peers.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: graphql-shared-peers-node-${{ matrix.node }}
+          path: '${{ runner.temp }}/graphql-shared-peer-evidence/**'
+          retention-days: 14
+          if-no-files-found: error
       - run: pnpm --filter @arkenivajs/example-messaging test:integration
       - run: pnpm test:packed:examples --integration messaging
       - run: pnpm test:package:messaging
