@@ -373,6 +373,60 @@ test('Optional standard APIs retain explicit Node/package coverage and cannot by
   assert.ok(checks.includes('pnpm --filter @arkenivajs/benchmark-foundation test'));
 });
 
+test('Authenticated GraphQL and routing smoke gates retain numeric evidence on every Node line', () => {
+  const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')),
+    job = workflow.jobs.checks,
+    scripts = JSON.parse(readFileSync('tools/benchmark/package.json', 'utf8')).scripts;
+  assert.deepEqual(job.strategy.matrix.node, ['22.23.4', '24.22.1', '26.12.1']);
+  const build = job.steps.findIndex((step: { run?: string }) => step.run === 'pnpm verify');
+  assert.ok(build >= 0);
+  for (const component of ['graphql', 'routing']) {
+    const index = job.steps.findIndex(
+      (step: { id?: string }) => step.id === component + '-comparison',
+    );
+    assert.ok(index > build);
+    const step = job.steps[index],
+      prefix = 'ARKENIVA_' + component.toUpperCase();
+    assert.equal(step.env[prefix + '_BENCHMARK_DISPOSABLE'], '1');
+    assert.equal(
+      step.env[prefix + '_SMOKE_TEST_DIRECTORY'],
+      '${{ runner.temp }}/' + component + '-smoke-evidence',
+    );
+    assert.equal(step['continue-on-error'], undefined);
+    assert.ok(step.run.includes('umask 077'));
+    assert.ok(
+      step.run.includes(
+        'pnpm --filter @arkenivajs/benchmark-foundation test:integration:' + component,
+      ),
+    );
+    assert.equal(
+      scripts['test:integration:' + component],
+      'node --test --test-concurrency=1 test/' +
+        component +
+        '-workload.unit.test.mjs test/' +
+        component +
+        '-smoke.integration.test.mjs',
+    );
+    const retained = job.steps[index + 1];
+    assert.ok(retained.uses.startsWith('actions/upload-artifact@'));
+    assert.equal(
+      retained.if,
+      'always() && (steps.' +
+        component +
+        "-comparison.outcome == 'success' || steps." +
+        component +
+        "-comparison.outcome == 'failure')",
+    );
+    assert.equal(
+      retained.with.path,
+      '${{ runner.temp }}/' + component + '-smoke-evidence/**/*.json',
+    );
+    assert.equal(retained.with['if-no-files-found'], 'error');
+    assert.equal(retained.with['retention-days'], 14);
+    assert.equal(retained.with.name, component + '-smoke-node-${{ matrix.node }}');
+  }
+});
+
 test('Performance campaigns remain explicit manual main-only work while functional gates stay automatic', () => {
   const functional = parse(readFileSync('.github/workflows/ci.yml', 'utf8'));
   const performance = parse(readFileSync('.github/workflows/performance.yml', 'utf8'));

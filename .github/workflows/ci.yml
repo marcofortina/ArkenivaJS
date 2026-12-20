@@ -113,6 +113,38 @@ jobs:
           if-no-files-found: error
       - name: Verify authenticated native and public routing metadata lookups
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:routing-lookup
+      - name: Verify authenticated GraphQL samples and separate coordinator resources
+        id: graphql-comparison
+        env:
+          ARKENIVA_GRAPHQL_BENCHMARK_DISPOSABLE: '1'
+          ARKENIVA_GRAPHQL_SMOKE_TEST_DIRECTORY: ${{ runner.temp }}/graphql-smoke-evidence
+        run: |
+          umask 077
+          pnpm --filter @arkenivajs/benchmark-foundation test:integration:graphql
+      - name: Retain completed or failed GraphQL comparison observations
+        if: always() && (steps.graphql-comparison.outcome == 'success' || steps.graphql-comparison.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: graphql-smoke-node-${{ matrix.node }}
+          path: ${{ runner.temp }}/graphql-smoke-evidence/**/*.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Verify tenant-derived routing samples and bounded capability discovery
+        id: routing-comparison
+        env:
+          ARKENIVA_ROUTING_BENCHMARK_DISPOSABLE: '1'
+          ARKENIVA_ROUTING_SMOKE_TEST_DIRECTORY: ${{ runner.temp }}/routing-smoke-evidence
+        run: |
+          umask 077
+          pnpm --filter @arkenivajs/benchmark-foundation test:integration:routing
+      - name: Retain completed or failed routing comparison observations
+        if: always() && (steps.routing-comparison.outcome == 'success' || steps.routing-comparison.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: routing-smoke-node-${{ matrix.node }}
+          path: ${{ runner.temp }}/routing-smoke-evidence/**/*.json
+          retention-days: 14
+          if-no-files-found: error
       - name: Verify opt-in native descendant resource accounting
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:supervised
       - name: Verify measured JSON operations and complete result accounting
