@@ -5,6 +5,7 @@
 
 ## 0.1.0
 
+- Tree-shake first-party worker code to avoid unused core initialization while preserving native dependencies, isolation and physical cancellation.
 - Preserve full-width file and validator identities with native bigint metadata and nanosecond stability checks.
 - Reject registered XSD files replaced between path inspection and descriptor capture before reading them.
 - Capture native cancellation sources before admission and reject executable proxy controls.

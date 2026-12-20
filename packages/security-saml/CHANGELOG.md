@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- Tree-shake first-party worker code to avoid unused core initialization while
+  preserving native signature libraries, isolation and physical cancellation.
 - Verify optional generic login signing, signed IdP response enforcement, NameID
   qualifiers, session defaults and correlated logout with the native SDK.
 - Retain native worker ownership until actual thread exit when cancellation fails,
