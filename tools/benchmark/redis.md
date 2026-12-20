@@ -3,6 +3,20 @@
 
 # Native Redis portable-operation comparison
 
+Timed smoke and checked windows also retain a separate `coordinatorResource`
+for every profile. This aggregate includes the collector, orchestration and
+observer overhead from before worker launch through physical worker retirement
+and any supervised lifecycle checkpointing. It excludes child processes, the
+Python supervisor, Redis servers, initial/final native key probes and final
+report writing. Worker and process-tree resource fields retain their scopes;
+verification reports retain their original shape without coordinator fields.
+
+Coordinator observations report CPU seconds, interval-sampled RSS/heap bytes,
+event-loop utilization/delay and in-window GC. Resource boundaries freeze
+before bounded GC delivery draining; absent delay samples remain null. Sampled
+memory can miss brief peaks. Do not combine RSS scopes or treat whole-profile
+observations as per-operation, per-tenant or measured worker-window costs.
+
 Build the workspace and use the private environment runner for the
 [owned Redis fixture](../../packages/database-redis/test/fixtures/README.md):
 

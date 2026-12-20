@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
 import { redisFunctionalProbeRate } from '../redis-probe-policy.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 for (const [component, operation] of [['redis', 'roundtrip-ephemeral-keys']]) {
   if (operation === 'roundtrip-ephemeral-keys')
@@ -104,12 +105,14 @@ for (const [component, operation] of [['redis', 'roundtrip-ephemeral-keys']]) {
         assert.equal(report.measured, false);
         assert.equal(report.releaseGate, false);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         assert.equal(report.records.length, 4);
         assert.doesNotMatch(encoded, /owned-redis-private-|127\.0\.0\.1|localhost/);
         assert.ok(report.collector.receivedBodies >= 2);
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           const result = profile.completion;
           assert.equal(result.checkedRoundtrips, 3 * rate);
           assert.equal(result.acknowledgedPortableCommands, 12 * rate);

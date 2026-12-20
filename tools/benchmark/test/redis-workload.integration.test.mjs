@@ -5,12 +5,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { nativeRedis } from '../redis-workload.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 test(
   'Native Redis comparison rejects the healthy wrong-SAN fixture without changing TLS policy',
@@ -39,9 +40,21 @@ test(
   'Four Redis profiles verify actual portable operations, observed pubsub, sampled roundtrips and exact cleanup',
   { timeout: 30000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-redis-harness-')),
+    const requested = process.env.ARKENIVA_REDIS_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-redis-harness-'))
+          : undefined,
+      directory = requested ?? temporary,
       script = fileURLToPath(new URL('../redis.mjs', import.meta.url));
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       for (const mode of ['--verify', '--smoke']) {
         const output = join(directory, mode.slice(2));
         await promisify(execFile)(process.execPath, [script, mode, output], {
@@ -61,6 +74,7 @@ test(
         assert.deepEqual(protocol, { ownedKeysRemaining: 0, releaseGate: false });
         assert.ok(report.collector.receivedBodies >= 2);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), mode === '--smoke');
         assert.doesNotMatch(encoded, /owned-redis-private-value|redis-comparison:|127\.0\.0\.1/);
         for (const row of report.records) {
           assert.deepEqual(row.verification, {
@@ -74,9 +88,13 @@ test(
           assert.equal(row.records.length, mode === '--smoke' ? 1 : 0);
           assert.equal(row.completion.nativeCounterVerified, true);
           if (mode === '--verify') {
+            assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
             assert.equal(row.resource, null);
             assert.equal(row.completion.acknowledgedRoundtrips, 0);
-          } else assert.ok(row.completion.acknowledgedRoundtrips >= 120);
+          } else {
+            checkCoordinatorResource(row.coordinatorResource);
+            assert.ok(row.completion.acknowledgedRoundtrips >= 120);
+          }
           assert.equal(row.quality !== null, ['STANDARD', 'DETAILED'].includes(row.mode));
           if (row.quality) assert.ok(row.quality.metricSeries > 0);
           for (const operation of row.records) {
@@ -95,7 +113,7 @@ test(
         }),
       );
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(directory, { recursive: true, force: true });
     }
   },
 );

@@ -65,6 +65,7 @@ try {
       scenarioId: checkedWindow
         ? 'redis-native-ephemeral-portable-roundtrip'
         : 'redis-native-portable-operation-comparison',
+      observeCoordinatorResources: checkedWindow || args[0] === '--smoke',
       sustainedOperations: redisWindowOperations,
       ...(checkedWindow
         ? {
@@ -107,7 +108,7 @@ try {
         ? 'Every fixed offer awaits four actual portable acknowledgments: SET with the original 30-second entry TTL, exact GET, fresh-key INCRBY yielding one and DEL of both ephemeral keys yielding two. Two separate private window keys avoid extending, renewing or resetting the legacy preflight counter TTL. Native completion probes verify both keys absent; the parent independently checks all six owned keys after all workers retire and before final reporting. Original UTF8/BOM, NX, TTL/expiry, counter and PubSub controls remain untimed. STANDARD/DETAILED sampling is .1/1.'
         : 'Actual UTF8/BOM data, NX outcomes, native TTL/expiry, counter state, deletion counts and observed subscriber message in four isolated profiles; real SDK exports exclude values, keys and credentials.',
       limitations:
-        'Small valid corpus and safe counter operands only. Native baseline omits wrapper Lua byte/UTF8/integer guards, admission, cancellation and lifecycle policy. Roundtrip timing covers acknowledged set,get,increment,delete together; control reads and subscriber setup are outside sampling. The checked scenario uses two ephemeral keys and does not claim cumulative-counter equivalence with the legacy smoke. Whole worker resources exclude parent probes and Redis server CPU. PubSub is ephemeral, with no durable processing acknowledgment. No complete policy/resource parity, calibrated budget, five repetitions or one-hour soak acceptance.',
+        'Small valid corpus and safe counter operands only. Native baseline omits wrapper Lua byte/UTF8/integer guards, admission, cancellation and lifecycle policy. Roundtrip timing covers acknowledged set,get,increment,delete together; control reads and subscriber setup are outside sampling. The checked scenario uses two ephemeral keys and does not claim cumulative-counter equivalence with the legacy smoke. Whole worker resources exclude parent probes and Redis server CPU; separate coordinator observations cover their declared lifecycle aggregate and exclude initial/final native probes and the Redis server. PubSub is ephemeral, with no durable processing acknowledgment. No complete policy/resource parity, calibrated budget, five repetitions or one-hour soak acceptance.',
     },
     args,
   );
