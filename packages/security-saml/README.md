@@ -97,6 +97,6 @@ exclusions. Native worker protocol, hostile-input and physical retirement cases
 remain mandatory; the coverage percentage does not replace those cases or the
 separate real PostgreSQL distributed-state matrix.
 
-CI runs this command on every supported Node line and retains private JUnit,
-LCOV and runtime reports for fourteen days on success or failure. Publishing and
+CI runs this command on every supported Node line and retains private JUnit
+and LCOV reports for fourteen days on success or failure. Publishing and
 external federation acceptance remain separate gates.
