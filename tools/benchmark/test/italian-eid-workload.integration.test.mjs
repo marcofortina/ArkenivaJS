@@ -323,7 +323,9 @@ for (const system of ['spid', 'cie']) {
           'FRAMEWORK',
           'STANDARD',
         ]);
+        assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
         for (const row of report.records) {
+          assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
           assert.equal(row.verification.singleUseCallback, true);
           assert.equal(row.verification.canonicalFrameworkIdentity, row.mode !== 'BASELINE');
           assert.equal(row.completion.policyEquivalentBaseline, false);

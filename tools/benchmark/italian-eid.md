@@ -135,3 +135,26 @@ signed POST ACS scenario; generic SAML initiation does not prove that scenario.
 Official SPID/CIE interoperability and accreditation remain external gates.
 Physical CIE cards, live public identity accounts and government service
 availability are not prerequisites for this controlled cryptographic fixture.
+
+## Separate legacy coordinator observations
+
+The short `--smoke` comparison also retains per-profile `coordinatorResource`
+records for CPU, sampled RSS/heap, event-loop utilization/delay and GC. This
+separate parent lifecycle includes aggregate HTTPS issuer, test-state/provider,
+authority-port and collector work, together with orchestration and observer
+overhead. PKI/fixture setup, final protocol checks/report writing and fixture
+retirement are outside that boundary. Untimed `--verify` keeps its report shape.
+
+Workers, native child processes and external services are excluded. Individual
+issuer, provider and PKI costs remain unknown; aggregate coordinator accounting
+does not isolate them. Keep resource scopes separate; do not sum overlapping
+observations, infer exhaustive peaks or assign shared parent costs to tenants.
+Existing paced/sustained parent observations retain their original scope.
+
+`ARKENIVA_EID_SMOKE_TEST_DIRECTORY` may name an existing private absolute parent
+outside the source tree. Each SPID/CIE disposable smoke test creates its own
+fresh child there; default temporary reports are removed. Signed request,
+PKCE, one-use code/callback, current federation, canonical authority and real
+metrics-only SDK checks remain mandatory. Neither these observations nor the
+controlled synthetic fixture establish live interoperability, accreditation,
+durable production state, calibrated overhead or release acceptance.

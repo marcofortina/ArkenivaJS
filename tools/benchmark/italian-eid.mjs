@@ -38,6 +38,7 @@ export async function runItalianEid(args = process.argv.slice(2)) {
   try {
     const report = await runPureComparison(
       {
+        observeCoordinatorResources: selected.operation === '--smoke',
         scenarioId: selected.system + '-oidc-native-protocol-and-public-federation-comparison',
         fixture: authority.fixture,
         trustAnchorFile: authority.fixture.caFile,
@@ -57,7 +58,7 @@ export async function runItalianEid(args = process.argv.slice(2)) {
         observationCoverage:
           'Actual verified HTTPS issuer checks every signed authorization request, unique one-use code, private-key client assertion and PKCE. Public framework callbacks require current signed federation participation and genuine canonical AuthService tenant provenance. Independent token and UserInfo counters reconcile each cycle. SDK exports use only bounded operation and outcome categories.',
         limitations:
-          'Controlled synthetic OIDC protocol reference, not a policy-equivalent Italian federation implementation or complete browser/card transaction. Native reference omits full membership, protected durable state, canonical mapping, admission and lifecycle policy. The bounded test-memory state is not a shared production backend. This diagnostic subset uses standard/detailed trace sampling1. Worker-only resources exclude the parent HTTPS/provider/PKI processes. Sustained matched-load acceptance, SPID SAML, dedicated-runner calibration, five repeats, one-hour soak, interoperability and accreditation remain separate gates.',
+          'Controlled synthetic OIDC protocol reference, not a policy-equivalent Italian federation implementation or complete browser/card transaction. Native reference omits full membership, protected durable state, canonical mapping, admission and lifecycle policy. The bounded test-memory state is not a shared production backend. This diagnostic subset uses standard/detailed trace sampling1. Worker-only resources exclude the parent HTTPS/provider/PKI processes. Separate coordinator observations include aggregate parent issuer/provider/collector work and observer overhead, excluding child processes, fixture PKI setup/retirement and final reporting; individual provider costs remain unknown. Sustained matched-load acceptance, SPID SAML, dedicated-runner calibration, five repeats, one-hour soak, interoperability and accreditation remain separate gates.',
       },
       [selected.operation, selected.directory],
     );
@@ -108,6 +109,7 @@ export async function runItalianEid(args = process.argv.slice(2)) {
       'pure-worker.mjs',
       'pure-comparison.mjs',
       'http-tls.mjs',
+      ...(selected.operation === '--smoke' ? ['coordinator-resources.mjs', 'gc-observer.mjs'] : []),
     ])
       sourceFilesSha256[name] = createHash('sha256')
         .update(await readFile(new URL(name, import.meta.url)))
