@@ -50,3 +50,11 @@ The native reference does not establish full framework policy,
 cancellation or lifecycle equivalence. Shared worker imports are not a
 bare-native footprint. This probe establishes no calibrated overhead,
 capacity, production fairness, repeated-run variance or release budget.
+
+The existing PostgreSQL CI job runs the same integration command on each
+supported Node line and PostgreSQL 17/18 after verified TLS fixture
+startup. Both disposable opt-ins are step-local. The test owns its fresh
+external 0700 directory; CI must not pre-create that exact directory.
+Completed or failed numeric JSON observations are retained for 14 days
+with pinned upload action, unique Node/database names and a missing-file
+error. This shared-runner gate selects functional windows only.

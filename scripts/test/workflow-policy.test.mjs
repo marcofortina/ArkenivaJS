@@ -48,6 +48,7 @@ test('Native fixture opt-ins stay on each CI command that requires them', () => 
     ['ldap-groups', 'ARKENIVA_LDAP_BENCHMARK_DISPOSABLE'],
     ['ldap-groups-sustained', 'ARKENIVA_LDAP_BENCHMARK_DISPOSABLE'],
     ['graphql-depth', 'ARKENIVA_GRAPHQL_BENCHMARK_DISPOSABLE'],
+    ['graphql-loader', 'ARKENIVA_GRAPHQL_BENCHMARK_DISPOSABLE'],
     ['mongodb', 'ARKENIVA_MONGODB_BENCHMARK_DISPOSABLE'],
     ['mongodb-sustained', 'ARKENIVA_MONGODB_BENCHMARK_DISPOSABLE'],
   ]) {

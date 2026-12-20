@@ -841,3 +841,54 @@ test('Depth denial CI keeps real HTTPS verification and bounded raw observations
   assert.equal(retained.with['retention-days'], 14);
   assert.equal(retained.with['if-no-files-found'], 'error');
 });
+
+test('PostgreSQL CI retains real loader windows after verified TLS startup on both database majors', () => {
+  const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')),
+    job = workflow.jobs['postgres-integration'],
+    step = job.steps.find((entry: { id?: string }) => entry.id === 'graphql-loader'),
+    scripts = JSON.parse(readFileSync('tools/benchmark/package.json', 'utf8')).scripts;
+  assert.deepEqual(job.strategy.matrix.node, ['22.23.4', '24.22.1', '26.12.1']);
+  assert.deepEqual(job.strategy.matrix.postgres, ['17', '18']);
+  assert.equal(step.env.ARKENIVA_POSTGRES_DISPOSABLE, '1');
+  assert.equal(step.env.ARKENIVA_GRAPHQL_BENCHMARK_DISPOSABLE, '1');
+  assert.equal(
+    step.env.ARKENIVA_GRAPHQL_LOADER_TEST_DIRECTORY,
+    '${{ runner.temp }}/graphql-loader-evidence',
+  );
+  assert.ok(step.run.includes('umask 077'));
+  assert.ok(
+    step.run.includes(
+      'pnpm --filter @arkenivajs/benchmark-foundation test:integration:graphql-loader',
+    ),
+  );
+  assert.doesNotMatch(step.run, /install -d|mkdir|--sustained-measure|--full/);
+  assert.equal(step['continue-on-error'], undefined);
+  for (const file of [
+    'test/graphql-loader.unit.test.mjs',
+    'test/graphql-loader.integration.test.mjs',
+  ])
+    assert.ok(scripts['test:integration:graphql-loader'].includes(file));
+  const index = job.steps.indexOf(step),
+    prepared = job.steps.findIndex((entry: { run?: string }) =>
+      entry.run?.includes('database-postgres/test/fixtures/prepare.py'),
+    ),
+    ready = job.steps.findIndex((entry: { run?: string }) =>
+      entry.run?.includes('database-postgres/test/fixtures/compose.yaml up'),
+    ),
+    stopped = job.steps.findIndex((entry: { run?: string }) =>
+      entry.run?.includes('database-postgres/test/fixtures/compose.yaml down'),
+    );
+  assert.ok(prepared >= 0 && prepared < ready && ready < index && index < stopped);
+  const retained = job.steps.find((entry: { with?: { name?: string } }) =>
+    entry.with?.name?.startsWith('graphql-loader-node-'),
+  );
+  assert.equal(
+    retained.if,
+    "always() && (steps.graphql-loader.outcome == 'success' || steps.graphql-loader.outcome == 'failure')",
+  );
+  assert.equal(retained.uses, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9');
+  assert.equal(retained.with.path, '${{ runner.temp }}/graphql-loader-evidence/**/*.json');
+  assert.ok(retained.with.name.includes('${{ matrix.node }}-postgres-${{ matrix.postgres }}'));
+  assert.equal(retained.with['retention-days'], 14);
+  assert.equal(retained.with['if-no-files-found'], 'error');
+});

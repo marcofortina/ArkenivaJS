@@ -916,6 +916,23 @@ jobs:
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:sql-query-sustained
       - name: Verify retained legacy PostgreSQL latency samples against the owned TLS fixture
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:legacy-postgres
+      - name: Verify checked GraphQL loader windows against actual PostgreSQL
+        id: graphql-loader
+        env:
+          ARKENIVA_POSTGRES_DISPOSABLE: '1'
+          ARKENIVA_GRAPHQL_BENCHMARK_DISPOSABLE: '1'
+          ARKENIVA_GRAPHQL_LOADER_TEST_DIRECTORY: ${{ runner.temp }}/graphql-loader-evidence
+        run: |
+          umask 077
+          pnpm --filter @arkenivajs/benchmark-foundation test:integration:graphql-loader
+      - name: Retain completed or failed GraphQL loader observations
+        if: always() && (steps.graphql-loader.outcome == 'success' || steps.graphql-loader.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: graphql-loader-node-${{ matrix.node }}-postgres-${{ matrix.postgres }}
+          path: ${{ runner.temp }}/graphql-loader-evidence/**/*.json
+          retention-days: 14
+          if-no-files-found: error
       - name: Verify checked password windows and durable SQL budget receipts
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:password-sustained
         env:
