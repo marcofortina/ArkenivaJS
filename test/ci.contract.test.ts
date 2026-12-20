@@ -570,3 +570,63 @@ test('SFTP integration requires real OpenSSH, host trust and packed consumers on
   assert.ok(fixture.includes('--read-only'));
   assert.ok(fixture.includes('--memory'));
 });
+
+test('SAML ACS comparison checks signed responses and retains private evidence on every Node line', () => {
+  const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')),
+    job = workflow.jobs.checks,
+    step = job.steps.find((entry: { id?: string }) => entry.id === 'saml-acs'),
+    scripts = JSON.parse(readFileSync('tools/benchmark/package.json', 'utf8')).scripts;
+  assert.deepEqual(job.strategy.matrix.node, ['22.23.4', '24.22.1', '26.12.1']);
+  assert.equal(step.env.ARKENIVA_SAML_BENCHMARK_DISPOSABLE, '1');
+  assert.equal(step.env.ARKENIVA_SAML_ACS_TEST_DIRECTORY, '${{ runner.temp }}/saml-acs-evidence');
+  assert.ok(step.run.includes('umask 077'));
+  assert.ok(step.run.includes('mkdir -m 700 "$ARKENIVA_SAML_ACS_TEST_DIRECTORY"'));
+  assert.ok(step.run.includes('test:integration:saml-acs'));
+  assert.ok(!JSON.stringify(step).includes('continue-on-error'));
+  assert.ok(scripts['test:integration:saml-acs'].includes('test/saml-acs.integration.test.mjs'));
+  const retained = job.steps.find((entry: { with?: { name?: string } }) =>
+    entry.with?.name?.startsWith('saml-acs-node-'),
+  );
+  assert.equal(
+    retained.if,
+    "always() && (steps.saml-acs.outcome == 'success' || steps.saml-acs.outcome == 'failure')",
+  );
+  assert.equal(retained.uses, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9');
+  assert.equal(retained.with.path, '${{ runner.temp }}/saml-acs-evidence/**/*.json');
+  assert.equal(retained.with['retention-days'], 14);
+  assert.equal(retained.with['if-no-files-found'], 'error');
+});
+
+test('SAML CI enforces the existing security coverage target and retains all required unit suites', () => {
+  const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')),
+    job = workflow.jobs['standard-apis-unit'],
+    step = job.steps.find((entry: { id?: string }) => entry.id === 'saml-coverage'),
+    manifest = JSON.parse(readFileSync('packages/security-saml/package.json', 'utf8')),
+    root = JSON.parse(readFileSync('package.json', 'utf8')),
+    script = readFileSync('scripts/test-saml-coverage.mjs', 'utf8');
+  assert.deepEqual(job.strategy.matrix.node, ['22.23.4', '24.22.1', '26.12.1']);
+  assert.ok(job.strategy.matrix.package.includes('security-saml'));
+  assert.equal(step.if, "matrix.package == 'security-saml'");
+  assert.equal(step.run, 'pnpm --filter @arkenivajs/security-saml coverage');
+  assert.equal(
+    step.env.ARKENIVA_TEST_REPORT_DIRECTORY,
+    '${{ runner.temp }}/saml-security-coverage',
+  );
+  assert.equal(step['continue-on-error'], undefined);
+  assert.equal(manifest.scripts.coverage, 'node ../../scripts/test-saml-coverage.mjs');
+  assert.equal(root.scripts['coverage:saml'], 'node scripts/test-saml-coverage.mjs');
+  assert.ok(script.includes('--test-coverage-lines=95'));
+  assert.ok(script.includes('--test-coverage-branches=95'));
+  assert.ok(!script.includes('--test-coverage-exclude'));
+  const retained = job.steps.find((entry: { with?: { name?: string } }) =>
+    entry.with?.name?.startsWith('saml-security-coverage-node-'),
+  );
+  assert.equal(
+    retained.if,
+    "always() && (steps.saml-coverage.outcome == 'success' || steps.saml-coverage.outcome == 'failure')",
+  );
+  assert.equal(retained.uses, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9');
+  assert.equal(retained.with.path, '${{ runner.temp }}/saml-security-coverage');
+  assert.equal(retained.with['retention-days'], 14);
+  assert.equal(retained.with['if-no-files-found'], 'error');
+});

@@ -85,3 +85,18 @@ Input bounds: 64 KiB offline metadata, 256 KiB decoded protocol XML, depth 32, 8
 Telemetry records aggregate `saml.operations`, `saml.operation.duration.ms` and `saml.operations.active`, with closed operation/outcome labels. Native worker output is discarded, and errors omit native causes. Assertions, names, session indices, endpoint URLs, key references and provider exceptions never become diagnostic fields.
 
 Errors: `EK_SAML_CONFIGURATION`, `EK_SAML_SIGNATURE`, `EK_SAML_ASSERTION`, `EK_SAML_REPLAY`, plus standard cancellation, timeout, lifecycle and backend-unavailable errors. The tests exercise both bindings with actual HTTPS and native signatures, key rotation, tampering, replay, negative logout, actual PostgreSQL races between independent processes, and privacy through the actual telemetry SDK. Performance campaigns and external IdP/browser certification remain separate acceptance work.
+
+## Security coverage
+
+After building the package and its workspace dependencies, run
+`pnpm --filter @arkenivajs/security-saml coverage` or `pnpm coverage:saml`.
+The command recursively discovers every authored unit suite and requires its
+matching compiled output. Missing or stale compiled suites fail before execution.
+The measured package line and branch coverage minima are both 95%, without file
+exclusions. Native worker protocol, hostile-input and physical retirement cases
+remain mandatory; the coverage percentage does not replace those cases or the
+separate real PostgreSQL distributed-state matrix.
+
+CI runs this command on every supported Node line and retains private JUnit,
+LCOV and runtime reports for fourteen days on success or failure. Publishing and
+external federation acceptance remain separate gates.

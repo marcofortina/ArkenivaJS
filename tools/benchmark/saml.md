@@ -148,3 +148,8 @@ evidence directory outside the checkout with mode 0700. Pinned artifact upload
 retains completed or failed numeric JSON observations for fourteen days and
 rejects missing evidence. Failed checkpoints remain `UNVERIFIED`; retention does
 not convert a failed offer or an incomplete profile into passing evidence.
+
+For separately timed signed POST response consumption, use the
+[ACS verification comparison](saml-acs.md). Its request/IdP preparation remains
+outside ACS callback timing, with bounded private responses and independent
+aggregate protocol counts. Redirect timings above retain their original scope.

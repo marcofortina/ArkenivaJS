@@ -56,3 +56,9 @@ the original twelve IdP exchanges without adding coordinator observations.
 directory outside the source tree. CI can retain bounded numeric JSON evidence;
 all private protocol material and generated keys must still be removed.
 Failed comparisons retain only numeric IdP counts as `UNVERIFIED` observations.
+
+CI runs the ACS comparison on all supported Node lines with an explicit disposable
+fixture and a mode-0700 evidence directory outside the checkout. Pinned artifact
+upload retains bounded numeric JSON for fourteen days on success or failure;
+missing evidence rejects the gate. Retained failed observations remain
+`UNVERIFIED` and do not qualify a rejected profile as successful.

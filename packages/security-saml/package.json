@@ -28,7 +28,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "node ../../scripts/test.mjs all",
     "test:unit": "node ../../scripts/test.mjs unit",
-    "lint": "eslint src test"
+    "lint": "eslint src test",
+    "coverage": "node ../../scripts/test-saml-coverage.mjs"
   },
   "dependencies": {
     "@arkenivajs/core": "workspace:*",
