@@ -192,7 +192,9 @@
     "ldap-groups": "node ldap-groups.mjs",
     "test:integration:ldap-groups": "node --test --test-concurrency=1 test/ldap-groups-workload.unit.test.mjs test/ldap-groups.integration.test.mjs",
     "test:integration:ldap-groups-sustained": "node --test --test-concurrency=1 test/ldap-groups-window-workload.unit.test.mjs test/ldap-groups-sustained.integration.test.mjs",
-    "test:integration:saml-acs-sustained": "node --test --test-concurrency=1 test/saml-acs-window-workload.unit.test.mjs test/saml-acs-sustained.integration.test.mjs"
+    "test:integration:saml-acs-sustained": "node --test --test-concurrency=1 test/saml-acs-window-workload.unit.test.mjs test/saml-acs-sustained.integration.test.mjs",
+    "graphql-loader": "node graphql-loader.mjs",
+    "test:integration:graphql-loader": "node --test --test-concurrency=1 test/graphql-loader.unit.test.mjs test/graphql-loader.integration.test.mjs"
   },
   "devDependencies": {
     "@arkenivajs/api": "workspace:*",

@@ -29,7 +29,11 @@ export const graphqlAdapter = {
   warmupIterations: 20,
   retainRawSamples: true,
   native: nativeGraphql,
-  async framework(fixture, mode, { corpus = graphqlCorpus(fixture), limits = {} } = {}) {
+  async framework(
+    fixture,
+    mode,
+    { corpus = graphqlCorpus(fixture), limits = {}, loaders, databases, databasePlugin } = {},
+  ) {
     const metered = mode === 'STANDARD' || mode === 'DETAILED';
     const workspace = metered
       ? await mkdtemp(join(tmpdir(), 'arkenivajs-graphql-comparison-'))
@@ -44,6 +48,7 @@ export const graphqlAdapter = {
         tls: { privateKeyFile: fixture.privateKeyFile, certificateFile: fixture.certificateFile },
       },
       ...(metered ? { metering: { enabled: true, exporter: 'jsonl', path: 'usage.jsonl' } } : {}),
+      ...(databases ? { databases } : {}),
       plugins: [
         securityPlugin({
           allowInsecureLoopback: true,
@@ -51,16 +56,24 @@ export const graphqlAdapter = {
           authorizeTenant: (_identity, tenant) =>
             [fixture.tenant, fixture.otherTenant].includes(tenant),
         }),
+        ...(databasePlugin ? [databasePlugin] : []),
         ...(metered ? [meteringPlugin({ workspace, dependencies: ['telemetry'] })] : []),
-        apiPlugin({ dependencies: ['security', ...(metered ? ['telemetry', 'metering'] : [])] }),
+        apiPlugin({
+          dependencies: [
+            'security',
+            ...(databasePlugin ? [databasePlugin.id] : []),
+            ...(metered ? ['telemetry', 'metering'] : []),
+          ],
+        }),
         graphqlPlugin({
           schema: corpus.schema,
           resolvers: corpus.resolvers,
+          ...(loaders === undefined ? {} : { loaders }),
           security: {
             auth: { required: true, scopes: ['orders:read'] },
-            authorizeField: ({ context, field }) =>
+            authorizeField: ({ context, field, parent }) =>
               field.fieldName !== 'privateNote' &&
-              corpus.authorized(context, field.operation === 'mutation'),
+              corpus.authorized(context, field.operation === 'mutation', parent, field),
             limits: {
               maxDocumentBytes: 2048,
               maxVariablesBytes: 2048,
@@ -74,9 +87,15 @@ export const graphqlAdapter = {
         id: 'graphql-comparison-probe',
         version: '0.1.0',
         capabilities: new Set(),
-        dependencies: ['graphql', 'api', ...(metered ? ['metering'] : [])],
+        dependencies: [
+          'graphql',
+          'api',
+          ...(databasePlugin ? [databasePlugin.id, 'database'] : []),
+          ...(metered ? ['telemetry', 'metering'] : []),
+        ],
         init(context) {
           const api = context.require(COMPONENTS.api);
+          if (corpus.bindSql) corpus.bindSql(context.require(COMPONENTS.sql));
           api.native().addHook('onRequest', async () => corpus.received());
           api
             .native()
@@ -85,7 +104,13 @@ export const graphqlAdapter = {
             api,
             stats: corpus.stats,
             protocol: corpus.protocol,
-            ...(metered ? { meter: context.require(COMPONENTS.meter), workspace } : {}),
+            ...(metered
+              ? {
+                  meter: context.require(COMPONENTS.meter),
+                  telemetry: context.require(COMPONENTS.telemetry),
+                  workspace,
+                }
+              : {}),
           });
         },
         close() {},
