@@ -43,6 +43,7 @@ if (checkedWindow) fixture.checkedWindow = true;
 const report = await runPureComparison(
   {
     scenarioId: 'ldap-native-directory-verification',
+    observeCoordinatorResources: measured || checkedWindow,
     superviseProcessTree: true,
     sustainedOperations: ldapWindowOperations,
     ...(checkedWindow
@@ -61,7 +62,9 @@ const report = await runPureComparison(
             }
           },
         }
-      : {}),
+      : measured
+        ? { profileTimeoutMs: 90000 }
+        : {}),
     fixture,
     privacyValues: [
       ...Object.values(fixture).filter((value) => typeof value === 'string'),

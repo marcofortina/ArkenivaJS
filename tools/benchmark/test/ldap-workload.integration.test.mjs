@@ -5,18 +5,35 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { requireLdapProcessTreeResource } from '../ldap-workload.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
+
+async function comparisonDirectory(name) {
+  const requested = process.env.ARKENIVA_LDAP_TEST_DIRECTORY;
+  if (requested === undefined)
+    return {
+      directory: await mkdtemp(join(tmpdir(), 'arkenivajs-ldap-' + name + '-')),
+      temporary: true,
+    };
+  assert.ok(isAbsolute(requested));
+  const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+    retained = resolve(requested);
+  assert.ok(retained !== root && !retained.startsWith(root + sep));
+  const directory = join(retained, name);
+  await mkdir(directory, { mode: 0o700 });
+  return { directory, temporary: false };
+}
 
 test(
   'Four LDAPS profiles execute real directory binds and lookups without private telemetry or incomplete resource claims',
   { timeout: 30000 },
   async () => {
     assert.ok(process.env.ARKENIVA_LDAP_FIXTURE);
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-ldap-harness-')),
+    const { directory, temporary } = await comparisonDirectory('verification'),
       script = fileURLToPath(new URL('../ldap.mjs', import.meta.url));
     try {
       const output = join(directory, 'verify');
@@ -31,8 +48,10 @@ test(
       assert.equal(report.records.length, 4);
       assert.ok(report.collector.receivedBodies >= 2);
       assert.equal(report.collector.inputOccurrences, 0);
+      assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
       assert.doesNotMatch(encoded, /alice|ldaps:\/\/127\.0\.0\.1/);
       for (const row of report.records) {
+        assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
         assert.equal(row.resource, null);
         assert.equal(row.processTreeResource, undefined);
         assert.equal(row.records.length, 0);
@@ -66,35 +85,38 @@ test(
       );
       await assert.rejects(access(rejected), { code: 'ENOENT' });
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(directory, { recursive: true, force: true });
     }
   },
 );
 
 test(
   'Explicit LDAP smoke measures verified fresh-client search with complete supervised descendant observations',
-  { timeout: 145000, skip: process.env.ARKENIVA_LDAP_BENCHMARK_DISPOSABLE !== '1' },
+  { timeout: 420000, skip: process.env.ARKENIVA_LDAP_BENCHMARK_DISPOSABLE !== '1' },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-ldap-smoke-'));
+    const { directory, temporary } = await comparisonDirectory('sampling');
     try {
       const output = join(directory, 'smoke');
       await promisify(execFile)(
         process.execPath,
         [fileURLToPath(new URL('../ldap.mjs', import.meta.url)), '--smoke', output],
-        { timeout: 140000, maxBuffer: 1048576 },
+        { timeout: 410000, maxBuffer: 1048576 },
       );
       const encoded = await readFile(join(output, 'report.json'), 'utf8'),
         report = JSON.parse(encoded);
       assert.equal(report.measured, false);
       assert.equal(report.timed, true);
+      assert.equal(report.profileTimeoutMs, 90000);
       assert.equal(report.classification, 'FUNCTIONAL_PROBE');
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
       assert.equal(report.collector.inputOccurrences, 0);
+      assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
       assert.ok(report.collector.receivedBodies >= 2);
       assert.doesNotMatch(encoded, /alice|ldaps:\/\/127\.0\.0\.1/);
       assert.match(report.processTreeResourceCoverage, /whole-supervised-lifecycle/);
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.measured, false);
         assert.equal(row.timed, true);
         assert.equal(row.classification, 'FUNCTIONAL_PROBE');
@@ -128,7 +150,7 @@ test(
         assert.equal(row.quality !== null, ['STANDARD', 'DETAILED'].includes(row.mode));
       }
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(directory, { recursive: true, force: true });
     }
   },
 );

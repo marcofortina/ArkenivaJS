@@ -10,6 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
+import { ldapFunctionalProbeRate } from '../ldap-probe-policy.mjs';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 
 for (const [component, operation] of [['ldap', 'verified-service-bind-and-user-search']]) {
   if (operation === 'verified-service-bind-and-user-search')
@@ -73,7 +75,8 @@ for (const [component, operation] of [['ldap', 'verified-service-bind-and-user-s
       skip: process.env.ARKENIVA_LDAP_BENCHMARK_DISPOSABLE !== '1',
     },
     async (t) => {
-      const requested = process.env.ARKENIVA_LDAP_WINDOW_TEST_DIRECTORY,
+      const rate = ldapFunctionalProbeRate(process.env.ARKENIVA_LDAP_WINDOW_TEST_RATE),
+        requested = process.env.ARKENIVA_LDAP_WINDOW_TEST_DIRECTORY,
         temporary =
           requested === undefined
             ? await mkdtemp(join(tmpdir(), 'ak-foundation-window-'))
@@ -88,7 +91,7 @@ for (const [component, operation] of [['ldap', 'verified-service-bind-and-user-s
             '--operation',
             operation,
             '--rate',
-            '5',
+            String(rate),
             '--batch',
             '1',
             '--output',
@@ -102,12 +105,14 @@ for (const [component, operation] of [['ldap', 'verified-service-bind-and-user-s
         assert.equal(report.measured, false);
         assert.equal(report.releaseGate, false);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.match(report.coordinatorResourceCoverage, /Separate coordinator-process aggregate/);
         assert.equal(report.records.length, 4);
         assert.doesNotMatch(encoded, /alice|ldaps:|127\.0\.0\.1/);
         assert.ok(report.collector.receivedBodies >= 2);
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           assert.deepEqual(profile.verification, {
             verifiedServiceBind: true,
             actualUserFound: true,
@@ -117,9 +122,9 @@ for (const [component, operation] of [['ldap', 'verified-service-bind-and-user-s
             incorrectPasswordRejected: true,
           });
           const result = profile.completion;
-          assert.equal(result.actualSearchCallbacks, 15);
-          assert.equal(result.successfulProjectedSearches, 15);
-          assert.equal(result.checkedProjectedSearches, 15);
+          assert.equal(result.actualSearchCallbacks, 3 * rate);
+          assert.equal(result.successfulProjectedSearches, 3 * rate);
+          assert.equal(result.checkedProjectedSearches, 3 * rate);
           assert.equal(result.independentVerifiedReadbacks, 1);
           assert.equal(result.activeSearchCallbacks, 0);
           assert.equal(result.activeCallbacks, 0);
@@ -146,9 +151,9 @@ for (const [component, operation] of [['ldap', 'verified-service-bind-and-user-s
           assert.equal(profile.records.length, 1);
           const record = profile.records[0];
           assert.equal(record.operation, operation);
-          assert.equal(record.helperCalls, 10);
-          assert.equal(record.warmupHelperCalls, 5);
-          qualifyPureBatchOffers(record.loadProfile, { rate: 5, batchSize: 1, seconds: 2 });
+          assert.equal(record.helperCalls, 2 * rate);
+          assert.equal(record.warmupHelperCalls, rate);
+          qualifyPureBatchOffers(record.loadProfile, { rate, batchSize: 1, seconds: 2 });
           for (const [phase, seconds] of [
             ['warmup', 1],
             ['steady', 2],
@@ -161,7 +166,7 @@ for (const [component, operation] of [['ldap', 'verified-service-bind-and-user-s
             );
             assert.equal(saved.validation, 'UNVERIFIED');
             assert.equal(saved.releaseGate, false);
-            qualifyPureBatchOffers(saved.load, { rate: 5, batchSize: 1, seconds });
+            qualifyPureBatchOffers(saved.load, { rate, batchSize: 1, seconds });
           }
         }
         t.diagnostic(
@@ -169,9 +174,10 @@ for (const [component, operation] of [['ldap', 'verified-service-bind-and-user-s
             component,
             operation,
             profiles: 4,
-            steadyCalls: 40,
-            warmupCalls: 20,
-            actualCallCallbacks: 60,
+            offeredRatePerSecond: rate,
+            steadyCalls: 8 * rate,
+            warmupCalls: 4 * rate,
+            actualCallCallbacks: 12 * rate,
             errors: 0,
             drops: 0,
           }),

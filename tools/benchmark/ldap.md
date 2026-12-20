@@ -3,6 +3,20 @@
 
 # Verified LDAPS protocol comparison
 
+Timed smoke and checked windows also retain a separate `coordinatorResource`
+for every profile. This aggregate includes the collector, orchestration and
+observer overhead from before worker launch through physical worker retirement
+and supervised lifecycle checkpointing. It excludes child processes, the
+Python supervisor, external OpenLDAP, comparison completion checks and final
+report writing. Worker and process-tree resource fields retain their scopes;
+verification reports retain their original shape without coordinator fields.
+
+Coordinator observations report CPU seconds, interval-sampled RSS/heap bytes,
+event-loop utilization/delay and in-window GC. Resource boundaries freeze
+before bounded GC delivery draining; absent delay samples remain null. Sampled
+memory can miss brief peaks. Do not combine RSS scopes or treat whole-profile
+observations as per-operation, per-tenant or measured worker-window costs.
+
 Build the workspace and use the private metadata emitted by the owned
 [OpenLDAP fixture](../../packages/security-ldap/test/fixtures/prepare.py):
 
@@ -84,8 +98,13 @@ Sampled summed RSS is non-atomic, can miss brief peaks and counts shared residen
 pages separately in every process; it is not PSS or unique physical RAM.
 Largest single-process RSS remains a distinct Linux observation. All profiles
 use the same resource method. The 256 MiB comparison-worker old-space ceiling,
-64 MiB native-worker old-space ceiling, operation timeouts and 30-second
-supervised profile deadline remain unchanged. STANDARD and DETAILED both use the
+64 MiB native-worker old-space ceiling and all operation timeouts remain unchanged.
+The controller selects a finite 90-second whole-profile deadline for the cold-process
+smoke, within the existing 120-second standard supervision ceiling. It covers
+startup, verification, 20 warmups, 100 measured searches and physical cleanup.
+The four-profile integration has a bounded 420-second outer deadline. This
+functional runner budget does not change public connection/operation deadlines,
+checked-window duration or calibrated performance acceptance. STANDARD and DETAILED both use the
 shared helper's diagnostic trace sampling ratio 1; STANDARD here does not
 represent normal production sampling.
 
@@ -129,3 +148,17 @@ group/streamed-search performance, STARTTLS, Active Directory staging,
 calibrated capacity, repeated trials or one-hour soak acceptance. Directory
 identities, passwords, projections and CA/endpoint material remain excluded from
 reports and SDK exports.
+
+## Explicit functional window load
+
+`ARKENIVA_LDAP_WINDOW_TEST_RATE=1` selects a bounded shared-runner functional
+probe. The unset/default value and explicit `5` keep five offers per second.
+Other strings and coerced values are rejected. The selected rate is passed
+unchanged to the checked CLI and every phase/count assertion. No result or
+failed offer is omitted or converted into a successful sample.
+
+Both profiles exercise actual verified LDAPS binds, exact projected searches,
+independent readback, runtime identity checks, SDK privacy and physical process
+retirement. A one-offer functional pass does not qualify five-offer capacity.
+Keep rejected higher-load trials and use separately declared, calibrated loads
+for performance comparisons and release acceptance.
