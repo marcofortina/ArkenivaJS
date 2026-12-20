@@ -77,14 +77,17 @@ test(
           return work();
         },
         addCounter(name, value, attributes) {
-          if (name === 'socket.payload.bytes' && attributes?.['socket.event'] === 'read')
+          if (
+            name === 'arkenivajs.socket.payload.received' &&
+            attributes?.['network.transport'] === 'udp'
+          )
             receivedBytes += value;
-          if (name === 'socket.event.count' && attributes?.['socket.event'] === 'dropped')
+          if (name === 'arkenivajs.socket.udp.dropped' && attributes?.['outcome'] === 'capacity')
             drops += value;
           changed();
         },
         recordHistogram(name) {
-          if (name === 'socket.handler.duration.ms') completed++;
+          if (name === 'arkenivajs.socket.operation.duration') completed++;
           changed();
         },
         setGauge() {},

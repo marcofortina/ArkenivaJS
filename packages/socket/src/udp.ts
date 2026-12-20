@@ -231,6 +231,7 @@ export function udpServer(
             sendBytes -= bytes.length;
             if (error) {
               stats.errors++;
+              observation.event('udp', 'sendError', 1, 'error');
               finish(failure('EK_SOCKET_IO', error));
             } else {
               stats.sentApplicationBytes += bytes.length;
@@ -247,6 +248,7 @@ export function udpServer(
           sends--;
           sendBytes -= bytes.length;
           stats.errors++;
+          observation.event('udp', 'sendError', 1, 'error');
           finish(failure('EK_SOCKET_IO', cause));
         }
       });

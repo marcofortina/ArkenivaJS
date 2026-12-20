@@ -13,7 +13,13 @@ import net from 'node:net';
 import tls from 'node:tls';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createApplication, KitError } from '@arkenivajs/core';
+import {
+  COMPONENTS,
+  createApplication,
+  KitError,
+  type Plugin,
+  type Telemetry,
+} from '@arkenivajs/core';
 import { socketPlugin, SOCKET_CAPABILITY } from '../../dist/index.js';
 import type { SocketService, SocketPeer, SocketServerHandle } from '../../dist/index.js';
 
@@ -113,10 +119,10 @@ before(async () => {
 after(async () => {
   await rm(directory, { recursive: true, force: true });
 });
-async function fixture() {
+async function fixture(observer?: Plugin) {
   const app = await createApplication({
     service: { name: 'tls-socket', version: '1.0.0', environment: 'test' },
-    plugins: [socketPlugin()],
+    plugins: [socketPlugin(), ...(observer ? [observer] : [])],
   });
   await app.start();
   return { app, service: app.resolve<SocketService>(SOCKET_CAPABILITY) };
@@ -246,7 +252,35 @@ test(
   'Incomplete handshakes occupy bounded admission and expire without reaching the handler',
   { timeout: 5000 },
   async () => {
-    const { app, service } = await fixture();
+    const observed: { name: string; value: number; attributes: unknown }[] = [];
+    const trace: Telemetry & { withoutScope<T>(work: () => T): T } = {
+      withoutScope: (work) => work(),
+      async measure(_name, work) {
+        return work();
+      },
+      async withSpan(_name, work) {
+        return work();
+      },
+      addCounter(name, value, attributes) {
+        observed.push({ name, value, attributes });
+      },
+      recordHistogram(name, value, attributes) {
+        observed.push({ name, value, attributes });
+      },
+      setGauge(name, value, attributes) {
+        observed.push({ name, value, attributes });
+      },
+      async flush() {},
+    };
+    const { app, service } = await fixture({
+      id: 'socket-handshake-observer',
+      version: '1.0.0',
+      capabilities: new Set(['telemetry']),
+      init(context) {
+        context.provide(COMPONENTS.telemetry, trace);
+      },
+      close() {},
+    });
     let calls = 0;
     try {
       const listener = service.createTlsServer(
@@ -267,6 +301,26 @@ test(
       await delay(0);
       assert.equal(calls, 0);
       assert.ok(listener.stats().errors >= 1);
+      const samples = (suffix: string) =>
+        observed.filter((row) => row.name === 'arkenivajs.socket.' + suffix);
+      const dimensions = { 'network.transport': 'tcp', 'server.kind': 'tls', protocol: 'tls' };
+      assert.deepEqual(
+        samples('connections.active').map((r) => r.value),
+        [1, 0],
+      );
+      assert.deepEqual(
+        samples('connections.rejected').map((r) => r.attributes),
+        [{ ...dimensions, outcome: 'capacity' }],
+      );
+      assert.deepEqual(
+        samples('tls.handshake.errors').map((r) => r.attributes),
+        [{ ...dimensions, outcome: 'timeout' }],
+      );
+      const durations = samples('tls.handshake.duration');
+      assert.equal(durations.length, 1);
+      assert.ok(durations[0]!.value > 0 && durations[0]!.value < 5);
+      assert.deepEqual(durations[0]!.attributes, { ...dimensions, outcome: 'timeout' });
+      assert.equal(samples('operation.duration').length, 0);
     } finally {
       await app.stop({ timeoutMs: 1000 });
     }

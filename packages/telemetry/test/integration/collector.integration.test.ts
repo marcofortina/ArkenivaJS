@@ -61,6 +61,14 @@ test('EK-OTEL-001 actual collector accepts SDK traces and metrics with trusted w
       42,
     );
     telemetry.addCounter('integration.operations', 1, { method: 'GET' });
+    const socket = {
+      'network.transport': 'udp',
+      'server.kind': 'udp',
+      protocol: 'udp',
+      outcome: 'ok',
+    };
+    telemetry.addCounter('arkenivajs.socket.udp.received', 1, socket);
+    telemetry.recordHistogram('arkenivajs.socket.operation.duration', 0.002, socket);
     telemetry.setGauge('arkenivajs.process.memory.rss', process.memoryUsage().rss, {
       service: 'collector-integration',
     });
@@ -82,6 +90,8 @@ test('EK-OTEL-001 actual collector accepts SDK traces and metrics with trusted w
         node: 'vm-runner',
         operation: 'integration.collector',
         metric: 'integration.operations',
+        datagram: 'arkenivajs.socket.udp.received',
+        duration: 'arkenivajs.socket.operation.duration',
       }) + '\n',
       { mode: 0o600 },
     );

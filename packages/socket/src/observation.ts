@@ -12,15 +12,41 @@ import { failure } from './policy.js';
 interface Scope {
   withoutScope<T>(work: () => T): T;
 }
+// Only native events map to counters. Resource deltas are accumulated into gauges below.
+const counters = {
+  connection: 'arkenivajs.socket.connections.accepted',
+  rejected: 'arkenivajs.socket.connections.rejected',
+  closed: 'arkenivajs.socket.connections.closed',
+  read: 'arkenivajs.socket.payload.received',
+  write: 'arkenivajs.socket.payload.sent',
+  received: 'arkenivajs.socket.udp.received',
+  sent: 'arkenivajs.socket.udp.sent',
+  dropped: 'arkenivajs.socket.udp.dropped',
+  error: 'arkenivajs.socket.errors',
+  handshake: 'arkenivajs.socket.tls.handshake.errors',
+  sendError: 'arkenivajs.socket.udp.send_errors',
+} as const;
+type SocketEvent = keyof typeof counters | 'pending' | 'active';
+type Outcome = 'ok' | 'error' | 'timeout' | 'capacity';
+
+/** Aggregate series by transport, without listener names, peer data or request identities. */
+function dimensions(kind: SocketServerKind, outcome: Outcome) {
+  return Object.freeze({
+    'network.transport': kind === 'tls' ? 'tcp' : kind,
+    'server.kind': kind,
+    protocol: kind,
+    outcome,
+  });
+}
 export interface Observation {
   origin<T>(work: () => T): T;
   run<T>(kind: SocketServerKind, work: () => Promise<T> | T): Promise<T>;
-  event(kind: SocketServerKind, event: string, value?: number, outcome?: string): void;
+  event(kind: SocketServerKind, event: SocketEvent, value?: number, outcome?: Outcome): void;
   duration(
     kind: SocketServerKind,
     event: 'handler' | 'handshake',
     milliseconds: number,
-    outcome: 'ok' | 'error',
+    outcome: 'ok' | 'error' | 'timeout',
   ): void;
 }
 export const OBSERVATION = Symbol('socket.observation');
@@ -50,7 +76,7 @@ export const observationPlugin: SupportPluginFactory = (options) => {
       resources.set(context, resource);
       const dropped = () => {
         try {
-          void Promise.resolve(trace?.addCounter('socket.observation.dropped', 1)).catch(
+          void Promise.resolve(trace?.addCounter('arkenivajs.socket.observation.dropped', 1)).catch(
             () => undefined,
           );
         } catch {
@@ -113,23 +139,25 @@ export const observationPlugin: SupportPluginFactory = (options) => {
         event(kind, event, value = 1, outcome = 'ok') {
           safe(() =>
             detached(() => {
-              const attrs = attributes(kind, event, outcome);
-              if (event === 'read' || event === 'write')
-                safe(() => trace?.addCounter('socket.payload.bytes', value, attrs));
-              else if (event === 'pending' || event === 'active') {
+              const attrs = dimensions(kind, outcome);
+              if (event === 'pending' || event === 'active') {
                 const key = kind + '/' + event,
                   total = Math.max(0, (gauges.get(key) ?? 0) + value);
                 gauges.set(key, total);
                 safe(() =>
                   trace?.setGauge(
-                    event === 'pending' ? 'socket.pending.bytes' : 'socket.active.connections',
+                    event === 'pending'
+                      ? 'arkenivajs.socket.queue.pending_bytes'
+                      : 'arkenivajs.socket.connections.active',
                     total,
                     attrs,
                   ),
                 );
-              } else safe(() => trace?.addCounter('socket.event.count', value, attrs));
+              } else safe(() => trace?.addCounter(counters[event], value, attrs));
               if (event === 'error' || event === 'dropped' || event === 'rejected')
-                safe(() => log?.warn('socket.operation.rejected', attrs));
+                safe(() =>
+                  log?.warn('socket.operation.rejected', attributes(kind, event, outcome)),
+                );
             }),
           );
         },
@@ -137,9 +165,11 @@ export const observationPlugin: SupportPluginFactory = (options) => {
           safe(() =>
             detached(() =>
               trace?.recordHistogram(
-                `socket.${event}.duration.ms`,
-                milliseconds,
-                attributes(kind, event, outcome),
+                event === 'handler'
+                  ? 'arkenivajs.socket.operation.duration'
+                  : 'arkenivajs.socket.tls.handshake.duration',
+                milliseconds / 1000,
+                dimensions(kind, outcome),
               ),
             ),
           );

@@ -37,6 +37,7 @@ export function streamServer(
     if (connections.delete(socket)) {
       stats.activeConnections--;
       observation.event(policy.kind, 'active', -1);
+      observation.event(policy.kind, 'closed');
     }
     const key = handshakeKeys.get(socket);
     if (key && pendingHandshakes.get(key)?.socket === socket) pendingHandshakes.delete(key);
@@ -375,20 +376,23 @@ export function streamServer(
             } catch (cause) {
               throw failure('EK_SOCKET_TLS_HANDSHAKE', cause);
             }
-            server.on('tlsClientError', (_cause: Error, socket: tls.TLSSocket) => {
+            server.on('tlsClientError', (cause: NodeJS.ErrnoException, socket: tls.TLSSocket) => {
+              const pending = pendingHandshakes.get(peerKey(socket));
               stats.errors++;
               socket.destroy();
-              const pending = pendingHandshakes.get(peerKey(socket));
+              // A pre-admission rejection can also emit tlsClientError. Only an
+              // admitted handshake owns a duration and a failure observation.
               if (pending) {
+                const outcome = cause.code === 'ERR_TLS_HANDSHAKE_TIMEOUT' ? 'timeout' : 'error';
                 observation.duration(
                   'tls',
                   'handshake',
                   Math.max(0, performance.now() - pending.began),
-                  'error',
+                  outcome,
                 );
                 releaseConnection(pending.socket);
+                observation.event('tls', 'handshake', 1, outcome);
               }
-              observation.event('tls', 'handshake', 1, 'error');
             });
           } else server = net.createServer({ allowHalfOpen: true, pauseOnConnect: true }, accept);
           // Pending TLS handshakes count toward admission before secureConnection.

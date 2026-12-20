@@ -30,6 +30,7 @@ test(
       payloads = clients.map((_, index) => Buffer.from([index, 101, 0, 255])),
       replies: { bytes: Buffer; port: number; address: string }[][] = clients.map(() => []),
       failures: unknown[] = [];
+    const datagrams = new Map<string, number>();
     let receivedBytes = 0,
       drops = 0,
       completed = 0,
@@ -47,14 +48,19 @@ test(
           return work();
         },
         addCounter(name, value, attributes) {
-          if (name === 'socket.payload.bytes' && attributes?.['socket.event'] === 'read')
+          if (name.startsWith('arkenivajs.socket.udp.'))
+            datagrams.set(name, (datagrams.get(name) ?? 0) + value);
+          if (
+            name === 'arkenivajs.socket.payload.received' &&
+            attributes?.['network.transport'] === 'udp'
+          )
             receivedBytes += value;
-          if (name === 'socket.event.count' && attributes?.['socket.event'] === 'dropped')
+          if (name === 'arkenivajs.socket.udp.dropped' && attributes?.['outcome'] === 'capacity')
             drops += value;
           changed();
         },
         recordHistogram(name) {
-          if (name === 'socket.handler.duration.ms') completed++;
+          if (name === 'arkenivajs.socket.operation.duration') completed++;
           changed();
         },
         setGauge() {},
@@ -204,6 +210,11 @@ test(
         );
       }
       assert.equal(listener.stats().receivedApplicationBytes, 36);
+      assert.deepEqual(Object.fromEntries(datagrams), {
+        'arkenivajs.socket.udp.received': 9,
+        'arkenivajs.socket.udp.sent': 3,
+        'arkenivajs.socket.udp.dropped': 6,
+      });
       assert.equal(listener.stats().sentApplicationBytes, 12);
       assert.equal(listener.stats().droppedDatagrams, 6);
       assert.equal(listener.stats().errors, 0);

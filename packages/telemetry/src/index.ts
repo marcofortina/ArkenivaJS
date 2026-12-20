@@ -128,7 +128,10 @@ function deadlineOptions(input: OperationOptions, fallback: number) {
   });
 }
 const namePattern = /^[a-zA-Z][a-zA-Z0-9_.-]{0,127}(?![\s\S])/;
+// Socket dimensions are framework-owned and may never be widened by a label catalog.
+const socketLabels = new Set(['network.transport', 'server.kind', 'protocol', 'outcome']);
 const labels = new Set([
+  ...socketLabels,
   'routing.kind',
   'routing.outcome',
   'routing.match',
@@ -387,6 +390,10 @@ const fixed: Record<string, readonly TelemetryAttributeValue[]> = {
   'codes.operation': ['encode', 'decode'],
   'codes.symbology': ['QR', 'CODE128', 'EAN13', 'detect'],
   'codes.outcome': ['ok', 'error'],
+  'network.transport': ['tcp', 'udp', 'unix'],
+  'server.kind': ['tcp', 'tls', 'udp', 'unix'],
+  protocol: ['tcp', 'tls', 'udp', 'unix'],
+  outcome: ['ok', 'error', 'timeout', 'capacity'],
   'socket.kind': ['tcp', 'tls', 'udp', 'unix'],
   'socket.event': [
     'connection',
@@ -610,6 +617,22 @@ const units: Record<string, string> = {
   'codes.duration.ms': 'ms',
   'codes.output.bytes': 'By',
   'codes.image.pixels': '{pixel}',
+  'arkenivajs.socket.connections.accepted': '{connection}',
+  'arkenivajs.socket.connections.rejected': '{connection}',
+  'arkenivajs.socket.connections.closed': '{connection}',
+  'arkenivajs.socket.connections.active': '{connection}',
+  'arkenivajs.socket.payload.received': 'By',
+  'arkenivajs.socket.payload.sent': 'By',
+  'arkenivajs.socket.udp.received': '{datagram}',
+  'arkenivajs.socket.udp.sent': '{datagram}',
+  'arkenivajs.socket.udp.dropped': '{datagram}',
+  'arkenivajs.socket.udp.send_errors': '{error}',
+  'arkenivajs.socket.errors': '{error}',
+  'arkenivajs.socket.tls.handshake.errors': '{error}',
+  'arkenivajs.socket.operation.duration': 's',
+  'arkenivajs.socket.tls.handshake.duration': 's',
+  'arkenivajs.socket.queue.pending_bytes': 'By',
+  'arkenivajs.socket.observation.dropped': '{observation}',
   'socket.payload.bytes': 'By',
   'socket.pending.bytes': 'By',
   'socket.active.connections': '{connection}',
@@ -721,6 +744,7 @@ export function createTelemetry(input: TelemetryOptions): ManagedTelemetry {
   for (const [key, values] of Object.entries(options.labelValues ?? {})) {
     if (
       !labels.has(key) ||
+      socketLabels.has(key) ||
       key.startsWith('routing.') ||
       key.startsWith('spid.') ||
       key.startsWith('cie.') ||
@@ -951,6 +975,7 @@ export function createTelemetry(input: TelemetryOptions): ManagedTelemetry {
   const attrs = (
     values: TelemetryAttributes = {},
     privateRouting = false,
+    socketMetric = false,
   ): Record<string, TelemetryAttributeValue> => {
     if (!values || typeof values !== 'object' || types.isProxy(values) || Array.isArray(values))
       throw invalid('Telemetry labels must be a record');
@@ -984,6 +1009,7 @@ export function createTelemetry(input: TelemetryOptions): ManagedTelemetry {
       }
       const valid =
         labels.has(key) &&
+        socketLabels.has(key) === socketMetric &&
         scalar(value, key) &&
         (allowed.get(key)?.has(value) ??
           fixed[key]?.includes(value) ??
@@ -1048,8 +1074,12 @@ export function createTelemetry(input: TelemetryOptions): ManagedTelemetry {
       ((kind === 'counter' || name === 'http.server.active_requests') && value < 0)
     )
       throw invalid('Invalid telemetry sample');
-    const fields = attrs(attributes),
-      entry = instrument(kind, name, fields);
+    const fields = attrs(
+      attributes,
+      false,
+      typeof name === 'string' && name.startsWith('arkenivajs.socket.'),
+    );
+    const entry = instrument(kind, name, fields);
     if (kind === 'gauge' && name === 'http.server.active_requests') {
       const key = JSON.stringify(
         Object.entries(fields).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),

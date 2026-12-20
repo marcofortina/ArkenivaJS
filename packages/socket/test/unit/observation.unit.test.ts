@@ -12,12 +12,16 @@ import type { Plugin, VerifiedTenantContext, TenantId } from '@arkenivajs/core';
 import type { Telemetry } from '@arkenivajs/core';
 import { loggingPlugin } from '@arkenivajs/logging';
 import type { ManagedLogger } from '@arkenivajs/logging';
-import { telemetryPlugin } from '@arkenivajs/telemetry';
+import { DURATION_BUCKETS_SECONDS, telemetryPlugin } from '@arkenivajs/telemetry';
 import type { ManagedTelemetry } from '@arkenivajs/telemetry';
 import { createMeter } from '@arkenivajs/metering';
 import { socketPlugin, SOCKET_CAPABILITY } from '../../dist/index.js';
 import type { SocketService } from '../../dist/index.js';
 
+interface Point {
+  asDouble: number;
+  attributes: { key: string; value: { stringValue?: string } }[];
+}
 interface Envelope {
   resourceSpans?: {
     scopeSpans: { spans: { name: string; traceId: string; parentSpanId?: string }[] }[];
@@ -27,12 +31,9 @@ interface Envelope {
       metrics: {
         name: string;
         unit: string;
-        sum?: {
-          dataPoints: {
-            asDouble: number;
-            attributes: { key: string; value: { stringValue?: string } }[];
-          }[];
-        };
+        sum?: { isMonotonic: boolean; dataPoints: Point[] };
+        gauge?: { dataPoints: Point[] };
+        histogram?: { dataPoints: { sum: number; explicitBounds: number[]; count: string }[] };
       }[];
     }[];
   }[];
@@ -167,29 +168,53 @@ test(
       const metrics = envelopes
           .flatMap((value) => value.resourceMetrics ?? [])
           .flatMap((value) => value.scopeMetrics.flatMap((scope) => scope.metrics)),
-        payload = metrics.find((value) => value.name === 'socket.payload.bytes');
-      assert.equal(payload?.unit, 'By');
-      const data = payload!.sum!.dataPoints,
-        read = data.filter((point) =>
-          point.attributes.some(
-            (attribute) =>
-              attribute.key === 'socket.event' && attribute.value.stringValue === 'read',
-          ),
-        ),
-        written = data.filter((point) =>
-          point.attributes.some(
-            (attribute) =>
-              attribute.key === 'socket.event' && attribute.value.stringValue === 'write',
-          ),
+        metric = (suffix: string) => {
+          const selected = metrics
+            .filter((value) => value.name === 'arkenivajs.socket.' + suffix)
+            .at(-1);
+          assert.ok(selected, 'Missing socket metric ' + suffix);
+          return selected;
+        };
+      for (const [suffix, expected, unit] of [
+        ['payload.received', 19, 'By'],
+        ['payload.sent', 19, 'By'],
+        ['connections.accepted', 1, '{connection}'],
+        ['connections.closed', 1, '{connection}'],
+      ] as const) {
+        const counter = metric(suffix);
+        assert.equal(counter.unit, unit);
+        assert.equal(counter.sum?.isMonotonic, true);
+        assert.equal(counter.sum!.dataPoints.length, 1);
+        const point = counter.sum!.dataPoints[0]!;
+        assert.equal(point.asDouble, expected);
+        assert.deepEqual(
+          Object.fromEntries(point.attributes.map(({ key, value }) => [key, value.stringValue])),
+          {
+            'network.transport': 'tcp',
+            'server.kind': 'tcp',
+            protocol: 'tcp',
+            outcome: 'ok',
+          },
         );
-      assert.equal(
-        read.reduce((sum, value) => sum + value.asDouble, 0),
-        19,
-      );
-      assert.equal(
-        written.reduce((sum, value) => sum + value.asDouble, 0),
-        19,
-      );
+      }
+      for (const [suffix, unit] of [
+        ['connections.active', '{connection}'],
+        ['queue.pending_bytes', 'By'],
+      ] as const) {
+        const gauge = metric(suffix);
+        assert.equal(gauge.unit, unit);
+        assert.deepEqual(
+          gauge.gauge?.dataPoints.map((value) => value.asDouble),
+          [0],
+        );
+      }
+      const duration = metric('operation.duration');
+      assert.equal(duration.unit, 's');
+      const [point] = duration.histogram!.dataPoints;
+      assert.deepEqual(point?.explicitBounds, DURATION_BUCKETS_SECONDS);
+      assert.equal(Number(point?.count), 1);
+      assert.ok(point!.sum >= 0 && point!.sum < 5);
+      assert.ok(!metrics.some((value) => value.name.startsWith('socket.')));
       const output = JSON.stringify(envelopes) + lines.join('');
       assert.ok(!output.includes('private-raw-payload'));
       assert.ok(!output.includes('unrelated-private-tenant'));
@@ -222,7 +247,7 @@ test(
           throw new Error('Private observer failure');
         },
         addCounter(name) {
-          if (name === 'socket.observation.dropped') {
+          if (name === 'arkenivajs.socket.observation.dropped') {
             drops++;
             return;
           }

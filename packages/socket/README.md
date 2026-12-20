@@ -133,14 +133,30 @@ authority. Unattributed traffic is observed through aggregate statistics/OTel;
 it is never recorded as a fabricated tenant meter event. Authenticate an explicit
 application protocol before creating a verified tenant meter session.
 
-Fixed metric labels are only `socket.kind`, `socket.event`, `socket.outcome`.
-`socket.event.count` counts observed events; `socket.payload.bytes` is application
-payload in `By`, excluding packet/TLS overhead. `socket.pending.bytes` and
-`socket.active.connections` aggregate owned resources per transport kind.
-Handler/observed handshake histograms use milliseconds. Failed diagnostics
-increment `socket.observation.dropped` when possible and never replay work.
-These quantities do not measure packet delivery, NIC traffic, exact per-request
-CPU/RAM, infrastructure charges or costs.
+Socket metrics use the prefix `arkenivajs.socket.`. For existing dashboards,
+replace the previous series with the following suffixes under that prefix.
+Convert millisecond thresholds to seconds by dividing by 1000.
+
+| Previous series                | New suffixes                                                         | Unit            |
+| ------------------------------ | -------------------------------------------------------------------- | --------------- |
+| `socket.event.count`           | `connections.accepted`, `connections.rejected`, `connections.closed` | `{connection}`  |
+| `socket.event.count`           | `udp.received`, `udp.sent`, `udp.dropped`                            | `{datagram}`    |
+| `socket.event.count`           | `errors`, `tls.handshake.errors`, `udp.send_errors`                  | `{error}`       |
+| `socket.active.connections`    | `connections.active`                                                 | `{connection}`  |
+| `socket.payload.bytes`         | `payload.received`, `payload.sent`                                   | `By`            |
+| `socket.pending.bytes`         | `queue.pending_bytes`                                                | `By`            |
+| `socket.handler.duration.ms`   | `operation.duration`                                                 | `s`             |
+| `socket.handshake.duration.ms` | `tls.handshake.duration`                                             | `s`             |
+| `socket.observation.dropped`   | `observation.dropped`                                                | `{observation}` |
+
+Group by `network.transport`, `server.kind`, `protocol` and `outcome`.
+TLS uses TCP transport. The service name comes from the resource. Listener
+and peer identities stay out of series keys. Active connections and pending
+bytes are gauges aggregated per server kind. Only admitted TLS handshakes
+contribute to handshake timings. Diagnostic failures increment the unlabelled
+drop counter when possible and never replay work. Application bytes exclude
+packet and TLS overhead. These metrics cannot establish peer delivery, NIC
+traffic, per-request CPU or RAM usage, infrastructure charges or costs.
 
 Stable failure categories are `EK_SOCKET_CONFIG`, `EK_SOCKET_BIND`,
 `EK_SOCKET_STATE`, `EK_SOCKET_CLOSED`, `EK_SOCKET_CAPACITY`, `EK_SOCKET_IO`,

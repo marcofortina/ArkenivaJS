@@ -15,6 +15,61 @@ const service = { name: 'telemetry-test', version: '1.0.0', environment: 'test' 
 const code = (expected: string) => (error: unknown) =>
   error instanceof KitError && error.code === expected;
 
+test('Socket dimensions reject arbitrary identities and stay confined to transport metrics', async () => {
+  const target = await receiver(),
+    telemetry = createTelemetry(options(target.endpoint));
+  try {
+    const name = 'arkenivajs.socket.udp.received';
+    telemetry.addCounter(name, 1, {
+      'network.transport': 'udp',
+      'server.kind': 'udp',
+      protocol: 'udp',
+      outcome: 'ok',
+    });
+    for (const key of ['network.transport', 'server.kind', 'protocol', 'outcome']) {
+      assert.throws(
+        () =>
+          createTelemetry({
+            ...options(target.endpoint),
+            labelValues: { [key]: ['private-peer'] },
+          }),
+        code('EK_CONFIG_INVALID'),
+      );
+      assert.throws(
+        () => telemetry.addCounter(name, 1, { [key]: 'private-peer' }),
+        code('EK_CONFIG_INVALID'),
+      );
+    }
+    for (const fields of [
+      { 'listener.name': 'private-listener' },
+      { 'socket.event': 'read' },
+      { method: 'GET' },
+      { 'peer.address': '127.0.0.1' },
+      { 'tenant.id': 'private-tenant' },
+    ]) {
+      assert.throws(() => telemetry.addCounter(name, 1, fields), code('EK_CONFIG_INVALID'));
+      assert.throws(
+        () => telemetry.setGauge('arkenivajs.socket.connections.active', 1, fields),
+        code('EK_CONFIG_INVALID'),
+      );
+      assert.throws(
+        () => telemetry.recordHistogram('arkenivajs.socket.operation.duration', 1, fields),
+        code('EK_CONFIG_INVALID'),
+      );
+    }
+    assert.throws(
+      () => telemetry.addCounter('application.requests', 1, { protocol: 'tcp' }),
+      code('EK_CONFIG_INVALID'),
+    );
+    await telemetry.flush();
+    assert.ok(JSON.stringify(target.data).includes(name));
+    assert.ok(!JSON.stringify(target.data).includes('private-'));
+  } finally {
+    await telemetry.close();
+    await target.close();
+  }
+});
+
 test('CSV dimensions accept only fixed operations and outcomes without cell or schema data', async () => {
   const target = await receiver(),
     telemetry = createTelemetry(options(target.endpoint));
@@ -307,6 +362,8 @@ test('EK-OTEL-001 owned providers export actual SDK spans, metrics, resource met
       'messaging.subscribe.duration',
       'messaging.health.duration',
       'messaging.process.duration',
+      'arkenivajs.socket.operation.duration',
+      'arkenivajs.socket.tls.handshake.duration',
     ];
     for (const name of readinessDurations) telemetry.recordHistogram(name, 0.002);
     telemetry.recordHistogram('dns.duration.ms', 2, {
