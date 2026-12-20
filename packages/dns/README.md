@@ -94,7 +94,9 @@ or asynchronous observers cannot replace results or repeat native operations.
 
 The telemetry adapter uses `dns.operation.count`, `dns.response.records`,
 `dns.duration.ms`, `dns.inflight` and `dns.observation.dropped`. Duration is the
-public-promise latency in milliseconds; the in-flight gauge counts native
+public-promise latency in milliseconds. Valid calls rejected because the signal
+was already aborted or the resolver was at capacity record one outcome and
+zero returned records. They never increase the in-flight gauge, which counts native
 operations still outstanding, including work after caller timeout. No DNS wire
 bytes or per-request CPU/RAM attribution is invented. Correlation belongs to the
 installed logger/OTel context; DNS data never establishes tenant provenance.

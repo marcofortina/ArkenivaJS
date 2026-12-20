@@ -296,9 +296,18 @@ test('Optional observation has bounded labels, never receives query payloads and
   });
   try {
     await app.start();
-    const result = await app
-      .resolve<DnsService>(DNS_CAPABILITY)
-      .resolve({ hostname: 'private.internal.test', type: 'A' });
+    const service = app.resolve<DnsService>(DNS_CAPABILITY);
+    await assert.rejects(
+      service.resolve(
+        { hostname: 'private.internal.test', type: 'A' },
+        { signal: AbortSignal.abort('private-reason') },
+      ),
+      code('EK_ABORTED'),
+    );
+    assert.equal(calls, 0);
+    assert.ok(JSON.stringify(events).includes('EK_ABORTED'));
+    assert.ok(!JSON.stringify(events).includes('dns.inflight'));
+    const result = await service.resolve({ hostname: 'private.internal.test', type: 'A' });
     assert.equal(result[0]!.address, '192.0.2.1');
     assert.equal(calls, 1);
     const wire = JSON.stringify(events);

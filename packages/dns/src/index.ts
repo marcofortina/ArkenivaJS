@@ -144,11 +144,16 @@ function service(setting: Captured, observation?: Observation): DnsService {
     work: () => Promise<readonly T[]>,
   ): Promise<readonly T[]> => {
     ready();
-    const policy = operationOptions(options);
-    if (policy.signal?.aborted) return Promise.reject(failure('EK_ABORTED'));
-    if (active.size >= setting.maxConcurrency) return Promise.reject(failure('EK_DNS_TEMPORARY'));
-    const started = performance.now(),
-      deadline = started + policy.timeoutMs;
+    const policy = operationOptions(options),
+      started = performance.now(),
+      aborted = policy.signal?.aborted;
+    // Rejected calls have a public outcome but never occupy a native slot.
+    if (aborted || active.size >= setting.maxConcurrency) {
+      const error = failure(aborted ? 'EK_ABORTED' : 'EK_DNS_TEMPORARY');
+      observe(operation, type, profile, started, error.code, 0);
+      return Promise.reject(error);
+    }
+    const deadline = started + policy.timeoutMs;
     return new Promise((resolve, reject) => {
       let completed = false;
       const finish = (value?: readonly T[], error?: KitError) => {
