@@ -137,15 +137,27 @@ export async function createJsonlExporter(options: JsonlExporterOptions): Promis
   let rotated = performance.now() - existingAge;
   let writing: Promise<void> | undefined, closing: Promise<void> | undefined;
   const rotate = async () => {
+    // Validate the bounded retention range together, then recheck each moved path.
+    const inventory = await Promise.all(
+      Array.from({ length: retained }, (_value, index) =>
+        ownedFile(path + '.' + (index + 1), true),
+      ),
+    );
     await file!.sync();
     await file!.close();
     file = undefined;
-    await ownedFile(path + '.' + retained, true).then((info) =>
-      info ? unlink(path + '.' + retained) : undefined,
-    );
+    if (inventory[retained - 1]) {
+      await ownedFile(path + '.' + retained);
+      await unlink(path + '.' + retained);
+    }
     for (let index = retained - 1; index >= 1; index--)
-      if (await ownedFile(path + '.' + index, true))
+      if (inventory[index - 1]) {
+        await Promise.all([
+          ownedFile(path + '.' + index),
+          ownedFile(path + '.' + (index + 1), true),
+        ]);
         await rename(path + '.' + index, path + '.' + (index + 1));
+      }
     await ownedFile(path);
     await rename(path, path + '.1');
     file = await open(

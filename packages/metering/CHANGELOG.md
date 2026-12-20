@@ -2,6 +2,7 @@
 
 ## 0.1.0
 
+- Validate bounded retention metadata concurrently and recheck moved paths so absent JSONL slots do not serialize rotation latency; preserve ownership refusal and export deadlines.
 - Append complete JSONL records together up to each rotation boundary to avoid per-record filesystem round trips under continuous traffic; retain synchronization, ownership, deadlines and uncertain-write refusal.
 - Compare exact native lock identities during JSONL shutdown so adjacent 64-bit inode or device values cannot authorize removal of a replacement lock.
 - Establish explicit unsafe permissions in the JSONL rejection fixture independently of the process umask; preserve collector policy and production behavior.
