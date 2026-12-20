@@ -403,10 +403,43 @@ function createApiWithServer<RawServer extends RawServerBase>(
       cause,
     });
   }
+  // Only the configured listener and Node's parser determine the transport.
+  // Forwarded headers and HTTP/2 pseudo-headers cannot override these labels.
+  const listener = Object.freeze({ 'url.scheme': nativeTls ? 'https' : 'http' });
+  const transport = (version: string) => {
+    if (version === '2.0' || version === '2')
+      return { ...listener, 'network.protocol.version': '2' };
+    if (version === '1.0' || version === '1.1')
+      return { ...listener, 'network.protocol.version': version };
+    return listener;
+  };
+  const connections = () => {
+    try {
+      telemetry?.setGauge('arkenivajs.http.connections.active', sockets.size, listener);
+    } catch {
+      counters.observerFailures++;
+    }
+  };
   server.server.on('connection', (socket: Socket) => {
     sockets.add(socket);
-    socket.once('close', () => sockets.delete(socket));
+    socket.once('close', () => {
+      if (sockets.delete(socket)) connections();
+    });
+    connections();
   });
+  if (nativeTls) {
+    // Handshakes can fail before Fastify receives a request. Count only the
+    // native event and never pass error objects or peer data to observers.
+    const handshake = (name: string) => {
+      try {
+        telemetry?.addCounter(name, 1, listener);
+      } catch {
+        counters.observerFailures++;
+      }
+    };
+    server.server.on('secureConnection', () => handshake('arkenivajs.http.tls.handshakes'));
+    server.server.on('tlsClientError', () => handshake('arkenivajs.http.tls.handshake.errors'));
+  }
   if (options.http2 === true) {
     server.server.on('session', (session: ServerHttp2Session) => {
       sessions.add(session);
@@ -445,7 +478,8 @@ function createApiWithServer<RawServer extends RawServerBase>(
     const controller = new AbortController();
     active.add(controller);
     const route = request.routeOptions.url ?? 'unmatched';
-    const key = request.method + ':' + route;
+    const version = request.raw.httpVersion;
+    const key = version + ':' + request.method + ':' + route;
     const track = (delta: number) => {
       if (
         !telemetry ||
@@ -458,6 +492,7 @@ function createApiWithServer<RawServer extends RawServerBase>(
       else activeRoutes.set(key, count);
       try {
         telemetry?.setGauge('http.server.active_requests', count, {
+          ...transport(version),
           route,
           method: request.method,
         });
@@ -539,12 +574,14 @@ function createApiWithServer<RawServer extends RawServerBase>(
     if (telemetry && !['/livez', '/readyz'].includes(route)) {
       try {
         telemetry.recordHistogram('http.server.request.duration', event.durationMs / 1000, {
+          ...transport(request.raw.httpVersion),
           route,
           method: request.method,
           status_code: reply.statusCode,
         });
         if (entry.responseBytes !== undefined)
           telemetry.recordHistogram('arkenivajs.http.body.bytes', entry.responseBytes, {
+            ...transport(request.raw.httpVersion),
             route,
             direction: 'server.response',
           });
@@ -876,7 +913,7 @@ function createApiWithServer<RawServer extends RawServerBase>(
                 instrumentOperation(
                   telemetry,
                   'http.server.request',
-                  { route: path, method: request.method },
+                  { ...transport(request.raw.httpVersion), route: path, method: request.method },
                   () => {
                     let traceId: string | undefined;
                     try {

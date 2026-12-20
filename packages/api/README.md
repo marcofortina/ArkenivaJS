@@ -82,6 +82,19 @@ header-list limit and Node's 10 MiB session-memory budget. TLS handshakes have a
 10-second deadline. Shutdown sends GOAWAY, drains accepted streams and destroys
 owned sessions/sockets when the application deadline expires.
 
+Request spans, duration, observed response bytes and active request counts use
+`url.scheme` from the configured listener and `network.protocol.version` from
+Node's HTTP parser (`1.0`, `1.1` or `2` when known). An HTTPS listener behind
+an HTTP/1.1 client and an HTTP/2 client keeps separate active counts per
+version. Forwarded headers cannot change either dimension.
+
+`arkenivajs.http.connections.active` counts open native connections, including
+those still negotiating TLS. A single HTTP/2 connection can carry many streams.
+`arkenivajs.http.tls.handshakes` counts successful secure connections and
+`arkenivajs.http.tls.handshake.errors` counts native TLS client errors. These
+listener metrics carry only the scheme. They include no peer data or tenant
+identity, and a failed handshake cannot generate a business request sample.
+
 The private test dependency `@fastify/websocket` verifies WSS through the
 listener's HTTP/1.1 upgrade path, including HTTP/2 fallback. It does not register
 runtime realtime routes or promise RFC 8441 extended CONNECT. Native extensions

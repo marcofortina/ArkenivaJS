@@ -20,6 +20,7 @@ import {
   type ServerTlsFiles,
   type HttpServerOptions,
   type Plugin,
+  type Telemetry,
 } from '@arkenivajs/core';
 import { createApi, apiPlugin, type ApiOptions, type ManagedApiServer } from '@arkenivajs/api';
 import type { FastifyInstance, RawServerBase } from 'fastify';
@@ -560,10 +561,33 @@ test('HTTPS bind failures retain a stable error and do not close another listene
   }
 });
 
+/** Observe actual listener events independently of request and tenant counters. */
+function transportMetrics() {
+  const rows: { name: string; value: number; labels: unknown }[] = [];
+  const record: Telemetry['addCounter'] = (name, value, labels) => {
+    rows.push({ name, value, labels });
+  };
+  const telemetry: Telemetry = {
+    addCounter: record,
+    setGauge: record,
+    recordHistogram: record,
+    async measure(_name, work) {
+      return work();
+    },
+    async withSpan(_name, work) {
+      return work();
+    },
+    async flush() {},
+  };
+  return { telemetry, samples: (name: string) => rows.filter((row) => row.name === name) };
+}
+
 test('The managed HTTPS listener enforces configured client trust and minimum TLS before routes run', async () => {
+  const { telemetry, samples } = transportMetrics();
   let calls = 0;
   const api = createApi({
     service,
+    telemetry,
     port: 0,
     tls: { ...files(), caFile: cert, clientCertificate: 'required', minVersion: 'TLSv1.3' },
   });
@@ -594,8 +618,23 @@ test('The managed HTTPS listener enforces configured client trust and minimum TL
     await assert.rejects(get(origin, ca, '/', { cert: foreignCert, key: foreignKey }));
     await assert.rejects(get(origin, ca, '/', { cert: ca, key: clientKey, maxVersion: 'TLSv1.2' }));
     assert.equal(calls, 0);
+    assert.deepEqual(samples('http.server.request.duration'), []);
     assert.equal((await get(origin, ca, '/', { cert: ca, key: clientKey })).status, 200);
     assert.equal(calls, 1);
+    for (const [name, count] of [
+      ['arkenivajs.http.tls.handshake.errors', 3],
+      ['arkenivajs.http.tls.handshakes', 1],
+    ] as const) {
+      assert.deepEqual(
+        samples(name),
+        Array.from({ length: count }, () => ({
+          name,
+          value: 1,
+          labels: { 'url.scheme': 'https' },
+        })),
+      );
+    }
+    assert.equal(samples('http.server.request.duration').length, 1);
   } finally {
     await api.close();
     clientKey.fill(0);
@@ -657,7 +696,8 @@ const securedRoute = (handler: () => unknown) => ({
 });
 
 test('Secure HTTP2 negotiates h2 and preserves HTTP1 fallback on the same Fastify routes', async () => {
-  const api = createApi({ service, port: 0, http2: true, tls: files() });
+  const { telemetry, samples } = transportMetrics();
+  const api = createApi({ service, port: 0, http2: true, tls: files(), telemetry });
   api.get(
     '/',
     securedRoute(() => ({ secured: true })),
@@ -677,9 +717,92 @@ test('Secure HTTP2 negotiates h2 and preserves HTTP1 fallback on the same Fastif
     assert.equal((await h2Get(session, '/readyz')).status, 200);
     assert.equal(api.openApiDocument().openapi, '3.1.0');
     await api.close({ timeoutMs: 1000 });
+    const versions = ['2', '1.1'].map((version) => ({
+      'url.scheme': 'https',
+      'network.protocol.version': version,
+      route: '/',
+    }));
+    assert.deepEqual(
+      samples('http.server.request.duration').map((row) => row.labels),
+      versions.map((labels) => ({ ...labels, method: 'GET', status_code: 200 })),
+    );
+    assert.deepEqual(
+      samples('arkenivajs.http.body.bytes').map((row) => row.labels),
+      versions.map((labels) => ({ ...labels, direction: 'server.response' })),
+    );
+    assert.deepEqual(
+      samples('http.server.active_requests'),
+      versions.flatMap((labels) =>
+        [1, 0].map((value) => ({
+          name: 'http.server.active_requests',
+          value,
+          labels: { ...labels, method: 'GET' },
+        })),
+      ),
+    );
+    assert.equal(samples('arkenivajs.http.tls.handshakes').length, 2);
+    assert.deepEqual(samples('arkenivajs.http.tls.handshake.errors'), []);
+    // Native socket close callbacks may run after the server close promise.
+    const connections = () => samples('arkenivajs.http.connections.active');
+    for (let i = 0; i < 100 && connections().at(-1)?.value !== 0; i++) await delay(5);
+    assert.deepEqual(
+      connections().map((row) => row.value),
+      [1, 2, 1, 0],
+    );
+    for (const row of connections()) assert.deepEqual(row.labels, { 'url.scheme': 'https' });
   } finally {
     session?.destroy();
     await api.close().catch(() => undefined);
+  }
+});
+
+test('Concurrent HTTP2 and fallback requests count active work per negotiated version', async () => {
+  const { telemetry, samples } = transportMetrics();
+  const api = createApi({ service, port: 0, http2: true, tls: files(), telemetry });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let calls = 0;
+  api.get(
+    '/',
+    securedRoute(async () => {
+      if (++calls === 2) release();
+      await gate;
+      return { secured: true };
+    }),
+  );
+  let session: ClientHttp2Session | undefined;
+  try {
+    await api.start();
+    const origin = api.address()!;
+    const ca = await readFile(cert);
+    session = connectHttp2(origin, { ca });
+    session.on('error', () => undefined);
+    await once(session, 'connect');
+    const responses = await Promise.all([h2Get(session), get(origin, ca)]);
+    assert.deepEqual(
+      responses.map((response) => response.status),
+      [200, 200],
+    );
+    const active = samples('http.server.active_requests');
+    assert.deepEqual(
+      active.map((row) => row.value),
+      [1, 1, 0, 0],
+    );
+    for (const version of ['2', '1.1']) {
+      const rows = active.filter(
+        (row) => (row.labels as Record<string, unknown>)['network.protocol.version'] === version,
+      );
+      assert.deepEqual(
+        rows.map((row) => row.value),
+        [1, 0],
+      );
+    }
+  } finally {
+    release();
+    session?.destroy();
+    await api.close({ timeoutMs: 2000 });
   }
 });
 

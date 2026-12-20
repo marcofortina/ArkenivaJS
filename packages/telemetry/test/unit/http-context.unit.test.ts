@@ -112,6 +112,7 @@ test('EK-OTEL-001 explicit API/client dependencies propagate real spans across i
       headers: {
         traceparent: `00-${traceId}-1234567890abcdef-01`,
         baggage: 'tenant_id=fake-untrusted-tenant',
+        'x-forwarded-proto': 'https',
         authorization: 'Bearer fake-private-token',
       },
     });
@@ -173,6 +174,47 @@ test('EK-OTEL-001 explicit API/client dependencies propagate real spans across i
     const wire = payloads.join('') + logs.join('');
     assert.ok(!wire.includes('fake-private-token'));
     assert.ok(!wire.includes('fake-untrusted-tenant'));
+    // The listener protocol and HTTP version are independent of proxy hints.
+    const serverMetrics = payloads.flatMap((payload) => {
+      const envelope = JSON.parse(payload) as {
+        resourceMetrics?: {
+          scopeMetrics: {
+            metrics: {
+              name: string;
+              unit: string;
+              histogram?: {
+                dataPoints: { attributes: { key: string; value: { stringValue?: string } }[] }[];
+              };
+            }[];
+          }[];
+        }[];
+      };
+      return (
+        envelope.resourceMetrics?.flatMap((resource) =>
+          resource.scopeMetrics.flatMap((scope) => scope.metrics),
+        ) ?? []
+      );
+    });
+    const durations = serverMetrics.filter(
+      (metric) => metric.name === 'http.server.request.duration',
+    );
+    assert.ok(durations.length >= 2);
+    for (const metric of durations) {
+      for (const point of metric.histogram!.dataPoints) {
+        const labels = Object.fromEntries(
+          point.attributes.map(({ key, value }) => [key, value.stringValue]),
+        );
+        assert.equal(labels['url.scheme'], 'http');
+        assert.equal(labels['network.protocol.version'], '1.1');
+      }
+    }
+    assert.ok(
+      serverMetrics.some(
+        (metric) =>
+          metric.name === 'arkenivajs.http.connections.active' && metric.unit === '{connection}',
+      ),
+    );
+    assert.ok(!serverMetrics.some((metric) => metric.name.startsWith('arkenivajs.http.tls.')));
     assert.equal((parent.api as ReturnType<typeof createApi>).stats().observerFailures, 0);
     assert.equal((parent.http as ReturnType<typeof createHttpClient>).stats().observerFailures, 0);
     assert.equal((child.api as ReturnType<typeof createApi>).stats().observerFailures, 0);

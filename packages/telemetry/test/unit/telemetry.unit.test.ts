@@ -15,6 +15,35 @@ const service = { name: 'telemetry-test', version: '1.0.0', environment: 'test' 
 const code = (expected: string) => (error: unknown) =>
   error instanceof KitError && error.code === expected;
 
+test('HTTP server dimensions accept only bounded protocol values', async () => {
+  const target = await receiver();
+  const telemetry = createTelemetry(options(target.endpoint));
+  try {
+    for (const [key, valid, invalid] of [
+      ['url.scheme', 'https', 'private-origin'],
+      ['network.protocol.version', '2', 'untrusted-protocol'],
+    ] as const) {
+      assert.throws(
+        () => createTelemetry({ ...options(target.endpoint), labelValues: { [key]: [invalid] } }),
+        code('EK_CONFIG_INVALID'),
+      );
+      telemetry.recordHistogram('http.server.request.duration', 0.001, { [key]: valid });
+      assert.throws(
+        () => telemetry.recordHistogram('http.server.request.duration', 0.001, { [key]: invalid }),
+        code('EK_CONFIG_INVALID'),
+      );
+      for (const name of ['app.requests', 'arkenivajs.socket.udp.received'])
+        assert.throws(
+          () => telemetry.addCounter(name, 1, { [key]: valid }),
+          code('EK_CONFIG_INVALID'),
+        );
+    }
+  } finally {
+    await telemetry.close();
+    await target.close();
+  }
+});
+
 test('Socket dimensions reject arbitrary identities and stay confined to transport metrics', async () => {
   const target = await receiver(),
     telemetry = createTelemetry(options(target.endpoint));

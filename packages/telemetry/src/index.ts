@@ -130,8 +130,10 @@ function deadlineOptions(input: OperationOptions, fallback: number) {
 const namePattern = /^[a-zA-Z][a-zA-Z0-9_.-]{0,127}(?![\s\S])/;
 // Socket dimensions are framework-owned and may never be widened by a label catalog.
 const socketLabels = new Set(['network.transport', 'server.kind', 'protocol', 'outcome']);
+const httpTransportLabels = new Set(['url.scheme', 'network.protocol.version']);
 const labels = new Set([
   ...socketLabels,
+  ...httpTransportLabels,
   'routing.kind',
   'routing.outcome',
   'routing.match',
@@ -391,6 +393,8 @@ const fixed: Record<string, readonly TelemetryAttributeValue[]> = {
   'codes.symbology': ['QR', 'CODE128', 'EAN13', 'detect'],
   'codes.outcome': ['ok', 'error'],
   'network.transport': ['tcp', 'udp', 'unix'],
+  'url.scheme': ['http', 'https'],
+  'network.protocol.version': ['1.0', '1.1', '2'],
   'server.kind': ['tcp', 'tls', 'udp', 'unix'],
   protocol: ['tcp', 'tls', 'udp', 'unix'],
   outcome: ['ok', 'error', 'timeout', 'capacity'],
@@ -661,6 +665,9 @@ const units: Record<string, string> = {
   'mtls.verification.duration_ms': 'ms',
   'x509.trust_roots.expiring': '{certificate}',
   'http.server.active_requests': '{request}',
+  'arkenivajs.http.connections.active': '{connection}',
+  'arkenivajs.http.tls.handshakes': '{handshake}',
+  'arkenivajs.http.tls.handshake.errors': '{error}',
   'arkenivajs.meter.events.enqueued': '{event}',
   'arkenivajs.meter.events.exported': '{event}',
   'arkenivajs.meter.events.dropped': '{event}',
@@ -745,6 +752,7 @@ export function createTelemetry(input: TelemetryOptions): ManagedTelemetry {
     if (
       !labels.has(key) ||
       socketLabels.has(key) ||
+      httpTransportLabels.has(key) ||
       key.startsWith('routing.') ||
       key.startsWith('spid.') ||
       key.startsWith('cie.') ||
@@ -974,8 +982,7 @@ export function createTelemetry(input: TelemetryOptions): ManagedTelemetry {
   };
   const attrs = (
     values: TelemetryAttributes = {},
-    privateRouting = false,
-    socketMetric = false,
+    scope: 'general' | 'routingTrace' | 'socketMetric' | 'httpServer' = 'general',
   ): Record<string, TelemetryAttributeValue> => {
     if (!values || typeof values !== 'object' || types.isProxy(values) || Array.isArray(values))
       throw invalid('Telemetry labels must be a record');
@@ -986,7 +993,7 @@ export function createTelemetry(input: TelemetryOptions): ManagedTelemetry {
       // Routing identities are private trace evidence, never metric dimensions or
       // configurable label catalogs. The fixed allowlist excludes URLs and input.
       if (
-        privateRouting &&
+        scope === 'routingTrace' &&
         ['tenant.id', 'routing.operation', 'routing.implementation', 'routing.revision'].includes(
           key,
         )
@@ -1002,14 +1009,15 @@ export function createTelemetry(input: TelemetryOptions): ManagedTelemetry {
           throw invalid('Invalid private routing trace attribute');
         continue;
       }
-      if (privateRouting && key === 'routing.activation_generation') {
+      if (scope === 'routingTrace' && key === 'routing.activation_generation') {
         if (!Number.isSafeInteger(value) || (value as number) < 1)
           throw invalid('Invalid routing activation trace attribute');
         continue;
       }
       const valid =
         labels.has(key) &&
-        socketLabels.has(key) === socketMetric &&
+        socketLabels.has(key) === (scope === 'socketMetric') &&
+        (scope === 'httpServer' || !httpTransportLabels.has(key)) &&
         scalar(value, key) &&
         (allowed.get(key)?.has(value) ??
           fixed[key]?.includes(value) ??
@@ -1076,8 +1084,12 @@ export function createTelemetry(input: TelemetryOptions): ManagedTelemetry {
       throw invalid('Invalid telemetry sample');
     const fields = attrs(
       attributes,
-      false,
-      typeof name === 'string' && name.startsWith('arkenivajs.socket.'),
+      typeof name === 'string' && name.startsWith('arkenivajs.socket.')
+        ? 'socketMetric'
+        : typeof name === 'string' &&
+            (name.startsWith('http.server.') || name.startsWith('arkenivajs.http.'))
+          ? 'httpServer'
+          : 'general',
     );
     const entry = instrument(kind, name, fields);
     if (kind === 'gauge' && name === 'http.server.active_requests') {
@@ -1101,7 +1113,11 @@ export function createTelemetry(input: TelemetryOptions): ManagedTelemetry {
       throw invalid('Invalid telemetry operation name');
     const fields = attrs(
       ownField<TelemetryAttributes>(parameters, 'attributes'),
-      name === 'tenant.routing.operation',
+      name === 'tenant.routing.operation'
+        ? 'routingTrace'
+        : name === 'http.server.request'
+          ? 'httpServer'
+          : 'general',
     );
     if (active.size >= maxActive) {
       counters.droppedSpans++;
