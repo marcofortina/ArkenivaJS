@@ -133,7 +133,15 @@ export async function createGraphqlSustainedServer(fixture, mode, options) {
     received = 0,
     completed = 0,
     logFailure = false,
+    technical = null,
     closed = false;
+  // Capture real SDK counters before cleanup even when flush or usage validation rejects.
+  const instrumentationSnapshot = () => ({
+    telemetry: enabled ? app.telemetry.stats() : null,
+    meter: enabled ? app.meter.stats() : null,
+    technical,
+    logFailure,
+  });
   const statuses = {},
     statements = {
       customers: {
@@ -456,7 +464,7 @@ export async function createGraphqlSustainedServer(fixture, mode, options) {
         client: client.snapshot(),
       }),
       async complete() {
-        if (!enabled) return { telemetry: null, meter: null, technical: null, logFailure };
+        if (!enabled) return instrumentationSnapshot();
         await app.meter.flush();
         await app.telemetry.flush();
         const events = (await readFile(options.directory + '/usage.jsonl', 'utf8'))
@@ -475,18 +483,15 @@ export async function createGraphqlSustainedServer(fixture, mode, options) {
         }
         assert.equal(events.length, parents.length + children.length);
         assert.equal(app.meter.snapshot().activeSessions, 0);
-        return {
-          telemetry: app.telemetry.stats(),
-          meter: app.meter.stats(),
-          technical: {
-            httpParents: parents.length,
-            graphqlChildren: children.length,
-            correctlyParented: children.length,
-            duplicateChildByteCounters: 0,
-          },
-          logFailure,
+        technical = {
+          httpParents: parents.length,
+          graphqlChildren: children.length,
+          correctlyParented: children.length,
+          duplicateChildByteCounters: 0,
         };
+        return instrumentationSnapshot();
       },
+      instrumentationSnapshot,
       close,
     };
   } catch (error) {

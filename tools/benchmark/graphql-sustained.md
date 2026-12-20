@@ -127,6 +127,13 @@ child events must not duplicate network byte counters. Queue drops and exporter
 failures prevent success. Detailed spans are actual SDK exports, not synthetic
 observations added to make the benchmark pass.
 
+A failed exporter flush retains its fixed backend error code and an actual
+SDK/meter counter snapshot before cleanup. A missing snapshot remains `null`;
+it is never replaced with zero loss. Technical usage remains `null` until its
+parent/child validation completes. A later cleanup failure is recorded separately
+and preserves the original failed phase. All such profiles remain unsuccessful
+and cannot produce the four-profile final report.
+
 ## Remaining acceptance
 
 The driver implements the required simple-query concurrency selections and both

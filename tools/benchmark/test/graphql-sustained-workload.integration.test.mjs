@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createServer } from 'node:http';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -100,6 +101,109 @@ test(
   },
 );
 assert.equal(typeof process.env.ARKENIVA_POSTGRES_URL, 'string');
+
+test(
+  'Failed actual GraphQL exports preserve their numeric quality evidence and never qualify a profile',
+  { timeout: 60000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'gql-export-failure-'));
+    let authority, collector;
+    let attempts = 0,
+      privateLeak = false;
+    try {
+      authority = await createGraphqlSustainedFixture();
+      const privateValues = [
+        ...authority.fixture.tokens,
+        authority.fixture.readOnlyToken,
+        authority.fixture.invalidToken,
+        authority.fixture.databaseUrl,
+        'private-order-',
+        'owned-private-note',
+      ];
+      collector = createServer((request, response) => {
+        const chunks = [];
+        let bytes = 0;
+        request.on('data', (chunk) => {
+          bytes += chunk.length;
+          if (bytes > 1048576) request.destroy();
+          else chunks.push(chunk);
+        });
+        request.once('error', () => response.destroy());
+        request.once('end', () => {
+          attempts++;
+          const encoded = Buffer.concat(chunks).toString('utf8');
+          privateLeak ||= privateValues.some((value) => encoded.includes(value));
+          response.writeHead(503, { 'content-type': 'application/json' }).end('{}');
+        });
+      });
+      await new Promise((done, reject) => {
+        collector.once('error', reject);
+        collector.listen(0, '127.0.0.1', done);
+      });
+      const endpoint = 'http://127.0.0.1:' + collector.address().port,
+        before = await authority.observe(),
+        result = await runGraphqlSustainedWorker({
+          fixture: authority.fixture,
+          mode: 'DETAILED',
+          protocol: 'https',
+          directory,
+          collector: endpoint,
+          scenario: 'simple-query',
+          rate: 2,
+          concurrency: 1,
+          warmupSeconds: 0,
+          measuredSeconds: 0,
+          rawPath: join(directory, 'latency.jsonl'),
+        });
+      t.diagnostic(
+        JSON.stringify({
+          failedExporterEvidence: true,
+          profileOk: result.ok,
+          stage: result.report.stage,
+          errorCode: result.report.errorCode,
+          actualExporterAttempts: attempts,
+          exportFailures: result.report.instrumentation?.telemetry?.exportFailures ?? null,
+          activeSpans: result.report.instrumentation?.telemetry?.activeSpans ?? null,
+          technicalUsageVerified: result.report.instrumentation?.technical != null,
+          privateLeak,
+        }),
+      );
+      assert.equal(result.ok, false);
+      assert.equal(result.report.stage, 'instrumentation');
+      assert.equal(result.report.releaseGate, false);
+      assert.equal(result.report.errorCode, 'EK_BACKEND_UNAVAILABLE');
+      assert.ok(attempts > 0);
+      assert.equal(privateLeak, false);
+      assert.equal((await authority.observe()).receipts - before.receipts, 2);
+      const observed = result.report.instrumentation;
+      assert.ok(observed, 'Retain actual quality counters when their acceptance gate fails');
+      assert.ok(observed.telemetry.exportFailures > 0);
+      assert.equal(observed.telemetry.activeSpans, 0);
+      assert.equal(observed.telemetry.spansStarted, observed.telemetry.spansEnded);
+      assert.equal(observed.meter.dropped + observed.meter.failedExports, 0);
+      assert.equal(observed.technical, null);
+      assert.equal(observed.logFailure, false);
+      const encoded = JSON.stringify(result);
+      for (const value of [...privateValues, endpoint])
+        assert.equal(encoded.includes(value), false, 'A failed profile leaked private inputs');
+    } finally {
+      try {
+        if (collector?.listening) {
+          collector.closeAllConnections();
+          await new Promise((done, reject) =>
+            collector.close((error) => (error ? reject(error) : done())),
+          );
+        }
+      } finally {
+        try {
+          await authority?.close();
+        } finally {
+          await rm(directory, { recursive: true, force: true });
+        }
+      }
+    }
+  },
+);
 
 test(
   'Four actual HTTPS GraphQL profiles verify tenant-isolated PostgreSQL batching, durable receipts, denials and real exports',

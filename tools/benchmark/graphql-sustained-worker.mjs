@@ -244,6 +244,14 @@ export async function runGraphqlSustainedWorker(input) {
       },
     };
   } catch (error) {
+    // These are point-in-time counters, not acceptance of an incomplete profile.
+    let failedInstrumentation = instrumentation;
+    if (failedInstrumentation === undefined)
+      try {
+        failedInstrumentation = server?.instrumentationSnapshot();
+      } catch {
+        // An unavailable snapshot stays unknown instead of becoming zero loss.
+      }
     if (stop) {
       const finish = stop;
       resource = await finish.finishAsync();
@@ -265,6 +273,7 @@ export async function runGraphqlSustainedWorker(input) {
           'ETIMEDOUT',
           'EK_TIMEOUT',
           'EK_DATABASE_CONNECT',
+          'EK_BACKEND_UNAVAILABLE',
           'EK_TENANT_UNVERIFIED',
           'ERR_BENCHMARK_CAPACITY',
         ].includes(error?.code)
@@ -275,6 +284,7 @@ export async function runGraphqlSustainedWorker(input) {
         measurement: measured,
         resource,
         rawArtifact,
+        instrumentation: failedInstrumentation ?? null,
         observed: server?.stats(),
         releaseGate: false,
       },
@@ -283,7 +293,15 @@ export async function runGraphqlSustainedWorker(input) {
     try {
       await server?.close();
     } catch {
-      outcome = { ok: false, report: { ...outcome?.report, stage: 'cleanup', releaseGate: false } };
+      outcome = {
+        ok: false,
+        report: {
+          ...outcome?.report,
+          stage: outcome?.ok === false ? outcome.report.stage : 'cleanup',
+          cleanupFailed: true,
+          releaseGate: false,
+        },
+      };
     }
   }
   return outcome;
