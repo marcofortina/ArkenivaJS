@@ -41,14 +41,25 @@ test('Native fixture opt-ins stay on each CI command that requires them', () => 
     ['socket-slow-reader', 'ARKENIVA_SOCKET_SLOW_READER_DISPOSABLE'],
     ['saml', 'ARKENIVA_SAML_BENCHMARK_DISPOSABLE'],
     ['saml-sustained', 'ARKENIVA_SAML_BENCHMARK_DISPOSABLE'],
+    ['saml-acs', 'ARKENIVA_SAML_BENCHMARK_DISPOSABLE'],
+    ['ldap', 'ARKENIVA_LDAP_BENCHMARK_DISPOSABLE'],
+    ['ldap-sustained', 'ARKENIVA_LDAP_BENCHMARK_DISPOSABLE'],
+    ['ldap-groups', 'ARKENIVA_LDAP_BENCHMARK_DISPOSABLE'],
+    ['ldap-groups-sustained', 'ARKENIVA_LDAP_BENCHMARK_DISPOSABLE'],
     ['mongodb', 'ARKENIVA_MONGODB_BENCHMARK_DISPOSABLE'],
     ['mongodb-sustained', 'ARKENIVA_MONGODB_BENCHMARK_DISPOSABLE'],
   ]) {
-    const selected = steps.filter(
-      (step) =>
-        step.run === 'pnpm --filter @arkenivajs/benchmark-foundation test:integration:' + command,
+    const invocation = 'pnpm --filter @arkenivajs/benchmark-foundation test:integration:' + command,
+      selected = steps.flatMap((step) =>
+        (step.run?.split(/\r?\n/) ?? [])
+          .filter((line) => line.trim() === invocation)
+          .map(() => step),
+      );
+    assert.equal(
+      selected.length,
+      1,
+      command + ' must appear exactly once as a standalone native CI command',
     );
-    assert.equal(selected.length, 1, 'Each native CI command must appear exactly once');
     assert.equal(selected[0].env?.[variable], '1', command + ' requires its fixture opt-in');
   }
 });
