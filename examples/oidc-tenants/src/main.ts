@@ -56,14 +56,9 @@ export async function runTenantExample(): Promise<
   ];
   let app;
   try {
-    const reservation = createServer();
-    await new Promise<void>((resolve) => reservation.listen(0, '127.0.0.1', resolve));
-    const reserved = reservation.address();
-    await new Promise<void>((resolve) => reservation.close(() => resolve()));
-    if (!reserved || typeof reserved !== 'object') throw new Error('API test port is unavailable');
     app = await createApplication({
       service: { name: 'tenant-example', version: '1.0.0', environment: 'test' },
-      http: { host: '127.0.0.1', port: reserved.port },
+      http: { host: '127.0.0.1', port: 0 },
       security: { issuer: authority, audience: 'api://orders', algorithms: ['RS256'] },
       plugins: [
         loggingPlugin({ destination: sink }),
