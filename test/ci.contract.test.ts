@@ -630,3 +630,45 @@ test('SAML CI enforces the existing security coverage target and retains all req
   assert.equal(retained.with['retention-days'], 14);
   assert.equal(retained.with['if-no-files-found'], 'error');
 });
+
+test('Nested LDAP comparisons use live fixture setup and retain private evidence before teardown', () => {
+  const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')),
+    job = workflow.jobs['ldap-integration'],
+    step = job.steps.find((entry: { id?: string }) => entry.id === 'ldap-groups-comparison'),
+    scripts = JSON.parse(readFileSync('tools/benchmark/package.json', 'utf8')).scripts;
+  assert.deepEqual(job.strategy.matrix.node, ['22.23.4', '24.22.1', '26.12.1']);
+  assert.equal(step.env.ARKENIVA_LDAP_BENCHMARK_DISPOSABLE, '1');
+  assert.equal(
+    step.env.ARKENIVA_LDAP_GROUPS_TEST_DIRECTORY,
+    '${{ runner.temp }}/ldap-groups-evidence',
+  );
+  assert.ok(step.run.includes('umask 077'));
+  assert.ok(step.run.includes('mkdir -m 700 "$ARKENIVA_LDAP_GROUPS_TEST_DIRECTORY"'));
+  assert.ok(step.run.includes('test:integration:ldap-groups'));
+  assert.equal(step['continue-on-error'], undefined);
+  assert.ok(
+    scripts['test:integration:ldap-groups'].includes('test/ldap-groups-workload.unit.test.mjs'),
+  );
+  assert.ok(
+    scripts['test:integration:ldap-groups'].includes('test/ldap-groups.integration.test.mjs'),
+  );
+  const index = job.steps.indexOf(step),
+    setup = job.steps.findIndex((entry: { run?: string }) =>
+      entry.run?.includes('security-ldap/test/fixtures/prepare.py'),
+    ),
+    teardown = job.steps.findIndex((entry: { run?: string }) =>
+      entry.run?.includes('security-ldap/test/fixtures/teardown.py'),
+    );
+  assert.ok(setup >= 0 && setup < index && index < teardown);
+  const retained = job.steps.find((entry: { with?: { name?: string } }) =>
+    entry.with?.name?.startsWith('ldap-groups-node-'),
+  );
+  assert.equal(
+    retained.if,
+    "always() && (steps.ldap-groups-comparison.outcome == 'success' || steps.ldap-groups-comparison.outcome == 'failure')",
+  );
+  assert.equal(retained.uses, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9');
+  assert.equal(retained.with.path, '${{ runner.temp }}/ldap-groups-evidence/**/*.json');
+  assert.equal(retained.with['retention-days'], 14);
+  assert.equal(retained.with['if-no-files-found'], 'error');
+});

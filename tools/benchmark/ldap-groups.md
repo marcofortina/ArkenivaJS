@@ -43,3 +43,9 @@ is established by this finite comparison.
 `ARKENIVA_LDAP_GROUPS_TEST_DIRECTORY` retains bounded private test reports outside
 the checkout. Default temporary evidence is removed. Owned directory services,
 private PKI and child processes still require physical retirement by the runner.
+
+CI runs the comparison against the same disposable OpenLDAP fixture on every
+supported Node line. Its private mode-0700 evidence directory remains outside
+the checkout. Pinned artifact upload retains numeric JSON observations for
+fourteen days on success or failure; missing evidence fails the gate. Retained
+failed observations remain `UNVERIFIED` and establish no passing performance.
