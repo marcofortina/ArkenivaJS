@@ -31,25 +31,20 @@ test(
   'Raw capture preserves 200000 synthetic records and exact bytes with a 32 MiB JavaScript heap',
   { timeout: 30000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'gql-raw-memory-')),
-      environment = { ...process.env };
-    delete environment.BASH_ENV;
-    delete environment.ENV;
+    const directory = await mkdtemp(join(tmpdir(), 'gql-raw-memory-'));
     try {
+      // Keep the child heap bounded and disable core files without a shell or PATH lookup.
       const observed = await promisify(execFile)(
-        'bash',
+        '/usr/bin/prlimit',
         [
-          '--noprofile',
-          '--norc',
-          '-c',
-          'ulimit -c 0; exec "$@"',
-          'graphql-raw-memory-bound',
+          '--core=0:0',
+          '--',
           process.execPath,
           '--max-old-space-size=32',
           fileURLToPath(new URL('./fixtures/graphql-raw-pressure.mjs', import.meta.url)),
           directory,
         ],
-        { env: environment, timeout: 25000, maxBuffer: 65536 },
+        { env: {}, timeout: 25000, maxBuffer: 65536 },
       );
       assert.equal(observed.stderr, '');
       const result = JSON.parse(observed.stdout);

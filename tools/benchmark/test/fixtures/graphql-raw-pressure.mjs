@@ -2,10 +2,17 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { createGraphqlRawWriter } from '../../graphql-sustained-policy.mjs';
+
+assert.match(
+  await readFile('/proc/self/limits', 'utf8'),
+  /^Max core file size\s+0\s+0\s+bytes\s*$/m,
+);
+assert.ok(process.execArgv.includes('--max-old-space-size=32'));
 
 // Synthetic records exercise capture memory, not application latency or throughput.
 const path = join(process.argv[2], 'latency.jsonl'),
