@@ -373,20 +373,24 @@ test('Optional standard APIs retain explicit Node/package coverage and cannot by
   assert.ok(checks.includes('pnpm --filter @arkenivajs/benchmark-foundation test'));
 });
 
-test('Authenticated GraphQL and routing smoke gates retain numeric evidence on every Node line', () => {
+test('Authenticated GraphQL, routing and Italian OIDC smoke gates retain evidence on every Node line', () => {
   const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')),
     job = workflow.jobs.checks,
     scripts = JSON.parse(readFileSync('tools/benchmark/package.json', 'utf8')).scripts;
   assert.deepEqual(job.strategy.matrix.node, ['22.23.4', '24.22.1', '26.12.1']);
   const build = job.steps.findIndex((step: { run?: string }) => step.run === 'pnpm verify');
   assert.ok(build >= 0);
-  for (const component of ['graphql', 'routing']) {
+  for (const [component, environmentName, workloadKind] of [
+    ['graphql', 'GRAPHQL', 'unit'],
+    ['routing', 'ROUTING', 'unit'],
+    ['italian-eid', 'EID', 'integration'],
+  ]) {
     const index = job.steps.findIndex(
       (step: { id?: string }) => step.id === component + '-comparison',
     );
     assert.ok(index > build);
     const step = job.steps[index],
-      prefix = 'ARKENIVA_' + component.toUpperCase();
+      prefix = 'ARKENIVA_' + environmentName;
     assert.equal(step.env[prefix + '_BENCHMARK_DISPOSABLE'], '1');
     assert.equal(
       step.env[prefix + '_SMOKE_TEST_DIRECTORY'],
@@ -394,6 +398,8 @@ test('Authenticated GraphQL and routing smoke gates retain numeric evidence on e
     );
     assert.equal(step['continue-on-error'], undefined);
     assert.ok(step.run.includes('umask 077'));
+    if (component === 'italian-eid')
+      assert.ok(step.run.includes('mkdir -m 700 "$ARKENIVA_EID_SMOKE_TEST_DIRECTORY"'));
     assert.ok(
       step.run.includes(
         'pnpm --filter @arkenivajs/benchmark-foundation test:integration:' + component,
@@ -403,7 +409,9 @@ test('Authenticated GraphQL and routing smoke gates retain numeric evidence on e
       scripts['test:integration:' + component],
       'node --test --test-concurrency=1 test/' +
         component +
-        '-workload.unit.test.mjs test/' +
+        '-workload.' +
+        workloadKind +
+        '.test.mjs test/' +
         component +
         '-smoke.integration.test.mjs',
     );

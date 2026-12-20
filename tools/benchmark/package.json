@@ -29,7 +29,7 @@
     "test:integration:csrf": "node --test test/csrf-workload.integration.test.mjs",
     "test:integration:csrf-measurement": "node --test test/csrf-measurement.integration.test.mjs",
     "italian-eid": "node italian-eid.mjs",
-    "test:integration:italian-eid": "node --test test/italian-eid-workload.integration.test.mjs",
+    "test:integration:italian-eid": "node --test --test-concurrency=1 test/italian-eid-workload.integration.test.mjs test/italian-eid-smoke.integration.test.mjs",
     "italian-spid-saml": "node italian-spid-saml.mjs",
     "test:integration:italian-spid-saml": "node --test test/italian-spid-saml.integration.test.mjs",
     "upload": "node upload.mjs",
