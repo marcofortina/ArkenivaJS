@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import assert from 'node:assert/strict';
 import { KitError } from '@arkenivajs/core';
+import { readRotation } from '../fixtures/rotation.js';
 import { records } from '../fixtures/events.js';
 const code = (value: string) => (error: unknown) =>
   error instanceof KitError && error.code === value;
@@ -90,10 +91,7 @@ test('EK-METER-001 size and elapsed rotation retain bounded private complete JSO
     const ids = new Set<string>();
     for (const name of names) {
       const path = join(workspace, name);
-      const info = await stat(path);
-      assert.ok(info.size <= 65_536);
-      assert.equal(info.mode & 0o777, 0o600);
-      for (const event of rows(await readFile(path, 'utf8'))) {
+      for (const event of rows(await readRotation(path))) {
         assert.ok(!ids.has(event.eventId));
         ids.add(event.eventId);
         retained++;
@@ -136,11 +134,7 @@ test('EK-METER-001 a maximum batch retains every complete UTF-8 event across bou
     const actual = new Map<string, unknown>();
     for (const name of names) {
       assert.match(name, /^events\.jsonl(?:\.\d+)?$/);
-      const path = join(workspace, name),
-        info = await stat(path),
-        text = await readFile(path, 'utf8');
-      assert.ok(info.size <= 65_536);
-      assert.equal(info.mode & 0o777, 0o600);
+      const text = await readRotation(join(workspace, name));
       assert.ok(text.endsWith('\n'));
       for (const event of rows(text)) {
         assert.equal(actual.has(event.eventId), false);

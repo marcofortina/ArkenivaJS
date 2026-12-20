@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { KitError } from '@arkenivajs/core';
 import { createJsonlExporter, parseMeteringEvent, type MeterExporter } from '@arkenivajs/metering';
+import { readRotation } from '../fixtures/rotation.js';
 import { records } from '../fixtures/events.js';
 
 test(
@@ -47,10 +48,7 @@ test(
       const actual = new Set<string>();
       for (const name of await fs.readdir(workspace)) {
         assert.match(name, /^events\.jsonl(?:\.\d+)?$/);
-        const location = join(workspace, name),
-          info = await fs.stat(location),
-          encoded = await fs.readFile(location, 'utf8');
-        assert.ok(info.size <= 65536 && (info.mode & 0o777) === 0o600);
+        const encoded = await readRotation(join(workspace, name));
         assert.ok(encoded.endsWith('\n'));
         for (const line of encoded.trim().split('\n')) {
           const event = parseMeteringEvent(JSON.parse(line));
@@ -84,6 +82,7 @@ test('JSONL rotation refuses unsafe retained paths without touching their extern
     try {
       await fs.writeFile(target, 'preserve-owned-target\n', { mode: 0o600 });
       await fs.symlink(target, path);
+      await assert.rejects(readRotation(path), { code: 'ELOOP' });
       await assert.rejects(
         exporter.export(events, {}),
         (error: unknown) => error instanceof KitError && error.code === 'EK_METER_EXPORT',
