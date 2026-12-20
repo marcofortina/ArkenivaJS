@@ -49,6 +49,71 @@ export const apiKeyBenchmarkSourceFiles = Object.freeze([
   ),
 ]);
 
+const workerTimeoutMs = 60000;
+
+/** Bound OTLP intake across all profiles of the same benchmark run. */
+export function createApiKeyReceiver(currentCapture) {
+  let totalBytes = 0,
+    activeRequests = 0;
+  const receiver = createServer({ maxHeaderSize: 4096 }, (request, response) => {
+    const capture = currentCapture();
+    if (
+      !capture ||
+      request.method !== 'POST' ||
+      !['/v1/traces', '/v1/metrics'].includes(request.url) ||
+      activeRequests >= 8
+    ) {
+      response.writeHead(503);
+      response.end();
+      return;
+    }
+    activeRequests++;
+    capture.requests++;
+    let bytes = 0,
+      finished = false;
+    const chunks = [];
+    const finish = () => {
+      if (!finished) {
+        finished = true;
+        activeRequests--;
+      }
+    };
+    request.once('aborted', finish);
+    request.once('error', finish);
+    response.once('close', finish);
+    request.on('data', (chunk) => {
+      bytes += chunk.length;
+      totalBytes += chunk.length;
+      if (bytes > 1048576 || totalBytes > 33554432) request.destroy();
+      else chunks.push(chunk);
+    });
+    request.once('end', () => {
+      try {
+        const body = Buffer.concat(chunks),
+          value = JSON.parse(body.toString()),
+          digest = fingerprint(body);
+        if (capture.digests.has(digest)) capture.repeatedBodies++;
+        capture.digests.add(digest);
+        capture.bodies.push(value);
+        capture.bytes += bytes;
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end('{}');
+      } catch {
+        response.writeHead(400);
+        response.end();
+      } finally {
+        finish();
+      }
+    });
+  });
+  // Sparse trace exports can race idle expiry. Keep this socket for one worker
+  // and retire it explicitly when the profile ends, including failure paths.
+  receiver.keepAliveTimeout = workerTimeoutMs + 1000;
+  receiver.requestTimeout = 2000;
+  receiver.headersTimeout = 2000;
+  return receiver;
+}
+
 /** Own one complete fixture, four verifier workers and their physical cleanup. */
 export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
   const selection = parseApiKeyBenchmarkArguments(args),
@@ -108,62 +173,8 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
   let activeMode,
     currentChild,
     currentChildClosed = Promise.resolve(),
-    totalBytes = 0,
-    activeRequests = 0,
     backend;
-  const receiver = createServer({ maxHeaderSize: 4096 }, (request, response) => {
-    const capture = captures.get(activeMode);
-    if (
-      !capture ||
-      request.method !== 'POST' ||
-      !['/v1/traces', '/v1/metrics'].includes(request.url) ||
-      activeRequests >= 8
-    ) {
-      response.writeHead(503);
-      response.end();
-      return;
-    }
-    activeRequests++;
-    capture.requests++;
-    let bytes = 0,
-      finished = false;
-    const chunks = [];
-    const finish = () => {
-      if (!finished) {
-        finished = true;
-        activeRequests--;
-      }
-    };
-    request.once('aborted', finish);
-    request.once('error', finish);
-    response.once('close', finish);
-    request.on('data', (chunk) => {
-      bytes += chunk.length;
-      totalBytes += chunk.length;
-      if (bytes > 1048576 || totalBytes > 33554432) request.destroy();
-      else chunks.push(chunk);
-    });
-    request.once('end', () => {
-      try {
-        const body = Buffer.concat(chunks),
-          value = JSON.parse(body.toString()),
-          digest = fingerprint(body);
-        if (capture.digests.has(digest)) capture.repeatedBodies++;
-        capture.digests.add(digest);
-        capture.bodies.push(value);
-        capture.bytes += bytes;
-        response.writeHead(200, { 'content-type': 'application/json' });
-        response.end('{}');
-      } catch {
-        response.writeHead(400);
-        response.end();
-      } finally {
-        finish();
-      }
-    });
-  });
-  receiver.requestTimeout = 2000;
-  receiver.headersTimeout = 2000;
+  const receiver = createApiKeyReceiver(() => captures.get(activeMode));
   const startedAt = new Date().toISOString();
   try {
     backend = await apiKeyFixture();
@@ -272,7 +283,7 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
         const watchdog = setTimeout(() => {
           child.kill('SIGKILL');
           reject(new Error('Credential benchmark worker timed out'));
-        }, 60000);
+        }, workerTimeoutMs);
         for (const stream of [child.stdout, child.stderr])
           stream.on('data', (chunk) => {
             noise += chunk.length;
@@ -347,6 +358,7 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
         child.once('close', (code) => {
           clearTimeout(watchdog);
           currentChild = undefined;
+          receiver.closeIdleConnections();
           if (code !== 0 || failed || !result || noise)
             reject(new Error('Credential benchmark worker failed at ' + stage));
           else resolve(result);

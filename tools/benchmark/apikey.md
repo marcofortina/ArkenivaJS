@@ -92,7 +92,13 @@ The actual collector regression fixtures force native GC and post-window work,
 and verify observer cleanup after setup and flush-boundary failures.
 
 The bounded loopback OTLP receiver permits eight active requests, 1 MiB per body
-and 32 MiB total. It inspects actual JSON exports for credentials, keyed
+and 32 MiB total. Its 61-second keep-alive window outlasts the 60-second
+worker watchdog so gaps between sampled traces cannot expire an idle socket
+during the profile. The parent retires idle connections on worker exit and
+closes all connections during teardown. The two-second request and header
+limits and one-second SDK export deadline still apply.
+
+The receiver inspects actual JSON exports for credentials, keyed
 verifiers, account/tenant bindings and bootstrap material. The absence marker
 `''` is not sensitive corpus content; all nonempty values and versioned verifier
 components remain checked. Regression tests prove that empty metric descriptions
