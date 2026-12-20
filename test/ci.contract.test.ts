@@ -719,3 +719,46 @@ test('Fixed-offer LDAP group CI keeps private phase evidence and explicit shared
   assert.equal(retained.with['retention-days'], 14);
   assert.equal(retained.with['if-no-files-found'], 'error');
 });
+
+test('Signed POST window CI retains checked observations with an explicit shared-runner offer rate', () => {
+  const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')),
+    job = workflow.jobs.checks,
+    step = job.steps.find((entry: { id?: string }) => entry.id === 'saml-acs-window'),
+    scripts = JSON.parse(readFileSync('tools/benchmark/package.json', 'utf8')).scripts;
+  assert.deepEqual(job.strategy.matrix.node, ['22.23.4', '24.22.1', '26.12.1']);
+  assert.equal(step.env.ARKENIVA_SAML_BENCHMARK_DISPOSABLE, '1');
+  assert.equal(step.env.ARKENIVA_SAML_WINDOW_TEST_RATE, '1');
+  assert.equal(
+    step.env.ARKENIVA_SAML_ACS_WINDOW_TEST_DIRECTORY,
+    '${{ runner.temp }}/saml-acs-window-evidence',
+  );
+  assert.ok(step.run.includes('umask 077'));
+  assert.ok(step.run.includes('mkdir -m 700 "$ARKENIVA_SAML_ACS_WINDOW_TEST_DIRECTORY"'));
+  assert.ok(step.run.includes('test:integration:saml-acs-sustained'));
+  assert.equal(step['continue-on-error'], undefined);
+  assert.ok(
+    scripts['test:integration:saml-acs-sustained'].includes(
+      'test/saml-acs-window-workload.unit.test.mjs',
+    ),
+  );
+  assert.ok(
+    scripts['test:integration:saml-acs-sustained'].includes(
+      'test/saml-acs-sustained.integration.test.mjs',
+    ),
+  );
+  assert.ok(
+    job.steps.findIndex((entry: { id?: string }) => entry.id === 'saml-acs') <
+      job.steps.indexOf(step),
+  );
+  const retained = job.steps.find((entry: { with?: { name?: string } }) =>
+    entry.with?.name?.startsWith('saml-acs-window-node-'),
+  );
+  assert.equal(
+    retained.if,
+    "always() && (steps.saml-acs-window.outcome == 'success' || steps.saml-acs-window.outcome == 'failure')",
+  );
+  assert.equal(retained.uses, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9');
+  assert.equal(retained.with.path, '${{ runner.temp }}/saml-acs-window-evidence/**/*.json');
+  assert.equal(retained.with['retention-days'], 14);
+  assert.equal(retained.with['if-no-files-found'], 'error');
+});

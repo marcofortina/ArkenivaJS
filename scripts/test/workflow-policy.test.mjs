@@ -42,6 +42,7 @@ test('Native fixture opt-ins stay on each CI command that requires them', () => 
     ['saml', 'ARKENIVA_SAML_BENCHMARK_DISPOSABLE'],
     ['saml-sustained', 'ARKENIVA_SAML_BENCHMARK_DISPOSABLE'],
     ['saml-acs', 'ARKENIVA_SAML_BENCHMARK_DISPOSABLE'],
+    ['saml-acs-sustained', 'ARKENIVA_SAML_BENCHMARK_DISPOSABLE'],
     ['ldap', 'ARKENIVA_LDAP_BENCHMARK_DISPOSABLE'],
     ['ldap-sustained', 'ARKENIVA_LDAP_BENCHMARK_DISPOSABLE'],
     ['ldap-groups', 'ARKENIVA_LDAP_BENCHMARK_DISPOSABLE'],

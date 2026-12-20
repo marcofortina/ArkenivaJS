@@ -104,3 +104,10 @@ and final observations outside the checkout. Failed checkpoints remain
 `UNVERIFIED`. No durable replay, full policy parity, calibrated overhead,
 repeated-campaign, one-hour soak, accreditation or release acceptance follows
 from short-window success.
+
+CI also runs fixed-offer POST windows on every supported Node line at one
+offer per second, preserving the existing finite ACS comparison. Its separate
+mode-0700 evidence directory remains outside the checkout. Pinned artifact
+upload retains numeric phase, failure and final observations for fourteen days
+on either outcome and rejects missing evidence. Failed checkpoints remain
+`UNVERIFIED`; the shared-runner probe does not qualify the five-offer default.

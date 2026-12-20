@@ -335,6 +335,24 @@ jobs:
           path: ${{ runner.temp }}/saml-acs-evidence/**/*.json
           retention-days: 14
           if-no-files-found: error
+      - name: Verify fixed-offer signed POST exchanges and nested ACS timings
+        id: saml-acs-window
+        env:
+          ARKENIVA_SAML_BENCHMARK_DISPOSABLE: '1'
+          ARKENIVA_SAML_WINDOW_TEST_RATE: '1'
+          ARKENIVA_SAML_ACS_WINDOW_TEST_DIRECTORY: ${{ runner.temp }}/saml-acs-window-evidence
+        run: |
+          umask 077
+          mkdir -m 700 "$ARKENIVA_SAML_ACS_WINDOW_TEST_DIRECTORY"
+          pnpm --filter @arkenivajs/benchmark-foundation test:integration:saml-acs-sustained
+      - name: Retain completed or failed signed POST window observations
+        if: always() && (steps.saml-acs-window.outcome == 'success' || steps.saml-acs-window.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: saml-acs-window-node-${{ matrix.node }}
+          path: ${{ runner.temp }}/saml-acs-window-evidence/**/*.json
+          retention-days: 14
+          if-no-files-found: error
       - name: Compile and execute examples against packed public artifacts
         run: pnpm test:packed:examples
       - name: Enforce Oracle mock contracts without a live compatibility claim
