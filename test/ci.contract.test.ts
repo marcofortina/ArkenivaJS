@@ -871,7 +871,7 @@ test('Depth denial CI keeps real HTTPS verification and bounded raw observations
   assert.equal(retained.with['if-no-files-found'], 'error');
 });
 
-test('PostgreSQL CI retains real loader windows after verified TLS startup on both database majors', () => {
+test('PostgreSQL CI verifies GraphQL query counts and loader windows on both database majors', () => {
   const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')),
     job = workflow.jobs['postgres-integration'],
     step = job.steps.find((entry: { id?: string }) => entry.id === 'graphql-loader'),
@@ -908,6 +908,15 @@ test('PostgreSQL CI retains real loader windows after verified TLS startup on bo
       entry.run?.includes('database-postgres/test/fixtures/compose.yaml down'),
     );
   assert.ok(prepared >= 0 && prepared < ready && ready < index && index < stopped);
+  // The module checks native dispatch counts separately from the public consumer.
+  const native = job.steps.findIndex(
+    (entry: { run?: string }) =>
+      entry.run ===
+      'node --test packages/graphql/dist-test/integration/postgres.integration.test.js',
+  );
+  assert.ok(ready < native && native < stopped);
+  assert.equal(job.steps[native].if, undefined);
+  assert.equal(job.steps[native]['continue-on-error'], undefined);
   const retained = job.steps.find((entry: { with?: { name?: string } }) =>
     entry.with?.name?.startsWith('graphql-loader-node-'),
   );

@@ -1040,6 +1040,8 @@ jobs:
         run: python3 packages/security-oauth-client/test/fixtures/run.py --test-only -- pnpm --filter @arkenivajs/example-postgres test:integration
       - name: Verify the complete public PostgreSQL consumer against packed artifacts
         run: python3 packages/security-oauth-client/test/fixtures/run.py --test-only -- pnpm test:packed:examples --integration postgres
+      - name: Verify two SQL statements for 100 GraphQL parents per tenant
+        run: node --test packages/graphql/dist-test/integration/postgres.integration.test.js
       - name: Verify tenant-scoped GraphQL SQL batching through the public application
         run: pnpm --filter @arkenivajs/example-graphql-postgres-tenants test:integration
       - name: Verify the independent GraphQL PostgreSQL consumer
