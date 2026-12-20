@@ -9,7 +9,9 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { qualifyPureBatchOffers } from '../pure-sustained-policy.mjs';
+import { samlFunctionalProbeRate } from '../saml-probe-policy.mjs';
 
 for (const [component, operation] of [['saml', 'signedRedirectCreation']]) {
   if (operation === 'signedRedirectCreation')
@@ -73,7 +75,8 @@ for (const [component, operation] of [['saml', 'signedRedirectCreation']]) {
       skip: process.env.ARKENIVA_SAML_BENCHMARK_DISPOSABLE !== '1',
     },
     async (t) => {
-      const requested = process.env.ARKENIVA_SAML_WINDOW_TEST_DIRECTORY,
+      const rate = samlFunctionalProbeRate(process.env.ARKENIVA_SAML_WINDOW_TEST_RATE),
+        requested = process.env.ARKENIVA_SAML_WINDOW_TEST_DIRECTORY,
         temporary =
           requested === undefined
             ? await mkdtemp(join(tmpdir(), 'ak-foundation-window-'))
@@ -88,7 +91,7 @@ for (const [component, operation] of [['saml', 'signedRedirectCreation']]) {
             '--operation',
             operation,
             '--rate',
-            '5',
+            String(rate),
             '--batch',
             '1',
             '--output',
@@ -111,12 +114,13 @@ for (const [component, operation] of [['saml', 'signedRedirectCreation']]) {
         assert.equal(report.resourceProfile, 'sustained');
         assert.equal(report.profileTimeoutMs, 30000);
         for (const profile of report.records) {
+          checkCoordinatorResource(profile.coordinatorResource);
           const result = profile.completion;
-          assert.equal(result.checkedSignedRedirects, 15);
-          assert.equal(result.verifiedSignedCreations, 15);
-          assert.equal(result.sampledCreations, 10);
-          assert.equal(result.warmupCreations, 5);
-          assert.equal(result.uniqueCorrelationsVerified, 15);
+          assert.equal(result.checkedSignedRedirects, 3 * rate);
+          assert.equal(result.verifiedSignedCreations, 3 * rate);
+          assert.equal(result.sampledCreations, 2 * rate);
+          assert.equal(result.warmupCreations, rate);
+          assert.equal(result.uniqueCorrelationsVerified, 3 * rate);
           assert.ok(result.signedQueryBytes > 0 && result.requestXmlBytes > 0);
           for (const field of [
             'retainedCorrelationIdentifiers',
@@ -150,9 +154,9 @@ for (const [component, operation] of [['saml', 'signedRedirectCreation']]) {
           assert.equal(profile.records.length, 1);
           const record = profile.records[0];
           assert.equal(record.operation, operation);
-          assert.equal(record.helperCalls, 10);
-          assert.equal(record.warmupHelperCalls, 5);
-          qualifyPureBatchOffers(record.loadProfile, { rate: 5, batchSize: 1, seconds: 2 });
+          assert.equal(record.helperCalls, 2 * rate);
+          assert.equal(record.warmupHelperCalls, rate);
+          qualifyPureBatchOffers(record.loadProfile, { rate, batchSize: 1, seconds: 2 });
           for (const [phase, seconds] of [
             ['warmup', 1],
             ['steady', 2],
@@ -165,7 +169,7 @@ for (const [component, operation] of [['saml', 'signedRedirectCreation']]) {
             );
             assert.equal(saved.validation, 'UNVERIFIED');
             assert.equal(saved.releaseGate, false);
-            qualifyPureBatchOffers(saved.load, { rate: 5, batchSize: 1, seconds });
+            qualifyPureBatchOffers(saved.load, { rate, batchSize: 1, seconds });
           }
         }
         const durable = JSON.parse(
@@ -181,9 +185,10 @@ for (const [component, operation] of [['saml', 'signedRedirectCreation']]) {
             component,
             operation,
             profiles: 4,
-            steadyCalls: 40,
-            warmupCalls: 20,
-            actualCallCallbacks: 60,
+            offeredRatePerSecond: rate,
+            steadyCalls: 8 * rate,
+            warmupCalls: 4 * rate,
+            actualCallCallbacks: 12 * rate,
             errors: 0,
             drops: 0,
           }),

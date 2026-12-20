@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { samlConnection } from '../saml-workload.mjs';
@@ -25,9 +25,21 @@ test(
   'Four actual SAML profiles verify SP and IdP signatures, correlated identities, replay and audience rejection',
   { timeout: 30000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-saml-harness-'));
+    const requested = process.env.ARKENIVA_SAML_VERIFY_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-saml-verify-'))
+          : undefined,
+      directory = requested ?? temporary;
     const script = fileURLToPath(new URL('../saml.mjs', import.meta.url));
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const output = join(directory, 'verify');
       await promisify(execFile)(process.execPath, [script, '--verify', output], {
         timeout: 25000,
@@ -52,7 +64,9 @@ test(
           releaseGate: false,
         },
       );
+      assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
       for (const row of report.records) {
+        assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
         assert.deepEqual(row.verification, {
           signedMetadataVerified: true,
           actualSpSignaturesVerifiedByIdp: 3,
@@ -77,7 +91,7 @@ test(
         await assert.rejects(access(unsupported), { code: 'ENOENT' });
       }
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

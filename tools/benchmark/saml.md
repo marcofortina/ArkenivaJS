@@ -106,3 +106,39 @@ not prove durable multi-pod replay. Measured creation sends no IdP requests;
 it is not an ACS/browser exchange. Whole supervised worker resources exclude
 parent PKI, collector and IdP costs. Calibrated policy/resource parity, five
 repetitions and one-hour soak remain separate acceptance work.
+
+## Separate coordinator observations
+
+Timed smoke and checked windows also retain per-profile `coordinatorResource`
+records for CPU, sampled RSS and heap, event-loop utilization and delay, and GC.
+The profile lifecycle includes collector work, the coordinator-hosted HTTPS IdP
+verification/signing bridge while serving that profile, and observer overhead.
+PKI preparation and final aggregate protocol checks are outside these windows.
+Untimed verification keeps its existing report shape.
+
+This scope excludes workers, native OpenSSL child processes, the Python
+process-tree observer and external processes. It does not isolate IdP cost from
+other coordinator work. Existing IdP exchanges remain untimed controls; measured
+Redirect creation sends no measured IdP request and establishes no ACS or browser
+transaction performance. Keep resource scopes separate; do not sum overlapping
+observations or infer exhaustive memory peaks or tenant allocation. Generic
+unit-only replay/correlation stores retain their existing qualification; these
+observations establish no durable multi-pod replay, production accreditation,
+calibrated overhead or release acceptance.
+
+## Bounded functional runner profiles
+
+`ARKENIVA_SAML_WINDOW_TEST_RATE=1` selects an explicit shared-runner functional
+window. Unset or explicit `5` retains five offers per second. Other strings and
+coerced values fail before output allocation. Every selected offer still requires
+an independently verified signed Redirect, unique correlation and exact phase
+counts. A one-offer functional pass does not qualify five-offer capacity; retain
+rejected higher-load trials for separately calibrated performance comparisons.
+
+The legacy smoke controller selects a finite 90-second whole-profile deadline
+within the existing 120-second standard supervisor ceiling. The budget covers
+startup, verification, 20 warmups, 100 measured creations, SDK export and physical
+cleanup; its four-profile integration has a bounded 420-second outer deadline.
+Public operation deadlines, per-call isolated workers, signature validation,
+resource limits and all measured/warmup counts remain unchanged. This runner
+allowance establishes no calibrated latency, throughput or release acceptance.

@@ -35,6 +35,7 @@ try {
   let checkedObservation;
   await runPureComparison(
     {
+      observeCoordinatorResources: args[0] === '--smoke' || checkedWindow,
       scenarioId: 'saml-native-signed-redirect-request-and-post-response-verification',
       sustainedOperations: samlWindowOperations,
       ...(checkedWindow
@@ -46,7 +47,9 @@ try {
               await authority.close();
             },
           }
-        : {}),
+        : args[0] === '--smoke'
+          ? { profileTimeoutMs: 90000 }
+          : {}),
       fixture,
       privacyValues: samlPrivacyValues(fixture),
       privacyField: 'inputOccurrences',
@@ -77,7 +80,7 @@ try {
         ? 'Every offered signed Redirect creation awaits the existing SDK and independently verifies exact RSA-SHA256 query bytes, bounded XML, destination, ACS, issuer and unique correlation before completion. Only bounded SHA256 correlation digests are retained privately and cleared on completion or failure. Original signed metadata, IdP exchanges, identity, replay, tampering and audience controls remain untimed. Parent verifies original IdP counts and retires private PKI before final report creation. STANDARD/DETAILED sampling is .1/1.'
         : 'Actual signed SP requests reach a separately owned verified HTTPS IdP bridge, which checks every SP signature and request/ACS/issuer correlation before signing a response. Four profiles retain signed metadata, actual signed identity, replay, tampering and audience rejection without trusting tenant attributes. Parent independently counts twelve signature-verified requests/responses. Optional smoke creates signed Redirect transfers and independently verifies exact RSA-SHA256 query bytes, bounded XML, pinned destination/ACS/issuer and unique correlation for every callback. Actual SDK exports omit assertions, identities, private return-path correlation and keys.',
       limitations:
-        'Fixed generic federation profile and ephemeral unit-only replay/correlation stores; no durable multi-pod replay claim. Measured creation includes independent signature/XML checks but sends no measured IdP request and is not an ACS verification or browser transaction. Native reference omits complete XML admission, durable persistence, worker cancellation isolation, logout and framework identity provenance; no equivalent-policy overhead claim. Whole-lifecycle supervision includes Node worker-thread CPU/RSS through their owning process; parent collector, PKI generation and HTTPS IdP resources are excluded. Sampled summed RSS is not exact peak/PSS and can repeat shared pages or miss short peaks. Legacy STANDARD sampling is diagnostic1; checked STANDARD uses .1 and DETAILED1, no production sampling budget, accreditation, dedicated-runner gate, five repetitions, one-hour soak or release acceptance.',
+        'Fixed generic federation profile and ephemeral unit-only replay/correlation stores; no durable multi-pod replay claim. Measured creation includes independent signature/XML checks but sends no measured IdP request and is not an ACS verification or browser transaction. Native reference omits complete XML admission, durable persistence, worker cancellation isolation, logout and framework identity provenance; no equivalent-policy overhead claim. Whole-lifecycle supervision includes Node worker-thread CPU/RSS through their owning process; parent collector, PKI generation and HTTPS IdP resources are excluded from that worker scope. Separate coordinator observations include in-process collector and HTTPS IdP work per profile, excluding PKI preparation and native children. Sampled summed RSS is not exact peak/PSS and can repeat shared pages or miss short peaks. Legacy STANDARD sampling is diagnostic1; checked STANDARD uses .1 and DETAILED1, no production sampling budget, accreditation, dedicated-runner gate, five repetitions, one-hour soak or release acceptance.',
     },
     args,
   );

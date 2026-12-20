@@ -5,28 +5,42 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { assertRawLatencySamples } from './raw-latency.mjs';
 
 test(
   'Four supervised SAML profiles verify every signed Redirect creation without sending measured IdP requests',
-  { timeout: 145000, skip: process.env.ARKENIVA_SAML_BENCHMARK_DISPOSABLE !== '1' },
+  { timeout: 420000, skip: process.env.ARKENIVA_SAML_BENCHMARK_DISPOSABLE !== '1' },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-saml-smoke-'));
+    const requested = process.env.ARKENIVA_SAML_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-saml-smoke-'))
+          : undefined,
+      directory = requested ?? temporary;
     try {
+      if (requested !== undefined) {
+        assert.ok(isAbsolute(requested));
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const output = join(directory, 'report');
       await promisify(execFile)(
         process.execPath,
         [fileURLToPath(new URL('../saml.mjs', import.meta.url)), '--smoke', output],
-        { timeout: 140000, maxBuffer: 1048576 },
+        { timeout: 410000, maxBuffer: 1048576 },
       );
       const encoded = await readFile(join(output, 'report.json'), 'utf8'),
         report = JSON.parse(encoded);
       assert.equal(report.measured, false);
       assert.equal(report.timed, true);
+      assert.equal(report.profileTimeoutMs, 90000);
       assert.equal(report.classification, 'FUNCTIONAL_PROBE');
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
@@ -45,6 +59,7 @@ test(
         },
       );
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.verification.signedMetadataVerified, true);
         assert.equal(row.verification.actualSpSignaturesVerifiedByIdp, 3);
         assert.equal(row.verification.signedIdentityVerified, true);
@@ -79,7 +94,7 @@ test(
             assert.equal(row.quality[key], 0);
       }
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );
