@@ -11,6 +11,15 @@ import { getVerifiedXml } from '@node-saml/node-saml/lib/xml.js';
 import { DOMParser } from '@xmldom/xmldom';
 import { memoryStore } from '../../packages/security-saml/dist-test/fixture.js';
 
+/** Provider outages and plain error-shaped values cannot establish replay rejection. */
+export function isSamlReplayRejection(error) {
+  return (
+    error instanceof Error &&
+    (error.code === 'EK_SAML_REPLAY' ||
+      (error.name === 'Error' && error.message === 'InResponseTo is not valid'))
+  );
+}
+
 /** These markers cover emitted protocol forms without choosing protocol identifiers. */
 export function samlPrivacyValues(fixture) {
   return [
@@ -204,7 +213,7 @@ export async function verifySaml(service, fixture) {
     assert.deepEqual([...identity.scopes], []);
     assert.deepEqual([...identity.attributes.tenant_id], ['untrusted-tenant-hint']);
     assert.equal(identity.claims?.tenant_id, undefined);
-    await assert.rejects(service.consumeResponse(context, response));
+    await assert.rejects(service.consumeResponse(context, response), isSamlReplayRejection);
   }
   return {
     signedMetadataVerified: true,

@@ -113,16 +113,20 @@ test('Concurrent or late ACS completion cannot restore a retired corpus', async 
   }
 });
 
-test('ACS cannot complete when the provider accepts replay or the corpus is exhausted', async () => {
+test('ACS cannot complete for accepted replay, provider outages or exhausted corpora', async () => {
   const owner = await startSamlFixture();
   try {
-    for (const kind of ['replay', 'exhausted']) {
+    for (const kind of ['replay', 'outage', 'non-error-denial', 'exhausted']) {
       const native = nativeSaml(owner.fixture);
       let accepted;
       const service = {
           beginLogin: native.beginLogin,
           async consumeResponse(context, response) {
             if (kind === 'replay' && accepted) return accepted;
+            if (kind === 'outage' && accepted)
+              throw new Error('The synthetic final replay provider is unavailable');
+            if (kind === 'non-error-denial' && accepted)
+              return Promise.reject(Object.freeze({ code: 'EK_SAML_REPLAY' }));
             accepted = await native.consumeResponse(context, response);
             return accepted;
           },

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { isDeepStrictEqual } from 'node:util';
 import { quantile } from './http-analysis.mjs';
-import { signedResponse } from './saml-workload.mjs';
+import { signedResponse, isSamlReplayRejection } from './saml-workload.mjs';
 
 export const samlAcsWindowOperations = Object.freeze(['signedPostRoundTrip']);
 
@@ -115,9 +115,7 @@ export function samlAcsWindowWorkload(service, fixture, { maxCalls = 4800 } = {}
         assert.ok(replay);
         await assert.rejects(
           service.consumeResponse(replay.context, replay.response),
-          (error) =>
-            error?.code === 'EK_SAML_REPLAY' ||
-            (error?.name === 'Error' && error.message === 'InResponseTo is not valid'),
+          isSamlReplayRejection,
         );
         assert.equal(identifiers.size, expected);
         assert.equal(samples.length, expected);

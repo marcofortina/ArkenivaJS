@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
-import { signedResponse } from './saml-workload.mjs';
+import { signedResponse, isSamlReplayRejection } from './saml-workload.mjs';
 
 /** Prepare unique signed responses before measuring only ACS consumption and identity checks. */
 export async function prepareSamlAcs(service, fixture, count = 120) {
@@ -80,7 +80,10 @@ export async function prepareSamlAcs(service, fixture, count = 120) {
         assert.equal(pending.length, 0);
         assert.ok(replay);
         closed = true;
-        await assert.rejects(service.consumeResponse(replay.context, replay.response));
+        await assert.rejects(
+          service.consumeResponse(replay.context, replay.response),
+          isSamlReplayRejection,
+        );
         return {
           preparedSignedResponses: count,
           verifiedSignedResponses: verified,
