@@ -124,9 +124,15 @@ export async function startSamlFixture() {
         idpCertificate,
       },
       observations: () => ({ ...counts }),
-      verify(profiles) {
-        assert.equal(counts.verifiedSignedRequests, profiles * 3);
-        assert.equal(counts.signedResponses, profiles * 3);
+      verify(profiles, requestsPerProfile = 3) {
+        assert.ok(Number.isSafeInteger(profiles) && profiles >= 1 && profiles <= 4);
+        assert.ok(
+          Number.isSafeInteger(requestsPerProfile) &&
+            requestsPerProfile >= 3 &&
+            requestsPerProfile <= 123,
+        );
+        assert.equal(counts.verifiedSignedRequests, profiles * requestsPerProfile);
+        assert.equal(counts.signedResponses, profiles * requestsPerProfile);
         return {
           actualVerifiedSignedRequests: counts.verifiedSignedRequests,
           actualSignedResponses: counts.signedResponses,

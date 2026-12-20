@@ -22,8 +22,12 @@ export function samlPrivacyValues(fixture) {
     'localhost',
     '"stringValue":"_',
     'SAMLRequest',
+    'SAMLResponse',
     'RelayState',
     'AuthnRequest',
+    '<samlp:Response',
+    // The fixture's public XML prefix also identifies an entire base64-encoded POST body.
+    Buffer.from('<samlp:Response').toString('base64'),
   ];
 }
 
@@ -126,7 +130,7 @@ export function nativeSaml(fixture) {
   };
 }
 
-async function signedResponse(fixture, transfer, kind) {
+export async function signedResponse(fixture, transfer, kind) {
   const ca = await readFile(fixture.caFile);
   return new Promise((done, reject) => {
     const outgoing = request(

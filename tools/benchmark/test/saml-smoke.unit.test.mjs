@@ -223,6 +223,9 @@ process.once('message', async ({ mode, fixture, endpoint }) => {
         'SAMLRequest=synthetic-compressed-input',
         'RelayState=synthetic-correlation',
         '<samlp:AuthnRequest ID="synthetic"/>',
+        'SAMLResponse=synthetic-post-input',
+        '<samlp:Response ID="synthetic"/>',
+        Buffer.from('<samlp:Response ID="synthetic"/>').toString('base64'),
       ];
       for (const [index, value] of negatives.entries()) {
         const output = join(directory, 'negative-' + index);
