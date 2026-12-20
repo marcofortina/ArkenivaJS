@@ -116,7 +116,30 @@ export async function createGraphqlRawWriter(path, maximumBytes = 16777216) {
     count = 0,
     closed = false,
     queue = Promise.resolve(),
-    failure;
+    failure,
+    chunk = Buffer.alloc(65536),
+    used = 0;
+  // Schedule bounded byte chunks instead of retaining a promise chain per observation.
+  const seal = () => {
+    if (used === 0) return;
+    const content = chunk.subarray(0, used);
+    chunk = Buffer.alloc(65536);
+    used = 0;
+    queue = queue
+      .then(async () => {
+        if (failure) throw failure;
+        let offset = 0;
+        while (offset < content.length) {
+          const result = await handle.write(content, offset, content.length - offset);
+          assert.ok(result.bytesWritten > 0);
+          offset += result.bytesWritten;
+        }
+        digest.update(content);
+      })
+      .catch((error) => {
+        failure = error;
+      });
+  };
   return {
     append(record) {
       assert.equal(closed, false);
@@ -132,25 +155,20 @@ export async function createGraphqlRawWriter(path, maximumBytes = 16777216) {
         });
       bytes += encoded.length;
       count++;
-      queue = queue
-        .then(async () => {
-          if (failure) throw failure;
-          let offset = 0;
-          while (offset < encoded.length) {
-            const result = await handle.write(encoded, offset, encoded.length - offset);
-            assert.ok(result.bytesWritten > 0);
-            offset += result.bytesWritten;
-          }
-          digest.update(encoded);
-        })
-        .catch((error) => {
-          failure = error;
-        });
+      let offset = 0;
+      while (offset < encoded.length) {
+        const length = Math.min(chunk.length - used, encoded.length - offset);
+        encoded.copy(chunk, used, offset, offset + length);
+        used += length;
+        offset += length;
+        if (used === chunk.length) seal();
+      }
     },
     async close() {
       assert.equal(closed, false);
       closed = true;
       try {
+        seal();
         await queue;
         if (failure) throw failure;
         return { count, bytes, sha256: digest.digest('hex') };

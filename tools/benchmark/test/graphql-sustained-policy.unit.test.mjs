@@ -3,7 +3,11 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, readFile, writeFile, stat, rm, symlink } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { syncBuiltinESMExports } from 'node:module';
+import fs, { mkdtemp, readFile, writeFile, stat, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -22,6 +26,100 @@ import {
   graphqlSustainedPlan,
   graphqlSustainedOffers,
 } from '../graphql-sustained-policy.mjs';
+
+test(
+  'Raw capture preserves 200000 synthetic records and exact bytes with a 32 MiB JavaScript heap',
+  { timeout: 30000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gql-raw-memory-')),
+      environment = { ...process.env };
+    delete environment.BASH_ENV;
+    delete environment.ENV;
+    try {
+      const observed = await promisify(execFile)(
+        'bash',
+        [
+          '--noprofile',
+          '--norc',
+          '-c',
+          'ulimit -c 0; exec "$@"',
+          'graphql-raw-memory-bound',
+          process.execPath,
+          '--max-old-space-size=32',
+          fileURLToPath(new URL('./fixtures/graphql-raw-pressure.mjs', import.meta.url)),
+          directory,
+        ],
+        { env: environment, timeout: 25000, maxBuffer: 65536 },
+      );
+      assert.equal(observed.stderr, '');
+      const result = JSON.parse(observed.stdout);
+      assert.equal(result.synthetic, true);
+      assert.equal(result.rows, 200000);
+      assert.ok(result.bytes > 0 && result.bytes <= 16777216);
+      assert.match(result.sha256, /^[0-9a-f]{64}$/);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+test('Raw capture preserves exact chunk bytes after partial writes and closes descriptors after failed writes', async (t) => {
+  const nativeOpen = fs.open;
+  for (const behavior of ['partial', 'zero', 'error']) {
+    const directory = await mkdtemp(join(tmpdir(), 'gql-raw-write-')),
+      path = join(directory, 'latency.jsonl');
+    let handle,
+      calls = 0;
+    t.mock.method(fs, 'open', async (...args) => {
+      const opened = await Reflect.apply(nativeOpen, fs, args);
+      if (args[0] === path) {
+        handle = opened;
+        const nativeWrite = opened.write;
+        t.mock.method(opened, 'write', async (buffer, offset, length) => {
+          calls++;
+          if (behavior === 'zero') return { bytesWritten: 0, buffer };
+          if (behavior === 'error')
+            throw Object.assign(new Error('Injected raw capture write failure'), { code: 'EIO' });
+          return Reflect.apply(nativeWrite, opened, [buffer, offset, Math.min(length, 4093)]);
+        });
+      }
+      return opened;
+    });
+    syncBuiltinESMExports();
+    try {
+      const writer = await createGraphqlRawWriter(path),
+        records = Array.from({ length: 2000 }, (_value, index) => ({
+          index,
+          tenantIndex: index % 2,
+          elapsedMs: index / 1000,
+          error: null,
+        }));
+      for (const record of records) writer.append(record);
+      if (behavior === 'partial') {
+        const result = await writer.close(),
+          expected = records.map((record) => JSON.stringify(record)).join('\n') + '\n',
+          actual = await readFile(path, 'utf8');
+        assert.equal(actual, expected);
+        assert.equal(result.count, records.length);
+        assert.equal(result.bytes, Buffer.byteLength(actual));
+        assert.equal(result.sha256, createHash('sha256').update(actual).digest('hex'));
+        assert.ok(calls > 1);
+      } else {
+        await assert.rejects(writer.close(), {
+          code: behavior === 'zero' ? 'ERR_ASSERTION' : 'EIO',
+        });
+        assert.ok(calls > 0);
+        assert.equal((await stat(path)).size, 0);
+      }
+      assert.equal(handle.fd, -1);
+    } finally {
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+      await handle?.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  }
+});
 
 test('GraphQL first-slice plans require an explicit scenario and retain normative measured duration', () => {
   const args = [

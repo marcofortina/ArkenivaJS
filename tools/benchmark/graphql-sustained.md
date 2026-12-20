@@ -121,6 +121,13 @@ separate from SDK queue capacity, trace sampling and measurement acceptance.
 Raw files and private `UNVERIFIED` profile checkpoints remain after a failed gate;
 the final report is created only after all four profiles pass.
 
+Raw capture schedules at most one asynchronous append chain per 64 KiB chunk,
+rather than one per observation. The final partial chunk drains before close.
+This bounds queued capture objects by the declared byte quota while preserving
+every admitted record's exact bytes, order, count and digest. A separate
+32 MiB heap regression uses 200,000 explicitly synthetic records; those values
+are not application performance observations.
+
 The client and server share the worker process, so worker CPU/RSS cover both.
 Supervisor observations additionally cover its complete process lifecycle.
 PostgreSQL, the parent signing authority and the OTLP collector are excluded;
