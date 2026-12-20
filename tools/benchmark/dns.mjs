@@ -7,7 +7,7 @@ import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { startDnsFixture } from '../../examples/dns/dist/fixture.js';
 import { runPureComparison } from './pure-comparison.mjs';
-import { dnsTypes, dnsOperations } from './dns-workload.mjs';
+import { dnsTypes, dnsOperations, verifyDnsTelemetry } from './dns-workload.mjs';
 import { pureSustainedPlan } from './pure-sustained-policy.mjs';
 
 const args = process.argv.slice(2);
@@ -53,7 +53,7 @@ try {
         'The actual DNS plugin records bounded operation diagnostics in standard/detailed profiles; native protocol queries use one owned nonforwarding loopback authority. No global resolver changes.',
       limitations:
         'Local controlled DNS protocol smoke; fresh deterministic query names reduce cache effects. Not external DNS latency, DNSSEC, SSRF authorization, startup/shutdown overhead, release budget, five repetitions or soak evidence.',
-      async verifyCompletion() {
+      async verifyCompletion(profiles) {
         // Each profile verifies every record family and one reverse lookup.
         const preflight = 4 * (dnsTypes.length + 1);
         let expected = null;
@@ -77,6 +77,7 @@ try {
           { mode: 0o600, flag: 'wx' },
         );
         assert.equal(observation.globalResolversUnchanged, true);
+        verifyDnsTelemetry(profiles);
         assert.ok(
           authority.requests >= preflight,
           'Verification must reach the actual DNS authority',

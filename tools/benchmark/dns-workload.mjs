@@ -142,6 +142,18 @@ export const dnsOperations = Object.freeze([
   'resolverNames',
 ]);
 
+/** A rejected resolver label increments a plugin counter outside SDK drop statistics. */
+export function verifyDnsTelemetry(profiles) {
+  // Both lookup variants share one OS series. Reverse PTR and resolve PTR are distinct.
+  const series = dnsTypes.length + 2;
+  for (const mode of ['STANDARD', 'DETAILED']) {
+    const quality = profiles.find((row) => row.mode === mode)?.quality;
+    // Three instruments per operation/type/profile plus the shared in-flight gauge.
+    assert.equal(quality?.metricSeries, 3 * series + 1, 'Incomplete DNS telemetry series');
+    assert.equal(quality.instruments, 4, 'Unexpected DNS instrument or dropped observation');
+  }
+}
+
 /** Consume each wire result without adding query names or answers to observations. */
 export function dnsResultValidator(operation) {
   assert.ok(dnsOperations.includes(operation));

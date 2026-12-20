@@ -23,7 +23,11 @@ runPureWorker({
   native: nativeDns,
   async framework(fixture) {
     const { dnsPlugin, DNS_CAPABILITY } = await import('@arkenivajs/dns');
-    return { plugin: dnsPlugin(dnsSettings(fixture)), key: DNS_CAPABILITY };
+    return {
+      plugin: dnsPlugin(dnsSettings(fixture)),
+      key: DNS_CAPABILITY,
+      telemetryOptions: { labelValues: { 'dns.resolver': ['lab', 'os'] } },
+    };
   },
   async verify(service, fixture) {
     const result = await verifyDns(service, fixture);

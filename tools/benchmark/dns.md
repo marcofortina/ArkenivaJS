@@ -26,8 +26,14 @@ as DNS data. The OS lookup measures local name service only. Startup and
 shutdown are outside timing.
 
 Reports contain process-aggregate CPU/memory/event-loop/GC observations and
-latency quantiles. Actual diagnostic exports are checked for drops/failures and
-query/server input leakage. `protocol-observation.json` separately counts actual
+latency quantiles. The instrumented workers allow only the fixed resolver labels
+`lab` and `os`. Each must register the count, duration and record series for all
+11 query types, reverse lookup and OS lookup, plus the shared in-flight gauge.
+Missing series or an extra drop counter reject the comparison even if the SDK
+reports no exporter failures. Earlier reports with only five series lack
+coverage of the configured resolver and cannot establish telemetry overhead.
+Exports are also checked for query and server input leakage.
+`protocol-observation.json` separately counts actual
 received packets and confirms that no query was forwarded. Each child also
 checks its global Node resolver settings before completion and exit.
 

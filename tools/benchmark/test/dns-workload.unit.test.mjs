@@ -20,7 +20,28 @@ import {
   dnsOperations,
   dnsWorkload,
   dnsResultValidator,
+  verifyDnsTelemetry,
 } from '../dns-workload.mjs';
+
+test('DNS comparisons reject missing series and plugin drops even with clean SDK counters', () => {
+  const profiles = ['STANDARD', 'DETAILED'].map((mode) => ({
+    mode,
+    quality: { metricSeries: 40, instruments: 4, droppedMetrics: 0 },
+  }));
+  verifyDnsTelemetry(profiles);
+  for (const index of [0, 1]) {
+    assert.throws(() => verifyDnsTelemetry([profiles[index]]), /Incomplete DNS/);
+    for (const change of [
+      { metricSeries: 5, instruments: 5 },
+      { metricSeries: 39 },
+      { instruments: 5 },
+    ]) {
+      const copy = structuredClone(profiles);
+      Object.assign(copy[index].quality, change);
+      assert.throws(() => verifyDnsTelemetry(copy), /Incomplete DNS|Unexpected DNS/);
+    }
+  }
+});
 
 test('DNS result checks reject absent records, altered shapes and undeclared operations', () => {
   for (const operation of dnsOperations) {
