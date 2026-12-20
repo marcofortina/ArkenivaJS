@@ -29,9 +29,8 @@ export const graphqlAdapter = {
   warmupIterations: 20,
   retainRawSamples: true,
   native: nativeGraphql,
-  async framework(fixture, mode) {
-    const corpus = graphqlCorpus(fixture),
-      metered = mode === 'STANDARD' || mode === 'DETAILED';
+  async framework(fixture, mode, { corpus = graphqlCorpus(fixture), limits = {} } = {}) {
+    const metered = mode === 'STANDARD' || mode === 'DETAILED';
     const workspace = metered
       ? await mkdtemp(join(tmpdir(), 'arkenivajs-graphql-comparison-'))
       : undefined;
@@ -62,7 +61,12 @@ export const graphqlAdapter = {
             authorizeField: ({ context, field }) =>
               field.fieldName !== 'privateNote' &&
               corpus.authorized(context, field.operation === 'mutation'),
-            limits: { maxDocumentBytes: 2048, maxVariablesBytes: 2048, maxResultBytes: 4096 },
+            limits: {
+              maxDocumentBytes: 2048,
+              maxVariablesBytes: 2048,
+              maxResultBytes: 4096,
+              ...limits,
+            },
           },
         }),
       ],
@@ -92,9 +96,9 @@ export const graphqlAdapter = {
   },
   verify: verifyGraphql,
   workload: graphqlWorkload,
-  async complete(service, context) {
+  async complete(service, context, observe = graphqlObservations) {
     await setImmediate();
-    const observations = graphqlObservations(service, context);
+    const observations = observe(service, context);
     if (!service.meter) return { ...observations, technicalUsageEnabled: false };
     await service.meter.flush();
     assert.equal(service.meter.snapshot().activeSessions, 0);

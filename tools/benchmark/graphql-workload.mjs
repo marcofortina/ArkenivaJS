@@ -112,9 +112,10 @@ export function graphqlCorpus(fixture) {
 }
 
 /** Direct Mercurius retains verified JWT admission and explicit field/row authorization. */
-export async function nativeGraphql(fixture) {
-  const corpus = graphqlCorpus(fixture),
-    keys = createRemoteJWKSet(new URL('/keys', fixture.issuer)),
+export async function nativeGraphql(fixture, corpus = graphqlCorpus(fixture), depthLimit) {
+  if (depthLimit !== undefined)
+    assert.ok(Number.isSafeInteger(depthLimit) && depthLimit >= 1 && depthLimit <= 50);
+  const keys = createRemoteJWKSet(new URL('/keys', fixture.issuer)),
     server = Fastify({
       logger: false,
       https: {
@@ -149,6 +150,7 @@ export async function nativeGraphql(fixture) {
       resolvers: {
         ...corpus.resolvers,
         Customer: {
+          ...corpus.resolvers.Customer,
           privateNote() {
             throw corpus.denied();
           },
@@ -157,6 +159,7 @@ export async function nativeGraphql(fixture) {
       context: (incoming) => incoming.comparisonContext,
       graphiql: false,
       jit: 0,
+      ...(depthLimit === undefined ? {} : { queryDepth: depthLimit }),
     });
     const address = await server.listen({ host: '127.0.0.1', port: 0 });
     return {

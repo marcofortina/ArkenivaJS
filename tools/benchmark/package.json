@@ -61,6 +61,8 @@
     "test:integration:grpc-sustained": "node --test test/grpc-sustained.integration.test.mjs",
     "test:integration:grpc": "node --test test/grpc-smoke.integration.test.mjs",
     "graphql": "node graphql.mjs",
+    "graphql-depth": "node graphql-depth.mjs",
+    "test:integration:graphql-depth": "node --test --test-concurrency=1 test/graphql-depth.unit.test.mjs test/graphql-depth.integration.test.mjs",
     "test:integration:graphql": "node --test --test-concurrency=1 test/graphql-workload.unit.test.mjs test/graphql-smoke.integration.test.mjs",
     "test:integration:routing": "node --test --test-concurrency=1 test/routing-workload.unit.test.mjs test/routing-smoke.integration.test.mjs",
     "magiclink": "node magiclink.mjs",
