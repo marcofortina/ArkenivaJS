@@ -116,6 +116,45 @@ test('EK-METER-001 size and elapsed rotation retain bounded private complete JSO
   }
 });
 
+test('EK-METER-001 a maximum batch retains every complete UTF-8 event across bounded rotations', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'arkeniva-batch-rotate-'));
+  const events = (await records(1000)).map((event) => ({
+    ...event,
+    operation: 'batch.' + 'é'.repeat(100),
+  }));
+  const exporter = await createJsonlExporter({
+    workspace,
+    path: 'events.jsonl',
+    maxFileBytes: 65_536,
+    retainedFiles: 32,
+  });
+  try {
+    await exporter.export(events, {});
+    await exporter.close();
+    const names = await readdir(workspace);
+    assert.ok(names.length > 1 && names.length <= 33);
+    const actual = new Map<string, unknown>();
+    for (const name of names) {
+      assert.match(name, /^events\.jsonl(?:\.\d+)?$/);
+      const path = join(workspace, name),
+        info = await stat(path),
+        text = await readFile(path, 'utf8');
+      assert.ok(info.size <= 65_536);
+      assert.equal(info.mode & 0o777, 0o600);
+      assert.ok(text.endsWith('\n'));
+      for (const event of rows(text)) {
+        assert.equal(actual.has(event.eventId), false);
+        actual.set(event.eventId, event);
+      }
+    }
+    assert.equal(actual.size, events.length);
+    for (const event of events) assert.deepEqual(actual.get(event.eventId), event);
+  } finally {
+    await exporter.close();
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
 test('EK-METER-001 JSONL refuses escaped/symlinked/insecure/torn files without altering their contents', async () => {
   const workspace = await mkdtemp(join(tmpdir(), 'arkeniva-file-policy-'));
   const outside = await mkdtemp(join(tmpdir(), 'arkeniva-outside-'));

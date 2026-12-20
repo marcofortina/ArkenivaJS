@@ -104,6 +104,72 @@ test(
 assert.equal(typeof process.env.ARKENIVA_POSTGRES_URL, 'string');
 
 test(
+  'Continuous closed100 HTTPS traffic preserves every accepted JSONL event with the default export deadline',
+  { timeout: 60000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'gql-meter-batch-'));
+    let authority, collector;
+    try {
+      authority = await createGraphqlSustainedFixture();
+      collector = await createGraphqlSustainedCollector([
+        ...authority.fixture.tokens,
+        authority.fixture.databaseUrl,
+        'private-order-',
+        'owned-private-note',
+      ]);
+      await collector.begin(directory);
+      const result = await runGraphqlSustainedWorker({
+        fixture: authority.fixture,
+        mode: 'STANDARD',
+        protocol: 'https',
+        directory,
+        collector: collector.endpoint,
+        scenario: 'simple-query',
+        rate: null,
+        concurrency: 100,
+        load: 'closed',
+        warmupSeconds: 2,
+        measuredSeconds: 12,
+        rawPath: join(directory, 'latency.jsonl'),
+      });
+      const observed = result.report.instrumentation;
+      t.diagnostic(
+        JSON.stringify({
+          continuousJsonlBatch: true,
+          ok: result.ok,
+          stage: result.report.stage ?? null,
+          errorCode: result.report.errorCode ?? null,
+          warmups: result.report.warmup?.completed ?? null,
+          steady: result.report.measurement?.completed ?? null,
+          meter: observed?.meter ?? null,
+        }),
+      );
+      assert.equal(result.ok, true, 'Continuous GraphQL traffic lost accepted usage events');
+      assert.equal(result.report.releaseGate, false);
+      assert.ok(result.report.warmup.completed > 0);
+      assert.ok(result.report.measurement.completed > 0);
+      assert.equal(result.report.measurement.client.peakInFlight, 100);
+      assert.equal(result.report.measurement.errors, 0);
+      assert.equal(observed.meter.dropped + observed.meter.failedExports, 0);
+      assert.equal(observed.meter.enqueued, observed.meter.exported);
+      assert.equal(observed.technical.usageRows, observed.meter.exported);
+      assert.equal(observed.telemetry.droppedSpans + observed.telemetry.exportFailures, 0);
+      assert.equal((await collector.end()).failures, 0);
+    } finally {
+      try {
+        await collector?.close();
+      } finally {
+        try {
+          await authority?.close();
+        } finally {
+          await rm(directory, { recursive: true, force: true });
+        }
+      }
+    }
+  },
+);
+
+test(
   'Missing complete GraphQL usage pairs cannot qualify a profile even when all SDK exports succeeded',
   { timeout: 60000 },
   async (t) => {

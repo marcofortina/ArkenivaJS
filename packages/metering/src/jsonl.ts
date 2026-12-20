@@ -190,19 +190,31 @@ export async function createJsonlExporter(options: JsonlExporterOptions): Promis
         ]),
       };
       const work = (async () => {
-        for (const line of lines) {
+        for (let index = 0; index < lines.length;) {
           await within(() => undefined, bounded);
-          const info = await file!.stat();
+          let info = await file!.stat();
           if (!info.isFile() || info.nlink !== 1) throw failure('Meter file ownership changed');
-          const bytes = Buffer.byteLength(line);
+          const bytes = Buffer.byteLength(lines[index]!);
           if (
             info.size > 0 &&
             (info.size + bytes > maxBytes || performance.now() - rotated >= interval)
-          )
+          ) {
             await rotate();
-          const before = (await file!.stat()).size;
+            info = await file!.stat();
+            if (!info.isFile() || info.nlink !== 1) throw failure('Meter file ownership changed');
+          }
+          const before = info.size;
+          let end = index + 1,
+            chunkBytes = bytes;
+          // Keep complete records together and perform one append per rotation segment.
+          while (end < lines.length) {
+            const nextBytes = Buffer.byteLength(lines[end]!);
+            if (before + chunkBytes + nextBytes > maxBytes) break;
+            chunkBytes += nextBytes;
+            end++;
+          }
           try {
-            await file!.writeFile(line, 'utf8');
+            await file!.writeFile(lines.slice(index, end).join(''), 'utf8');
           } catch (cause) {
             try {
               await file!.truncate(before);
@@ -211,6 +223,7 @@ export async function createJsonlExporter(options: JsonlExporterOptions): Promis
             }
             throw cause;
           }
+          index = end;
         }
         await file!.sync();
         await within(() => undefined, bounded);
