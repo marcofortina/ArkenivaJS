@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -79,6 +80,7 @@ test(
             for (const key of ['droppedSpans', 'droppedMetrics', 'exportFailures'])
               assert.equal(profile.quality[key], 0);
           if (mode === '--sustained-smoke') {
+            checkCoordinatorResource(profile.coordinatorResource);
             const record = profile.records[0];
             assert.equal(record.operation, 'deliverAndCommit');
             qualifyPureBatchOffers(record.loadProfile, { rate: 5, batchSize: 1, seconds: 2 });
@@ -101,6 +103,9 @@ test(
             assert.equal(resource.remainingOwnedProcesses, 0);
             assert.equal(resource.descendantDiscoveryQuality.inaccessibleReads, 0);
             assert.equal(resource.rssReadQuality.inaccessibleReads, 0);
+          } else {
+            assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
+            assert.equal(Object.hasOwn(profile, 'coordinatorResource'), false);
           }
         }
         assert.deepEqual(

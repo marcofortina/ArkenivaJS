@@ -32,6 +32,7 @@ const observer = await startKafkaConsumerFixture(expected, checkedWindow);
 try {
   const report = await runPureComparison(
     {
+      observeCoordinatorResources: checkedWindow,
       scenarioId: 'kafka-native-injection-consumer-handler-and-observed-commit',
       sustainedOperations: kafkaConsumerOperations,
       ...(checkedWindow
@@ -55,7 +56,7 @@ try {
       observationCoverage:
         'One independently injected binary, empty or tombstone record per offer. The actual compared consumer validates its wire value and repeated nullable headers. The independent native administrator observes that the group commit covers the exact injected offset before admission is released.',
       limitations:
-        'Timing includes authenticated loopback control requests, independent native publication, consumer delivery and handling, and read-only broker commit probes. Commit visibility includes bridge and probe latency and is not isolated native commit-call latency. The native baseline omits public capture, admission, cancellation and lifecycle policy. Native consumer threads and process RSS belong to the worker; parent producer/admin and broker resources remain separate and unknown. Committed offsets may cover later foreign records in the same partition; no business transaction or end-to-end exactly-once claim. No calibrated overhead, five repetitions, one-hour soak or release acceptance.',
+        'Timing includes authenticated loopback control requests, independent native publication, consumer delivery and handling, and read-only broker commit probes. Commit visibility includes bridge and probe latency and is not isolated native commit-call latency. The native baseline omits public capture, admission, cancellation and lifecycle policy. Native consumer threads and process RSS belong to the worker; individual parent producer/admin and broker costs remain unknown. Separate coordinator observations retain aggregate parent native producer/admin, control bridge, collector, orchestration and observer overhead, including parent librdkafka threads; native fixture startup/retirement, final checks and broker processes are excluded. Keep resource scopes separate. Committed offsets may cover later foreign records in the same partition; no business transaction or end-to-end exactly-once claim. No calibrated overhead, five repetitions, one-hour soak or release acceptance.',
     },
     args,
   );

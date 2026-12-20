@@ -53,3 +53,28 @@ The owned fixture must retain the corpus with `min.compaction.lag.ms=3600000`.
 These checks do not prove a business transaction, end-to-end exactly-once
 delivery, calibrated overhead or a release gate. Five paired repetitions and
 the one-hour soak remain separate owner-deferred work.
+
+## Separate coordinator observations
+
+Checked timed windows retain per-profile `coordinatorResource` records for CPU,
+sampled RSS/heap, event-loop utilization/delay and GC. This separate parent
+lifecycle includes aggregate native producer/administrator, authenticated control
+bridge, collector, orchestration and observer overhead, including parent
+librdkafka threads. Fixture startup/retirement, final protocol checks, comparison
+completion checks and report writing are outside that boundary. Untimed
+verification keeps its report shape without these fields.
+
+Workers, Python supervision, child processes and the external broker are
+excluded. Parent RSS includes native memory; JavaScript heap excludes native
+buffers. Producer/administrator and broker costs remain individually unknown;
+aggregate coordinator accounting does not isolate them. Keep resource scopes
+separate; do not sum overlapping observations, infer exhaustive peaks or assign
+shared costs to tenants. Original verified TLS/SASL, exact native injections,
+binary/empty/tombstone data, repeated nullable headers, actual handler counts,
+independently observed group commits and physical retirement remain mandatory.
+
+The existing private disposable test directory setting may retain the checked
+reports; default temporary reports are removed. Load profiles, sample counts,
+privacy/SDK gates and repeated/soak acceptance requirements are unchanged.
+These observations establish no isolated native commit-call latency, business
+transaction, exactly-once effect, calibrated capacity or complete resource parity.
