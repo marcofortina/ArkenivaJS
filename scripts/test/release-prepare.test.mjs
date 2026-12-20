@@ -61,7 +61,8 @@ function apiFixture(mutate = () => undefined, jobCount = 2) {
         status: 'completed',
         conclusion: 'success',
       }));
-      const value = { total_count: jobCount, jobs: jobs.slice((page - 1) * 100, page * 100) };
+      const size = Number(url.searchParams.get('per_page'));
+      const value = { total_count: jobCount, jobs: jobs.slice((page - 1) * size, page * size) };
       mutate(value, 'jobs');
       return value;
     },
@@ -76,13 +77,15 @@ const verify = (fixture, environment = true) =>
   });
 
 test('Release checks require every exact workflow attempt and every paginated job', async () => {
-  const api = apiFixture(() => undefined, 101);
+  const api = apiFixture(() => undefined, 152);
   const result = await verify(api);
   assert.deepEqual(
     result.map((row) => row.jobs),
-    [101, 101, 101, 101],
+    [152, 152, 152, 152],
   );
-  assert.equal(api.calls.filter((path) => path.includes('/jobs?')).length, 8);
+  const jobCalls = api.calls.filter((path) => path.includes('/jobs?'));
+  assert.equal(jobCalls.length, 24);
+  assert.ok(jobCalls.every((path) => path.includes('per_page=30&')));
   assert.ok(api.calls.every((path) => !path.includes('POST')));
   await assert.doesNotReject(
     verify(
@@ -149,11 +152,31 @@ test('Release checks refuse missing, pending, failed, skipped, foreign or incomp
   );
 });
 
+test('Job pages must be complete, bounded and disjoint', async () => {
+  const firstPage = (change) =>
+    apiFixture((value, type) => {
+      if (type === 'jobs' && value.jobs[0].id === 1) change(value);
+    }, 31);
+  await assert.rejects(verify(firstPage(({ jobs }) => jobs.pop())), /Incomplete check pagination/);
+  await assert.rejects(
+    verify(firstPage(({ jobs }) => jobs.push({ ...jobs[0], id: 31 }))),
+    /Oversized check page/,
+  );
+  await assert.rejects(
+    verify(firstPage(({ jobs }) => (jobs[29].id = 31))),
+    /Duplicate job evidence/,
+  );
+  await assert.rejects(
+    verify(firstPage((value) => (value.total_count = 10001))),
+    /Unexpected check pagination/,
+  );
+});
+
 test('Every job must identify the exact run and attempt, including on later pages', async () => {
   const rerun = (change) =>
     apiFixture((value, type) => {
       if (type === 'runs') value.workflow_runs[0].run_attempt = 2;
-      if (type === 'jobs' && value.jobs[0].id === 101) change(value.jobs[0]);
+      if (type === 'jobs' && value.jobs.at(-1).id === 101) change(value.jobs.at(-1));
     }, 101);
   const evidence = await verify(rerun(() => undefined));
   assert.ok(evidence.every(({ attempt, jobs }) => attempt === 2 && jobs === 101));

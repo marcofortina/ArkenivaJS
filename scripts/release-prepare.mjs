@@ -174,24 +174,31 @@ export async function verifyReleaseChecks({ repository, commit, request, environ
   assert.match(repository, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
   assert.match(commit, /^[0-9a-f]{40}$/);
   const list = async (path, key) => {
+    // Each job embeds step details. Bound the response size on large matrices.
+    const pageSize = key === 'jobs' ? 30 : 100;
+    const maxRows = 10000;
     const rows = [];
     let expected;
-    for (let page = 1; page <= 100; page++) {
+    for (let page = 1; page <= Math.ceil(maxRows / pageSize); page++) {
       const data = await request(
-        path + (path.includes('?') ? '&' : '?') + 'per_page=100&page=' + page,
+        path + (path.includes('?') ? '&' : '?') + 'per_page=' + pageSize + '&page=' + page,
       );
       assert.ok(
         Number.isSafeInteger(data.total_count) &&
           data.total_count >= 0 &&
-          data.total_count <= 10000,
+          data.total_count <= maxRows,
         'Unexpected check pagination',
       );
       expected ??= data.total_count;
       assert.equal(data.total_count, expected, 'Check results changed during pagination');
-      assert.ok(Array.isArray(data[key]) && data[key].length <= 100);
+      assert.ok(Array.isArray(data[key]), 'Missing check page');
+      assert.ok(data[key].length <= pageSize, 'Oversized check page');
       rows.push(...data[key]);
       if (rows.length === expected) return rows;
-      assert.ok(data[key].length === 100 && rows.length < expected, 'Incomplete check pagination');
+      assert.ok(
+        data[key].length === pageSize && rows.length < expected,
+        'Incomplete check pagination',
+      );
     }
     throw new Error('Check pagination exceeded its bound');
   };
