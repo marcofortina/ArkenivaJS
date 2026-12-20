@@ -474,6 +474,7 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
         );
       state = 'INITIALIZING';
       starting = (async () => {
+        let activatingHttp = false;
         try {
           for (const plugin of plugins) {
             let initializing = true;
@@ -597,9 +598,14 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
             if (activate) {
               const scope = { context, active: true };
               try {
+                // Only the configured listener owns transport failures during activation.
+                activatingHttp =
+                  immutableOptions.http !== undefined &&
+                  values.get(COMPONENTS.api)?.owner === plugin.id;
                 await within(() => resolutionScopes.run(scope, () => activate(context)), {
                   signal: controller.signal,
                 });
+                activatingHttp = false;
               } finally {
                 scope.active = false;
               }
@@ -620,7 +626,11 @@ export async function createApplication(options: ApplicationOptions): Promise<Ap
           const failure = new KitError({
             code:
               cause instanceof KitError &&
-              ['EK_ABORTED', 'EK_MFA_POLICY', 'EK_PLUGIN_DUPLICATE'].includes(cause.code)
+              (['EK_ABORTED', 'EK_MFA_POLICY', 'EK_PLUGIN_DUPLICATE'].includes(cause.code) ||
+                (activatingHttp &&
+                  ['EK_HTTP_LISTEN', 'EK_HTTP_TLS_CERT', 'EK_HTTP_TLS_CONFIG'].includes(
+                    cause.code,
+                  )))
                 ? cause.code
                 : 'EK_PLUGIN_FAILED',
             message: 'Application startup failed',

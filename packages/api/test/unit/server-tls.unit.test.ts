@@ -486,6 +486,54 @@ test('HTTPS files resolve only on activation, and invalid material fails startup
   await api.close();
 });
 
+test('Application startup preserves HTTPS material errors through rollback without exposing files', async () => {
+  for (const privateKeyFile of [otherKey, join(directory, 'missing.key')]) {
+    const app = await createApplication({
+      service,
+      http: { protocol: 'https', host: '127.0.0.1', port: 0, tls: { ...files(), privateKeyFile } },
+      plugins: [logging(), apiPlugin()],
+    });
+    const server = (app.api as ManagedApiServer).native().server;
+    try {
+      await assert.rejects(app.start(), (error) => {
+        assert.ok(error instanceof KitError);
+        assert.equal(error.code, 'EK_HTTP_TLS_CERT');
+        assert.equal(code('EK_HTTP_TLS_CERT')(error.cause), true);
+        assert.equal(JSON.stringify(error).includes(directory), false);
+        return true;
+      });
+      assert.equal(app.state, 'CLOSED');
+      assert.equal(server.listening, false);
+    } finally {
+      await app.stop();
+    }
+  }
+});
+
+test('Application bind conflicts keep the listener error and leave the original endpoint available', async () => {
+  const first = createApi({ service, host: '127.0.0.1', port: 0, tls: files() });
+  await first.start();
+  try {
+    const address = first.native().server.address();
+    assert.ok(address && typeof address === 'object');
+    const shared = { host: '127.0.0.1', port: address.port };
+    for (const http of [shared, { ...shared, protocol: 'https' as const, tls: files() }]) {
+      const app = await createApplication({ service, http, plugins: [logging(), apiPlugin()] });
+      const server = (app.api as ManagedApiServer).native().server;
+      try {
+        await assert.rejects(app.start(), code('EK_HTTP_LISTEN'));
+        assert.equal(server.listening, false);
+        assert.equal(app.state, 'CLOSED');
+        assert.equal((await get(first.address()!, await readFile(cert), '/livez')).status, 200);
+      } finally {
+        await app.stop();
+      }
+    }
+  } finally {
+    await first.close();
+  }
+});
+
 test('HTTP and HTTPS discriminants reject ambiguity, insecure versions, h2c and production port zero', async () => {
   for (const http of [
     { host: '127.0.0.1', port: 0, tls: files() },

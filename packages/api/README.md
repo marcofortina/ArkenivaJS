@@ -74,7 +74,10 @@ private key file and passphrase reference are redacted from configuration snapsh
 Certificate rotation takes effect through a controlled application restart.
 
 Routes, schema validation, OpenAPI, readiness and drain remain Fastify-owned.
-Bind failures use `EK_HTTP_LISTEN`. Ephemeral `port:0` is restricted to the test
+When the configured listener fails to activate, `app.start()` rolls back
+initialized resources and preserves the transport error code. A missing or
+mismatched key produces `EK_HTTP_TLS_CERT` and never starts a plain HTTP
+listener. Bind failures use `EK_HTTP_LISTEN`. Ephemeral `port:0` is restricted to the test
 environment. `http2:true` enables native secure HTTP/2 with `allowHTTP1:true`;
 the same routes remain available to HTTP/1.1 clients. Plaintext h2c is forbidden.
 HTTP/2 sessions have a 60-second idle bound, 100 concurrent streams, a 16 KiB

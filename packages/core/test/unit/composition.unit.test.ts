@@ -130,6 +130,45 @@ test('EK-CORE-001 activation failures and cancellation roll back initialized res
   }
 });
 
+test('EK-CORE-001 listener error codes remain local to the configured API activation', async () => {
+  for (const phase of ['init', 'activate'] as const) {
+    const cause = new KitError({ code: 'EK_HTTP_LISTEN', message: 'Unrelated plugin error' });
+    const unrelated: ComposablePlugin = {
+      id: 'resource',
+      version: '1.0.0',
+      capabilities: new Set(),
+      init() {
+        if (phase === 'init') throw cause;
+      },
+      [ACTIVATE_PLUGIN]() {
+        throw cause;
+      },
+      close() {},
+    };
+    const endpoint: ComposablePlugin = {
+      id: 'endpoint',
+      version: '1.0.0',
+      capabilities: new Set(['api']),
+      [PREPARE_PLUGIN]() {
+        return new Map([[COMPONENTS.api, {}]]);
+      },
+      init() {},
+      close() {},
+    };
+    const app = await createApplication({
+      service,
+      http: { host: '127.0.0.1', port: 0 },
+      plugins: [endpoint, unrelated],
+    });
+    await assert.rejects(
+      app.start(),
+      (error) =>
+        error instanceof KitError && error.code === 'EK_PLUGIN_FAILED' && error.cause === cause,
+    );
+    assert.equal(app.state, 'CLOSED');
+  }
+});
+
 test('EK-CORE-002 malformed composition hooks and undeclared prepared components reject', async () => {
   const base = {
     id: 'endpoint',
