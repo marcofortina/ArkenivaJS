@@ -9,6 +9,8 @@ import { Writable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import Fastify from 'fastify';
+import rateLimit from '@fastify/rate-limit';
+import { fixtureAdmission, fixtureLimit, guardFixture } from './fixture-admission.mjs';
 import mercurius from 'mercurius';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { GraphQLError } from 'graphql';
@@ -325,6 +327,8 @@ export async function createGraphqlSustainedServer(fixture, mode, options) {
           : {}),
       });
       const keys = createRemoteJWKSet(new URL('/keys', fixture.issuer));
+      await server.register(rateLimit, fixtureLimit('sustained'));
+      guardFixture(server);
       server.decorateRequest('ownedContext', null);
       server.addHook('preValidation', async (request, reply) => {
         try {
@@ -426,6 +430,7 @@ export async function createGraphqlSustainedServer(fixture, mode, options) {
               ...(enabled ? ['telemetry', 'metering'] : []),
             ],
           }),
+          fixtureAdmission(COMPONENTS.api, 'sustained'),
           graphqlPlugin({
             schema: schemaText,
             resolvers,

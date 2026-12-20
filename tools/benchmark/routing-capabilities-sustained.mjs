@@ -30,6 +30,7 @@ import { upstreamFailure } from './routing-upstream-evidence.mjs';
 
 const sourceNames = [
   'routing-capabilities-sustained.mjs',
+  'fixture-admission.mjs',
   'routing-capabilities-sustained-policy.mjs',
   'routing-capabilities-sustained-workload.mjs',
   'routing-capabilities-sustained-worker.mjs',
@@ -97,7 +98,8 @@ export async function runCapabilityComparison(args) {
   const directory = join(await realpath(dirname(plan.output)), basename(plan.output));
   assert.ok(directory !== root && !directory.startsWith(root + sep));
   const versions = {};
-  for (const name of ['fastify', 'jose', 'canonicalize']) versions[name] = await version(name);
+  for (const name of ['fastify', '@fastify/rate-limit', 'jose', 'canonicalize'])
+    versions[name] = await version(name);
   const metadata = capabilityMetadata({
     mode: 'FOUR_PROFILES',
     planKind: plan.kind,

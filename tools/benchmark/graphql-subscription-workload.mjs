@@ -11,6 +11,8 @@ import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { createRequire } from 'node:module';
 import Fastify from 'fastify';
+import rateLimit from '@fastify/rate-limit';
+import { fixtureAdmission, fixtureLimit, guardFixture } from './fixture-admission.mjs';
 import mercurius from 'mercurius';
 import WebSocket from 'ws';
 import { COMPONENTS, createApplication } from '@arkenivajs/core';
@@ -326,6 +328,7 @@ export async function createSubscriptionServer(fixture, mode, endpoint, options 
               apiPlugin({
                 dependencies: ['security', ...(enabled ? ['telemetry', 'metering'] : [])],
               }),
+              fixtureAdmission(COMPONENTS.api, 'subscription'),
               graphqlPlugin({
                 schema,
                 resolvers,
@@ -365,6 +368,8 @@ export async function createSubscriptionServer(fixture, mode, endpoint, options 
           cert: await readFile(fixture.certificateFile),
         },
       });
+      await server.register(rateLimit, fixtureLimit('subscription'));
+      guardFixture(server);
       server.decorateRequest('subscriptionContext', null);
       server.addHook('preValidation', async (request, reply) => {
         if (request.headers.upgrade?.toLowerCase() === 'websocket') return;

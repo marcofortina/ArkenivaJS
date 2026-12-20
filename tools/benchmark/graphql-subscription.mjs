@@ -23,6 +23,7 @@ import {
 
 const sources = [
   'graphql-subscription.mjs',
+  'fixture-admission.mjs',
   'graphql-subscription-worker.mjs',
   'graphql-subscription-evidence.mjs',
   'graphql-subscription-workload.mjs',
@@ -66,7 +67,7 @@ export async function subscriptionRunMetadata(kind, root, sourceFilesSha256 = {}
   const require = createRequire(import.meta.url),
     graphqlRequire = createRequire(import.meta.resolve('@arkenivajs/graphql'));
   const runtimeVersions = Object.fromEntries(
-    ['fastify', 'mercurius', 'graphql', 'ws'].map((name) => [
+    ['fastify', '@fastify/rate-limit', 'mercurius', 'graphql', 'ws'].map((name) => [
       name,
       require(name + '/package.json').version,
     ]),

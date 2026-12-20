@@ -6,6 +6,8 @@ import { readFile } from 'node:fs/promises';
 import { Writable } from 'node:stream';
 import { setImmediate } from 'node:timers/promises';
 import Fastify from 'fastify';
+import rateLimit from '@fastify/rate-limit';
+import { fixtureAdmission, fixtureLimit, guardFixture } from './fixture-admission.mjs';
 import mercurius from 'mercurius';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { GraphQLError } from 'graphql';
@@ -178,6 +180,8 @@ export async function createGraphqlH2Server(fixture, mode, options) {
         },
       });
       const keys = createRemoteJWKSet(new URL('/keys', fixture.issuer));
+      await native.register(rateLimit, fixtureLimit('http2'));
+      guardFixture(native);
       native.decorateRequest('ownedContext', null);
       native.addHook('preValidation', async (request, reply) => {
         try {
@@ -259,6 +263,7 @@ export async function createGraphqlH2Server(fixture, mode, options) {
             bodyLimitBytes: 4096,
             dependencies: ['security', ...(enabled ? ['telemetry', 'metering'] : [])],
           }),
+          fixtureAdmission(COMPONENTS.api, 'http2'),
           graphqlPlugin({
             schema,
             resolvers,

@@ -9,6 +9,8 @@ import { Writable } from 'node:stream';
 import { isAbsolute } from 'node:path';
 import { TextDecoder } from 'node:util';
 import Fastify from 'fastify';
+import rateLimit from '@fastify/rate-limit';
+import { fixtureAdmission, fixtureLimit, guardFixture } from './fixture-admission.mjs';
 import canonicalize from 'canonicalize';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { routingCorpus, capabilitiesPath } from './routing-workload.mjs';
@@ -85,6 +87,8 @@ async function nativeCapabilities(fixture, corpus) {
     }),
     keys = createRemoteJWKSet(new URL('/keys', fixture.issuer)),
     operations = new Map(corpus.registry.operations.map((value) => [value.id, value]));
+  await server.register(rateLimit, fixtureLimit('routing'));
+  guardFixture(server);
   server.get(capabilitiesPath, async (incoming, reply) => {
     let identity;
     try {
@@ -248,6 +252,7 @@ export async function createRoutingCapabilitiesServer(fixture, mode, visible, op
         apiPlugin({
           dependencies: ['security', ...(instrumented ? ['telemetry', 'metering'] : [])],
         }),
+        fixtureAdmission(COMPONENTS.api, 'routing'),
         tenantRoutingPlugin({
           registry: {
             loadSnapshot: async () => {

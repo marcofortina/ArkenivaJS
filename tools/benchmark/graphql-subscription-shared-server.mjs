@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { createServer } from 'node:net';
 import Fastify from 'fastify';
+import rateLimit from '@fastify/rate-limit';
+import { fixtureAdmission, fixtureLimit, guardFixture } from './fixture-admission.mjs';
 import mercurius from 'mercurius';
 import { createApplication, COMPONENTS } from '@arkenivajs/core';
 import { apiPlugin } from '@arkenivajs/api';
@@ -236,6 +238,7 @@ export async function createSharedSubscriptionServer(input) {
               apiPlugin({
                 dependencies: ['security', ...(enabled ? ['telemetry', 'metering'] : [])],
               }),
+              fixtureAdmission(COMPONENTS.api, 'subscription'),
               graphqlPlugin({
                 schema,
                 resolvers,
@@ -282,6 +285,8 @@ export async function createSharedSubscriptionServer(input) {
           minVersion: 'TLSv1.3',
         },
       });
+      await server.register(rateLimit, fixtureLimit('subscription'));
+      guardFixture(server);
       server.decorateRequest('sharedContext', null);
       server.addHook('preValidation', async (incoming, reply) => {
         if (incoming.headers.upgrade?.toLowerCase() === 'websocket') return;

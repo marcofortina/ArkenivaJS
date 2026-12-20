@@ -23,6 +23,7 @@ import {
 
 const sourceNames = [
   'routing-scale.mjs',
+  'fixture-admission.mjs',
   'routing-scale-worker.mjs',
   'routing-scale-policy.mjs',
   'routing-scale-corpus.mjs',
@@ -104,6 +105,7 @@ const sourceFilesSha256 = await sources(),
     node: process.version,
     openssl: process.versions.openssl,
     fastify: await packageVersion('fastify'),
+    '@fastify/rate-limit': await packageVersion('@fastify/rate-limit'),
     jose: await packageVersion('jose'),
     canonicalize: await packageVersion('canonicalize'),
     tenantRouting: await packageVersion('@arkenivajs/tenant-routing'),

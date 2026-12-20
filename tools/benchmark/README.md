@@ -474,3 +474,24 @@ profile may stop at its failure boundary; these checkpoints stay `UNVERIFIED` an
 never replace a missing passing report. No payload, exception or private matching
 value is added. Historical observations, release gates, offered loads, operation
 deadlines and worker resource limits remain unchanged.
+
+## Admission limits for authenticated comparisons
+
+The native and framework profiles of the following comparisons use the same
+`@fastify/rate-limit` counter in an early Fastify request hook. Each listener
+has one local bucket across all routes, clients and forwarded headers.
+WebSocket upgrades count as requests. Existing subscription operation and
+queue limits continue to apply after the upgrade.
+
+| Comparison                                       | Requests per one-second window per listener |
+| ------------------------------------------------ | ------------------------------------------: |
+| Routing scale and sustained capability discovery |                                         128 |
+| GraphQL HTTP/2 and HTTP/1.1 fallback             |                                         128 |
+| Local and shared GraphQL subscriptions           |                                         256 |
+| Sustained GraphQL including concurrency scale    |                                      12,000 |
+
+The ceilings leave room for setup, 100 simultaneous handshakes and the
+declared fixed offers of up to 10,000 requests per second in the scale
+profile. An excess request receives HTTP 429 before bearer verification.
+A throttled operation fails its expected response check. Do not combine
+earlier runs without this policy with current runs for overhead estimates.

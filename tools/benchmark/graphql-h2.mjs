@@ -27,6 +27,7 @@ import {
 
 const names = [
   'graphql-h2.mjs',
+  'fixture-admission.mjs',
   'graphql-h2-policy.mjs',
   'graphql-h2-evidence.mjs',
   'graphql-h2-workload.mjs',
@@ -110,6 +111,7 @@ export async function graphqlH2RunMetadata(
       node: process.version,
       openssl: process.versions.openssl,
       fastify: require('fastify/package.json').version,
+      '@fastify/rate-limit': require('@fastify/rate-limit/package.json').version,
       mercurius: require('mercurius/package.json').version,
       graphql: require('graphql/package.json').version,
     },

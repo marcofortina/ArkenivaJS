@@ -26,6 +26,7 @@ import {
 
 const sourceNames = [
   'graphql-subscription-shared.mjs',
+  'fixture-admission.mjs',
   'graphql-subscription-shared-policy.mjs',
   'graphql-subscription-shared-fixture.mjs',
   'graphql-subscription-shared-server.mjs',
@@ -85,7 +86,7 @@ assert.ok(directory !== root && !directory.startsWith(root + sep));
 const sourceFilesSha256 = await sources(),
   require = createRequire(import.meta.url),
   versions = Object.fromEntries(
-    ['fastify', 'mercurius', 'graphql', 'ws', 'nats'].map((name) => [
+    ['fastify', '@fastify/rate-limit', 'mercurius', 'graphql', 'ws', 'nats'].map((name) => [
       name,
       require(name + '/package.json').version,
     ]),

@@ -22,6 +22,7 @@ import {
 
 const sourceNames = [
   'graphql-sustained.mjs',
+  'fixture-admission.mjs',
   'graphql-sustained-fixture.mjs',
   'graphql-sustained-workload.mjs',
   'graphql-sustained-worker.mjs',
@@ -316,6 +317,7 @@ export async function runGraphqlSustained(args) {
           openssl: process.versions.openssl,
           postgres: authority.fixture.postgresVersion,
           fastify: require('fastify/package.json').version,
+          '@fastify/rate-limit': require('@fastify/rate-limit/package.json').version,
           mercurius: require('mercurius/package.json').version,
           graphql: require('graphql/package.json').version,
           pg: require('pg/package.json').version,

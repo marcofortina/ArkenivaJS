@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import Fastify from 'fastify';
+import rateLimit from '@fastify/rate-limit';
+import { fixtureLimit, guardFixture } from './fixture-admission.mjs';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { capabilitiesPath } from './routing-workload.mjs';
 import { routingScaleCorpus } from './routing-scale-corpus.mjs';
@@ -33,6 +35,8 @@ export async function nativeRoutingScale(fixture, size) {
       cert: await readFile(fixture.certificateFile),
     },
   });
+  await server.register(rateLimit, fixtureLimit('routing'));
+  guardFixture(server);
   server.addHook('preValidation', async (incoming, reply) => {
     try {
       const bearer = incoming.headers.authorization;

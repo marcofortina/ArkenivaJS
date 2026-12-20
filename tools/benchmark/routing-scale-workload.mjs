@@ -14,6 +14,7 @@ import {
   routingRequest,
 } from './routing-workload.mjs';
 import { routingScaleCorpus, routingScalePrivateValues } from './routing-scale-corpus.mjs';
+import { fixtureAdmission } from './fixture-admission.mjs';
 import { nativeRoutingScale } from './routing-scale-native.mjs';
 import { assertRoutingPrivacy } from './routing-sustained-fixture.mjs';
 
@@ -68,6 +69,7 @@ export async function createRoutingScaleServer(fixture, mode, output, size) {
       }),
       ...(metered ? [meteringPlugin({ workspace: output, dependencies: ['telemetry'] })] : []),
       apiPlugin({ dependencies: ['security', ...(metered ? ['telemetry', 'metering'] : [])] }),
+      fixtureAdmission(COMPONENTS.api, 'routing'),
       tenantRoutingPlugin({
         registry: {
           loadSnapshot: async () => {
