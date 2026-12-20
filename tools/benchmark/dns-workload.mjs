@@ -79,6 +79,8 @@ export function dnsWorkload(service, fixture) {
   return Object.freeze({
     ...work,
     lookupOs: () => service.lookup('127.0.0.1', { family: 4, all: true }),
+    // Unlike the literal fast path, this name requires an OS lookup.
+    lookupHost: () => service.lookup('localhost', { family: 4, all: false }),
     reverse: () => service.reverse('198.51.100.' + (1 + (sequence++ % 200))),
     resolverNames: () => service.getResolvers(),
   });
@@ -123,9 +125,9 @@ export async function verifyDns(service, fixture) {
   const expected = dnsExpectedRecords();
   for (const type of dnsTypes)
     assert.deepEqual(await service.resolve({ hostname: fixture.hostname, type }), expected[type]);
-  assert.deepEqual(await service.lookup('127.0.0.1', { family: 4, all: true }), [
-    { address: '127.0.0.1', family: 4 },
-  ]);
+  const workload = dnsWorkload(service, fixture);
+  for (const operation of ['lookupOs', 'lookupHost'])
+    dnsResultValidator(operation)(await workload[operation]());
   assert.deepEqual(await service.reverse('192.0.2.25'), ['ptr.internal.test']);
   assert.deepEqual(service.getResolvers(), ['lab']);
   return { checkedRecordFamilies: dnsTypes.length, osLookupAndReverse: true, resolverNames: true };
@@ -135,6 +137,7 @@ export async function verifyDns(service, fixture) {
 export const dnsOperations = Object.freeze([
   ...dnsTypes.map((type) => 'resolve' + type),
   'lookupOs',
+  'lookupHost',
   'reverse',
   'resolverNames',
 ]);
@@ -145,7 +148,7 @@ export function dnsResultValidator(operation) {
   const type = dnsTypes.find((type) => 'resolve' + type === operation),
     expected = type
       ? dnsExpectedRecords()[type]
-      : operation === 'lookupOs'
+      : operation === 'lookupOs' || operation === 'lookupHost'
         ? [{ address: '127.0.0.1', family: 4 }]
         : operation === 'reverse'
           ? ['ptr.internal.test']

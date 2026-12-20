@@ -31,7 +31,14 @@ try {
       observeCoordinatorResources: true,
       sustainedOperations: dnsOperations,
       fixture,
-      privacyValues: [fixture.server, fixture.hostname, '192.0.2.', '198.51.100.', '127.0.0.1'],
+      privacyValues: [
+        fixture.server,
+        fixture.hostname,
+        '192.0.2.',
+        '198.51.100.',
+        '127.0.0.1',
+        'localhost',
+      ],
       privacyField: 'inputOccurrences',
       worker: new URL('./dns-worker.mjs', import.meta.url),
       inputs: {
@@ -47,10 +54,14 @@ try {
       limitations:
         'Local controlled DNS protocol smoke; fresh deterministic query names reduce cache effects. Not external DNS latency, DNSSEC, SSRF authorization, startup/shutdown overhead, release budget, five repetitions or soak evidence.',
       async verifyCompletion() {
-        const expected =
-          sustained && dnsTypes.some((type) => 'resolve' + type === sustained.operation)
-            ? 48 + 4 * sustained.rate * (sustained.warmupSeconds + sustained.steadySeconds)
-            : null;
+        // Each profile verifies every record family and one reverse lookup.
+        const preflight = 4 * (dnsTypes.length + 1);
+        let expected = null;
+        if (sustained && sustained.operation !== 'reverse') {
+          expected = preflight;
+          if (dnsTypes.some((type) => 'resolve' + type === sustained.operation))
+            expected += 4 * sustained.rate * (sustained.warmupSeconds + sustained.steadySeconds);
+        }
         const observation = {
           receivedDnsRequests: authority.requests,
           expectedDnsRequests: expected,
@@ -66,7 +77,10 @@ try {
           { mode: 0o600, flag: 'wx' },
         );
         assert.equal(observation.globalResolversUnchanged, true);
-        assert.ok(authority.requests >= 48, 'Verification must reach the actual DNS authority');
+        assert.ok(
+          authority.requests >= preflight,
+          'Verification must reach the actual DNS authority',
+        );
         if (expected !== null)
           assert.equal(
             authority.requests,

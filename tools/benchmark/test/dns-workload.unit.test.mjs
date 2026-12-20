@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createHook } from 'node:async_hooks';
 import dns from 'node:dns/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -28,6 +29,36 @@ test('DNS result checks reject absent records, altered shapes and undeclared ope
       assert.throws(() => check(invalid));
   }
   assert.throws(() => dnsResultValidator('unknown'));
+});
+
+test('Both clients use getaddrinfo for the local name and bypass it for the literal', async () => {
+  const authority = await startDnsFixture(),
+    fixture = { server: authority.server, hostname: 'internal.test' };
+  let requests = 0;
+  const hook = createHook({
+    init(_id, type) {
+      if (type === 'GETADDRINFOREQWRAP') requests++;
+    },
+  });
+  try {
+    for (const client of [nativeDns(fixture), createDnsService(dnsSettings(fixture))]) {
+      try {
+        const workload = dnsWorkload(client, fixture);
+        requests = 0;
+        hook.enable();
+        dnsResultValidator('lookupOs')(await workload.lookupOs());
+        assert.equal(requests, 0);
+        dnsResultValidator('lookupHost')(await workload.lookupHost());
+        assert.equal(requests, 1);
+      } finally {
+        hook.disable();
+        await client.close();
+      }
+    }
+    assert.equal(authority.requests, 0);
+  } finally {
+    await authority.close();
+  }
 });
 
 test('Native and public DNS execute all eleven actual record families, OS lookup and PTR without global resolver changes', async () => {
@@ -80,7 +111,10 @@ test(
         for (const row of report.records) {
           assert.equal(row.verification.checkedRecordFamilies, 11);
           assert.equal(row.verification.globalResolversUnchanged, true);
-          assert.equal(row.records.length, mode === '--smoke' ? 14 : 0);
+          assert.deepEqual(
+            row.records.map((record) => record.operation),
+            mode === '--smoke' ? dnsOperations : [],
+          );
           for (const operation of row.records) {
             assert.ok(operation.sampleCount >= 100);
             for (const value of Object.values(operation.latencyNanoseconds))

@@ -51,6 +51,8 @@ test('Malformed DNS window selections fail before output allocation', async () =
 
 for (const [operation, expectedPackets] of [
   ['resolveA', 108],
+  ['lookupOs', 48],
+  ['lookupHost', 48],
   ['resolverNames', 48],
 ])
   test(
@@ -84,7 +86,7 @@ for (const [operation, expectedPackets] of [
         const report = JSON.parse(await readFile(join(output, 'report.json'), 'utf8')),
           protocol = JSON.parse(await readFile(join(output, 'protocol-observation.json'), 'utf8'));
         assert.equal(protocol.receivedDnsRequests, expectedPackets);
-        assert.equal(protocol.expectedDnsRequests, operation === 'resolveA' ? 108 : null);
+        assert.equal(protocol.expectedDnsRequests, expectedPackets);
         assert.equal(protocol.forwardedRequests, 0);
         assert.equal(protocol.globalResolversUnchanged, true);
         assert.equal(protocol.validation, 'UNVERIFIED');
