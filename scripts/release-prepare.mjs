@@ -255,6 +255,9 @@ export async function verifyReleaseChecks({ repository, commit, request, environ
     assert.ok(jobs.length > 0, 'A required workflow has no jobs');
     assert.equal(new Set(jobs.map((job) => job.id)).size, jobs.length, 'Duplicate job evidence');
     for (const job of jobs) {
+      assert.ok(Number.isSafeInteger(job.id) && job.id > 0, 'Invalid job identity');
+      assert.equal(job.run_id, latest.id, 'Job run mismatch');
+      assert.equal(job.run_attempt, latest.run_attempt, 'Job attempt mismatch');
       assert.equal(job.head_sha, commit, 'Job commit mismatch');
       assert.equal(job.status, 'completed', 'A required job is pending');
       assert.equal(job.conclusion, 'success', 'A required job failed or was skipped');

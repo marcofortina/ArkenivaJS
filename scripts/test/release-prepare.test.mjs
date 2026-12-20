@@ -32,7 +32,8 @@ function apiFixture(mutate = () => undefined, jobCount = 2) {
         mutate(value, 'environment');
         return value;
       }
-      const page = Number(new URL('https://fixture.invalid' + path).searchParams.get('page'));
+      const url = new URL('https://fixture.invalid' + path);
+      const page = Number(url.searchParams.get('page'));
       const name = names.find((name) => path.includes('/workflows/' + name + '/'));
       if (name) {
         const row = {
@@ -50,8 +51,12 @@ function apiFixture(mutate = () => undefined, jobCount = 2) {
         mutate(value, 'runs', name);
         return value;
       }
+      const match = /\/runs\/(\d+)\/attempts\/(\d+)\/jobs$/.exec(url.pathname);
+      assert.ok(match);
       const jobs = Array.from({ length: jobCount }, (_, id) => ({
         id: id + 1,
+        run_id: Number(match[1]),
+        run_attempt: Number(match[2]),
         head_sha: commit,
         status: 'completed',
         conclusion: 'success',
@@ -142,6 +147,25 @@ test('Release checks refuse missing, pending, failed, skipped, foreign or incomp
     }),
     /Unavailable/,
   );
+});
+
+test('Every job must identify the exact run and attempt, including on later pages', async () => {
+  const rerun = (change) =>
+    apiFixture((value, type) => {
+      if (type === 'runs') value.workflow_runs[0].run_attempt = 2;
+      if (type === 'jobs' && value.jobs[0].id === 101) change(value.jobs[0]);
+    }, 101);
+  const evidence = await verify(rerun(() => undefined));
+  assert.ok(evidence.every(({ attempt, jobs }) => attempt === 2 && jobs === 101));
+  for (const id of [undefined, '101', 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])
+    await assert.rejects(verify(rerun((job) => (job.id = id))), /Invalid job identity/);
+  for (const run of [undefined, '1', 42])
+    await assert.rejects(verify(rerun((job) => (job.run_id = run))), /Job run mismatch/);
+  for (const attempt of [undefined, '2', 1, 3])
+    await assert.rejects(
+      verify(rerun((job) => (job.run_attempt = attempt))),
+      /Job attempt mismatch/,
+    );
 });
 
 test('A newer failed or pending attempt cannot reuse an older successful run', async () => {
