@@ -129,6 +129,22 @@ jobs:
           path: ${{ runner.temp }}/graphql-smoke-evidence/**/*.json
           retention-days: 14
           if-no-files-found: error
+      - name: Verify checked GraphQL depth refusals over HTTPS
+        id: graphql-depth
+        env:
+          ARKENIVA_GRAPHQL_BENCHMARK_DISPOSABLE: '1'
+          ARKENIVA_GRAPHQL_DEPTH_TEST_DIRECTORY: ${{ runner.temp }}/graphql-depth-evidence
+        run: |
+          umask 077
+          pnpm --filter @arkenivajs/benchmark-foundation test:integration:graphql-depth
+      - name: Retain completed or failed GraphQL depth observations
+        if: always() && (steps.graphql-depth.outcome == 'success' || steps.graphql-depth.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: graphql-depth-node-${{ matrix.node }}
+          path: ${{ runner.temp }}/graphql-depth-evidence/**/*.json
+          retention-days: 14
+          if-no-files-found: error
       - name: Verify tenant-derived routing samples and bounded capability discovery
         id: routing-comparison
         env:

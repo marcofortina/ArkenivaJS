@@ -34,6 +34,13 @@ separate coordinator, child resource/GC and supervised process-tree scopes.
 Source hashes include the scenario, shared factories and the compiled TLS fixture.
 `ARKENIVA_GRAPHQL_DEPTH_TEST_DIRECTORY` can retain the private integration receipts.
 
+The direct-main CI checks run the same package integration script on all three
+supported Node lines after the existing query/mutation comparison. The opt-in
+is step-local. The test owns its fresh external 0700 directory; do not pre-create
+that exact directory. Completed or failed JSON observations, including numeric
+raw samples and scenario hashes, are retained for 14 days. Missing artifacts are
+an error, and failed execution is never promoted by the upload step.
+
 This measures the depth component of complexity denial. Weighted aliases/lists,
 isolated parser CPU, complete native/framework policy equivalence, sustained
 capacity, statistical overhead, five full campaigns, an hour soak and release

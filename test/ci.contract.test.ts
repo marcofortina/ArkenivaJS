@@ -802,3 +802,42 @@ test('Shared GraphQL CI uses real production fixtures and retains both connectio
   assert.equal(retained.with['retention-days'], 14);
   assert.equal(retained.with['if-no-files-found'], 'error');
 });
+
+test('Depth denial CI keeps real HTTPS verification and bounded raw observations on every Node line', () => {
+  const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')),
+    job = workflow.jobs.checks,
+    step = job.steps.find((entry: { id?: string }) => entry.id === 'graphql-depth'),
+    scripts = JSON.parse(readFileSync('tools/benchmark/package.json', 'utf8')).scripts;
+  assert.deepEqual(job.strategy.matrix.node, ['22.23.4', '24.22.1', '26.12.1']);
+  assert.equal(step.env.ARKENIVA_GRAPHQL_BENCHMARK_DISPOSABLE, '1');
+  assert.equal(
+    step.env.ARKENIVA_GRAPHQL_DEPTH_TEST_DIRECTORY,
+    '${{ runner.temp }}/graphql-depth-evidence',
+  );
+  assert.ok(step.run.includes('umask 077'));
+  assert.ok(
+    step.run.includes(
+      'pnpm --filter @arkenivajs/benchmark-foundation test:integration:graphql-depth',
+    ),
+  );
+  assert.equal(step['continue-on-error'], undefined);
+  assert.ok(scripts['test:integration:graphql-depth'].includes('test/graphql-depth.unit.test.mjs'));
+  assert.ok(
+    scripts['test:integration:graphql-depth'].includes('test/graphql-depth.integration.test.mjs'),
+  );
+  assert.ok(
+    job.steps.findIndex((entry: { id?: string }) => entry.id === 'graphql-comparison') <
+      job.steps.indexOf(step),
+  );
+  const retained = job.steps.find((entry: { with?: { name?: string } }) =>
+    entry.with?.name?.startsWith('graphql-depth-node-'),
+  );
+  assert.equal(
+    retained.if,
+    "always() && (steps.graphql-depth.outcome == 'success' || steps.graphql-depth.outcome == 'failure')",
+  );
+  assert.equal(retained.uses, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9');
+  assert.equal(retained.with.path, '${{ runner.temp }}/graphql-depth-evidence/**/*.json');
+  assert.equal(retained.with['retention-days'], 14);
+  assert.equal(retained.with['if-no-files-found'], 'error');
+});
