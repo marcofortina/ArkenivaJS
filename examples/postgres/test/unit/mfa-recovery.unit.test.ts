@@ -8,7 +8,7 @@ import { inspect } from 'node:util';
 import { KitError } from '@arkenivajs/core';
 import { createDisposableRecoveryHmacProvider } from '../../dist/mfa-recovery-hmac.js';
 
-test('The MAC reference rejects unsafe construction, invalid secret lengths and interrupted providers', async () => {
+test('The MAC reference rejects unsafe construction, invalid secret lengths and interrupted providers', async (t) => {
   const original = process.env.ARKENIVA_POSTGRES_DISPOSABLE;
   const input = {
     issuer: 'issuer',
@@ -42,9 +42,13 @@ test('The MAC reference rejects unsafe construction, invalid secret lengths and 
       );
       await assert.rejects(provider.createVerifier(input), code('EK_MFA_STORAGE'));
     }
-    let calls = 0;
+    let calls = 0,
+      now = performance.now();
+    t.mock.method(performance, 'now', () => now);
     const provider = createDisposableRecoveryHmacProvider(snapshot, async () => {
       calls++;
+      // Expire the pending lookup only once the provider has received the request.
+      now += 5;
       return new Promise<Uint8Array>(() => {});
     });
     await assert.rejects(
@@ -53,6 +57,11 @@ test('The MAC reference rejects unsafe construction, invalid secret lengths and 
       }),
       code('EK_ABORTED'),
     );
+    assert.equal(calls, 0);
+    // Expiry before the admission microtask must prevent any key lookup.
+    const queued = provider.createVerifier(input, { timeoutMs: 5 });
+    now += 5;
+    await assert.rejects(queued, code('EK_TIMEOUT'));
     assert.equal(calls, 0);
     await assert.rejects(provider.createVerifier(input, { timeoutMs: 5 }), code('EK_TIMEOUT'));
     assert.equal(calls, 1);
