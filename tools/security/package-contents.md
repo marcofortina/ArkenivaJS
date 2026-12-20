@@ -32,6 +32,10 @@ Git operations that modify history are performed.
 The verifier checks the reviewed file allowlist, required README/changelog/legal
 notices, exact root LICENSE bytes, lockstep package versions, ESM/type export
 targets, private package state and resolved workspace dependency references.
+Each ESM package must expose its root explicitly. Additional entry points
+must use explicit public subpaths. For each entry, the verifier checks that
+the JavaScript implementation and its matching TypeScript declaration are
+both in the archive, even when the source and packed manifests agree.
 Packed file bytes must match the fresh build and maintained documentation.
 Compiled files without a corresponding owned TypeScript source fail, catching
 stale output left after source removal. Duplicate entries, links, traversal,

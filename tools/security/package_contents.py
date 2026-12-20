@@ -84,6 +84,31 @@ def bundled_ide_files(location, manifest):
     return paths
 
 
+def check_exports(metadata, contents):
+    """Check the public entry points even when both manifests share the same mistake."""
+    exports = metadata.get("exports")
+    if metadata.get("type") != "module" or not isinstance(exports, dict) or "." not in exports:
+        raise ValueError("Package exports require an explicit ESM root")
+    for subpath, conditions in exports.items():
+        if subpath != "." and (not subpath.startswith("./")
+                or any(part.lower() in {"", ".", "..", "node_modules"} for part in subpath[2:].split("/"))
+                or any(char in subpath for char in "*\\%?#")):
+            raise ValueError("Package exports require explicit public subpaths")
+        if not isinstance(conditions, dict) or set(conditions) != {"types", "import"}:
+            raise ValueError("Package exports require a reviewed ESM and declaration pair")
+        for condition, suffix in (("import", ".js"), ("types", ".d.ts")):
+            target = conditions[condition]
+            if (not isinstance(target, str) or not target.startswith("./dist/")
+                    or not target.endswith(suffix) or any(char in target for char in "*\\%?#")
+                    or ".." in PurePosixPath(target).parts):
+                raise ValueError("Package export has an invalid compiled target")
+            if "package/" + target[2:] not in contents:
+                raise ValueError("Package export points to an absent compiled artifact")
+        # The workspace compiler emits each declaration next to its ESM implementation.
+        if conditions["import"].removesuffix(".js") != conditions["types"].removesuffix(".d.ts"):
+            raise ValueError("Package export pairs different compiled modules")
+
+
 def inspect_archive(archive, location, manifest, workspace_versions, license_bytes):
     """Reject unexpected paths, altered content and unresolved dependency references."""
     if archive.stat().st_size > MAX_ARCHIVE_BYTES:
@@ -160,14 +185,7 @@ def inspect_archive(archive, location, manifest, workspace_versions, license_byt
                 raise ValueError("Package archive contains a local dependency reference")
         if set(metadata.get(scope, {})) != set(manifest.get(scope, {})):
             raise ValueError("Packed dependency inventory differs from the source manifest")
-    for conditions in metadata["exports"].values():
-        if not isinstance(conditions, dict) or set(conditions) != {"types", "import"}:
-            raise ValueError("Package exports require a reviewed ESM and declaration pair")
-        for target in conditions.values():
-            if not isinstance(target, str) or not target.startswith("./dist/") or ".." in PurePosixPath(target).parts:
-                raise ValueError("Package export points outside the compiled public surface")
-            if "package/" + target[2:] not in contents:
-                raise ValueError("Package export points to an absent compiled artifact")
+    check_exports(metadata, contents)
     return {"name": manifest["name"], "version": manifest["version"],
             "archive": archive.name, "sha256": sha256(archive.read_bytes()),
             "expandedBytes": total, "files": contents, "private": True}

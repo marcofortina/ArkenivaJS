@@ -62,6 +62,48 @@ class PackageContentsTests(unittest.TestCase):
         self.assertEqual(set(result["files"]), set(self.entries))
         self.assertEqual(len(result["sha256"]), 64)
 
+    def test_matching_manifests_still_require_an_explicit_esm_root(self):
+        pair = self.metadata["exports"]["."]
+        for kind, exports in [
+                ("commonjs", {".": pair}), ("module", None), ("module", {}),
+                ("module", {"./support": pair}), ("module", {".": pair, "./*": pair}),
+                ("module", {".": pair, "internal": pair}),
+                ("module", {".": pair, "./%2e%2e/private": pair}),
+                ("module", {".": pair, "./../private": pair}),
+                ("module", {".": pair, "./internal//file": pair}),
+                ("module", {".": pair, "./node_modules/other": pair})]:
+            with self.subTest(kind=kind, exports=exports):
+                for manifest in (self.metadata, self.manifest):
+                    manifest.update(type=kind, exports=exports)
+                self.update_metadata()
+                with self.assertRaisesRegex(ValueError, "export"):
+                    self.inspect()
+
+    def test_export_conditions_must_resolve_to_the_same_compiled_entry(self):
+        # Both modules exist. Checking archive membership alone cannot detect crossed pairs.
+        (self.location / "src/support.ts").write_text("export const ready = true;\n")
+        for suffix, payload in [("js", b"export const ready = true;\n"),
+                                ("d.ts", b"export declare const ready = true;\n")]:
+            path = "dist/support." + suffix
+            (self.location / path).write_bytes(payload)
+            self.entries["package/" + path] = payload
+        exports = self.metadata["exports"]
+        pair = {"types": "./dist/support.d.ts", "import": "./dist/support.js"}
+        exports["./support"] = pair
+        self.update_metadata()
+        self.assertEqual(set(self.inspect()["files"]), set(self.entries))
+        for conditions in [
+                {"types": pair["import"], "import": pair["types"]},
+                {**pair, "types": pair["import"]}, {**pair, "import": pair["types"]},
+                {**pair, "import": "./dist/../private.js"},
+                {**pair, "types": "./dist/index.d.ts"}, {**pair, "import": 0},
+                {"import": pair["import"]}, {**pair, "require": pair["import"]}]:
+            with self.subTest(conditions=conditions):
+                exports["./support"] = conditions
+                self.update_metadata()
+                with self.assertRaisesRegex(ValueError, "export"):
+                    self.inspect()
+
     def test_traversal_duplicates_links_and_private_paths_are_rejected_without_extraction(self):
         for name in ["package/../escaped", "/absolute", "package/.env", "package/test/key.pem",
                      "package/dist/index.js", "package/dist/../../escaped", "package\\dist\\key"]:
