@@ -265,7 +265,24 @@ The report records the commit, exact runtime, tool versions, CPU model, affinity
 
 These short component reports use `FUNCTIONAL_PROBE`, `timed:true`, `measured:false` and `releaseGate:false`. The timing data do not declare a completed controlled measurement campaign. Shared-host timing, brief warmup and one repetition cannot prove a regression budget. A release comparison requires equivalent HTTP, authentication and database workloads in baseline, framework, standard telemetry and detailed modes, a dedicated runner, at least 60 seconds of warmup, 180 seconds of steady load and five independent repetitions, with confidence analysis and retained raw evidence. Those workloads require their respective implemented modules. Do not infer request or tenant CPU/RAM from whole-process counters.
 
-`pnpm --silent --filter @arkenivajs/benchmark-foundation metering` exercises trusted meter scopes with export disabled and with real private JSONL export. It uses the same 100 warmup/1,000 measured iteration policy and reports observed scope/enqueue latency, whole-process CPU/RSS, queue/drop/failure counts and actual file readback. File dispatch overlaps the measured asynchronous work; the final flush/readback verifies delivery without pretending enqueue latency is durable acknowledgment latency. The operation counter records one actual benchmark callback invocation; it does not represent a database query. Temporary files are removed. Keep the JSON report outside the checkout; this is a local component observation with `releaseGate:false`.
+`pnpm --silent --filter @arkenivajs/benchmark-foundation metering` exercises
+trusted meter scopes with export disabled and with private JSONL export.
+Each mode uses 100 warmup iterations and 1,000 samples. Scope latency includes
+setup, one counted callback and completion. The report retains whole-process
+CPU and RSS, queue depth, drops, failures and file readback counts. File
+dispatch can overlap the asynchronous work. The final flush and readback
+verify delivery separately. Each callback represents one benchmark operation.
+Temporary files are removed. Keep the report outside the checkout.
+This local observation has `releaseGate:false`.
+
+The separate `endProbe` uses a fresh JSONL exporter and a queue of 1,000
+events. It times only synchronous `session.end('ok')` calls in one burst of
+2,000 operations without warmup. The first 1,000 fill the queue before
+dispatch. The next 1,000 must return a capacity refusal. Each group retains
+raw milliseconds and p50, p95 and p99. The groups run in a fixed order and
+cannot establish relative performance under steady load. The probe checks
+queue depth and drops before flushing, then matches every accepted receipt
+to one exported record. Event IDs stay out of the report.
 
 `pnpm --silent --filter @arkenivajs/benchmark-foundation sql` measures the named
 binding compiler in four dialects with representative quoted tokens, comments and

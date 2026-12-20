@@ -42,6 +42,44 @@ for (const [controller, scenario, recordCount] of [
         assert.match(report.gitSha, /^[0-9a-f]{40}$/);
         assert.equal(typeof report.workingTreeDirty, 'boolean');
         assert.equal(report.records.length, recordCount);
+        if (controller === 'metering') {
+          const probe = report.endProbe;
+          assert.equal(probe.queueCapacity, 1000);
+          assert.equal(probe.offered, 2000);
+          assert.equal(probe.readBack, 1000);
+          assert.deepEqual(probe.beforeFlush, {
+            enqueued: 1000,
+            exported: 0,
+            dropped: 1000,
+            failedExports: 0,
+            queueDepth: 1000,
+          });
+          assert.deepEqual(probe.afterFlush, {
+            ...probe.beforeFlush,
+            exported: 1000,
+            queueDepth: 0,
+          });
+          for (const result of [probe.accepted, probe.capacity]) {
+            assert.equal(result.sampleCount, 1000);
+            assert.equal(result.rawLatency.unit, 'milliseconds');
+            const samples = result.rawLatency.values.toSorted((a, b) => a - b);
+            assert.equal(samples.length, result.sampleCount);
+            assert.ok(samples.every((value) => Number.isFinite(value) && value >= 0));
+            for (const percentile of [50, 95, 99]) {
+              const index = (samples.length - 1) * (percentile / 100);
+              const lower = samples[Math.floor(index)];
+              const upper = samples[Math.ceil(index)];
+              assert.equal(
+                result.latencyMs['p' + percentile],
+                lower + (upper - lower) * (index % 1),
+              );
+            }
+          }
+          assert.doesNotMatch(
+            stdout,
+            /eventId|tenantId|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i,
+          );
+        }
         for (const record of report.records) {
           assert.equal(record.classification, 'FUNCTIONAL_PROBE');
           assert.equal(record.measured, false);
