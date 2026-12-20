@@ -59,18 +59,28 @@ test('The documented CLI serves curl output and terminates on SIGTERM', async ()
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const exit = once(child, 'exit');
-  let output = '',
-    errors = '';
-  child.stdout.on('data', (data) => {
-    output += String(data);
+  // The startup marker can span several pipe reads on a busy runner.
+  const ready = new Promise<void>((resolve) => {
+    let output = '';
+    child.stdout.on('data', (data) => {
+      output += String(data);
+      if (output.includes('HTTP example ready')) resolve();
+    });
   });
+  let errors = '';
   child.stderr.on('data', (data) => {
     errors += String(data);
   });
   try {
-    for (let count = 0; count < 100 && !output.includes('HTTP example ready'); count++)
-      await delay(20);
-    assert.ok(output.includes('HTTP example ready'), errors);
+    await Promise.race([
+      ready,
+      exit.then(() => {
+        throw new Error('CLI exited before readiness: ' + errors);
+      }),
+      delay(15000, undefined, { ref: false }).then(() => {
+        throw new Error('CLI startup did not complete: ' + errors);
+      }),
+    ]);
     const body = execFileSync(
       'curl',
       ['--fail', '--silent', '--show-error', `http://127.0.0.1:${port}/proxy/Ada`],
@@ -86,6 +96,9 @@ test('The documented CLI serves curl output and terminates on SIGTERM', async ()
     ]);
     assert.equal(status, 0);
   } finally {
-    if (child.exitCode === null) child.kill('SIGKILL');
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGKILL');
+      await exit;
+    }
   }
 });
