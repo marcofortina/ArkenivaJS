@@ -4,9 +4,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { captureFile } from '../../../scripts/file-capture.mjs';
 import {
   credentialIdentifier,
   credentialGuard,
@@ -16,6 +17,14 @@ import {
 import { rememberSensitiveValues } from '../mfa-privacy.mjs';
 
 const fingerprint = credentialIdentifier(randomBytes(32));
+
+/** Bind the mode, identity and contents of each observation to a single open file. */
+async function captureObservation(path) {
+  const { bytes, info } = await captureFile(path, 65_536, 'Invalid observation file');
+  assert.equal(info.mode & 0o777n, 0o600n);
+  assert.equal(info.nlink, 1n);
+  return { bytes, dev: info.dev, ino: info.ino };
+}
 
 const observation = (mode, overrides = {}) => ({
   mode,
@@ -88,19 +97,34 @@ test('Credential observation files are private, exclusive and isolated by the cl
   await withDirectory(async (directory) => {
     await writeApiKeyObservation(directory, observation('FRAMEWORK'), [], fingerprint);
     const path = join(directory, 'framework-observations.json'),
-      original = await readFile(path);
-    assert.equal((await stat(path)).mode & 0o777, 0o600);
+      original = await captureObservation(path);
     await assert.rejects(
       writeApiKeyObservation(directory, observation('FRAMEWORK'), [], fingerprint),
       {
         code: 'EEXIST',
       },
     );
-    assert.deepEqual(await readFile(path), original);
+    assert.deepEqual(await captureObservation(path), original);
     await assert.rejects(
       writeApiKeyObservation(directory, observation('../outside'), [], fingerprint),
     );
     assert.deepEqual(await readdir(directory), ['framework-observations.json']);
+  });
+});
+
+test('A profile symlink cannot redirect a write or impersonate a private observation', async () => {
+  await withDirectory(async (directory) => {
+    const target = join(directory, 'baseline-observations.json');
+    const alias = join(directory, 'framework-observations.json');
+    await writeApiKeyObservation(directory, observation('BASELINE'), [], fingerprint);
+    const original = await captureObservation(target);
+    await symlink(target, alias);
+    await assert.rejects(
+      writeApiKeyObservation(directory, observation('FRAMEWORK'), [], fingerprint),
+      { code: 'EEXIST' },
+    );
+    await assert.rejects(captureObservation(alias), /Invalid observation file/);
+    assert.deepEqual(await captureObservation(target), original);
   });
 });
 
