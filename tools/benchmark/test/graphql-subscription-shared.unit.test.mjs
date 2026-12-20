@@ -9,12 +9,17 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import net from 'node:net';
 import { syncBuiltinESMExports } from 'node:module';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { selectSharedProductionPort } from '../graphql-subscription-shared-server.mjs';
+import { SharedCounterProvider } from '../../../examples/graphql/dist/shared-counter.js';
 import {
   sharedFixtureConfiguration,
   sharedMetadata,
   sharedPrivateValues,
   sharedPrivacyScanner,
+  sharedLoadPlan,
 } from '../graphql-subscription-shared-policy.mjs';
 import {
   captureSharedArtifacts,
@@ -43,6 +48,73 @@ function configuration() {
     ARKENIVA_GRAPHQL_SHARED_CLOSED_NATS_URL: closed.href,
   };
 }
+
+test('Shared load plans preserve four peers and bound the explicit 100-peer corpus', () => {
+  const legacy = sharedLoadPlan(),
+    scale = sharedLoadPlan(100);
+  assert.equal(legacy.connections, 4);
+  assert.equal(legacy.connectionsPerPod, 2);
+  assert.equal(legacy.sourceCapacityPerPod, 4);
+  assert.equal(legacy.expectedDeliveriesPerProfile, 11);
+  assert.equal(legacy.maximumRawBytes, 65536);
+  assert.equal(scale.applicationPods, 4);
+  assert.equal(scale.connectionsPerPod, 25);
+  assert.equal(scale.sourceCapacityPerPod, 25);
+  assert.equal(scale.expectedDeliveriesPerProfile, 288);
+  assert.equal(scale.expectedCrossProcessDeliveriesPerProfile, 212);
+  assert.equal(scale.sourceQueueCapacity, 4);
+  assert.equal(scale.idleMilliseconds, 1200);
+  assert.equal(Object.isFrozen(scale), true);
+  for (const value of ['100', 0, 1, 50, 101, Infinity, NaN, {}, null])
+    assert.throws(() => sharedLoadPlan(value));
+});
+
+test('The example adapter rejects arbitrary capacity while preserving its four-source default', async () => {
+  const namespace = 'a'.repeat(24);
+  for (const count of [undefined, 1, 4, 25, 32]) {
+    const provider = new SharedCounterProvider(namespace, count);
+    assert.equal(provider.stats().active, 0);
+    await provider.port.close();
+  }
+  for (const count of ['25', 0, -1, 1.5, 33, 50, 100, Infinity, NaN, null])
+    assert.throws(() => new SharedCounterProvider(namespace, count), {
+      code: 'EK_GQL_SUBSCRIPTION',
+    });
+});
+
+test('Unreviewed shared connection flags fail before any output or fixture allocation', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-shared-plan-'));
+  try {
+    for (const suffix of [
+      ['--connections', '0100'],
+      ['--connections', '50'],
+      ['--connections', '101'],
+      ['--connections', '-1'],
+      ['--connections'],
+      ['--unknown', '100'],
+    ])
+      await assert.rejects(
+        promisify(execFile)(
+          process.execPath,
+          [
+            fileURLToPath(new URL('../graphql-subscription-shared.mjs', import.meta.url)),
+            '--verify',
+            '--output',
+            join(directory, 'forbidden'),
+            ...suffix,
+          ],
+          {
+            timeout: 5000,
+            maxBuffer: 65536,
+            env: { ...process.env, ARKENIVA_GRAPHQL_DISPOSABLE_NETWORK: '0' },
+          },
+        ),
+      );
+    assert.deepEqual(await readdir(directory), []);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test('Shared production fixture requires explicit mTLS/disposable inputs and an otherwise identical closed endpoint', () => {
   const environment = configuration();

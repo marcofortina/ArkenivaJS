@@ -21,6 +21,7 @@ import { captureSubscriptionUsage, subscriptionFailure } from './graphql-subscri
 import { observeSessionsParent } from './sessions-workload.mjs';
 import {
   sharedProfiles,
+  sharedLoadPlan,
   sharedOrigin,
   sharedPrivateValues,
   sharedPrivacyScanner,
@@ -52,9 +53,10 @@ export async function selectSharedProductionPort(host) {
 export async function createSharedSubscriptionServer(input) {
   const { fixture, mode, directory, endpoint, brokerUrl } = input;
   assert.ok(sharedProfiles.includes(mode));
+  const plan = sharedLoadPlan(input.connections);
   const baseline = mode === 'BASELINE',
     enabled = ['STANDARD', 'DETAILED'].includes(mode),
-    source = new SharedCounterProvider(fixture.namespace),
+    source = new SharedCounterProvider(fixture.namespace, plan.sourceCapacityPerPod),
     sockets = new Set(),
     tlsProtocols = {},
     privateValues = [...sharedPrivateValues(fixture), brokerUrl],
@@ -250,7 +252,7 @@ export async function createSharedSubscriptionServer(input) {
                 subscriptions: {
                   enabled: true,
                   pubsub: { ...source.port, distribution: 'shared', securityLevel: 'production' },
-                  maxConnections: 4,
+                  maxConnections: plan.sourceCapacityPerPod,
                   maxOperationsPerConnection: 1,
                   maxQueuedEventsPerConnection: 4,
                   revalidateIntervalMs: 1000,
@@ -298,7 +300,8 @@ export async function createSharedSubscriptionServer(input) {
         context: (incoming) => incoming.sharedContext,
         subscription: {
           queueHighWaterMark: 4,
-          verifyClient: ({ req }) => req.headers.origin === sharedOrigin && sockets.size <= 4,
+          verifyClient: ({ req }) =>
+            req.headers.origin === sharedOrigin && sockets.size <= plan.sourceCapacityPerPod,
           onConnect: (data) => verify(data.payload?.authorization),
         },
       });

@@ -8,6 +8,22 @@ import { TextDecoder } from 'node:util';
 export const sharedProfiles = Object.freeze(['BASELINE', 'FRAMEWORK', 'STANDARD', 'DETAILED']);
 export const sharedOrigin = 'https://owned-shared-subscription.example.test';
 
+/** Preserve the four-connection default; the only additional reviewed corpus has 100 peers. */
+export function sharedLoadPlan(connections = 4) {
+  assert.ok([4, 100].includes(connections), 'Select the reviewed four- or 100-connection corpus');
+  return Object.freeze({
+    connections,
+    applicationPods: connections === 4 ? 2 : 4,
+    connectionsPerPod: connections === 4 ? 2 : 25,
+    sourceCapacityPerPod: connections === 4 ? 4 : 25,
+    sourceQueueCapacity: 4,
+    expectedDeliveriesPerProfile: connections === 4 ? 11 : 288,
+    expectedCrossProcessDeliveriesPerProfile: connections === 4 ? 5 : 212,
+    maximumRawBytes: connections === 4 ? 65536 : 262144,
+    idleMilliseconds: connections === 4 ? 40 : 1200,
+  });
+}
+
 /** Only an operator-provided disposable production fixture can activate this integration. */
 export function sharedFixtureConfiguration(environment) {
   assert.equal(environment.ARKENIVA_GRAPHQL_DISPOSABLE_NETWORK, '1');

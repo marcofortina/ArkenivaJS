@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { natsNetworkProxy } from '../../packages/messaging/dist-test/fixtures/network-proxy.js';
 import { fork } from 'node:child_process';
+import { performance } from 'node:perf_hooks';
 import { mkdir, open, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -13,7 +14,11 @@ import {
   subscriptionDeadline,
 } from './graphql-subscription-workload.mjs';
 import { subscriptionFailure } from './graphql-subscription-evidence.mjs';
-import { sharedMetadata, sharedOrigin } from './graphql-subscription-shared-policy.mjs';
+import {
+  sharedMetadata,
+  sharedOrigin,
+  sharedLoadPlan,
+} from './graphql-subscription-shared-policy.mjs';
 
 function pod() {
   const child = fork(new URL('./graphql-subscription-shared-pod.mjs', import.meta.url), [], {
@@ -114,6 +119,7 @@ async function refuseUntrustedWss(origin) {
 /** Finite cross-process observations are retained before any subsequent profile/cleanup failure. */
 export async function runSharedSubscriptionScenario(input) {
   const { directory, fixture, metadata } = input,
+    plan = sharedLoadPlan(input.connections),
     pods = [],
     clients = [],
     stopped = [],
@@ -127,6 +133,7 @@ export async function runSharedSubscriptionScenario(input) {
     proxy,
     publicationAttempts = 0,
     uncertainPublicationAttempts = 0,
+    idleObservation,
     queue = Promise.resolve();
   const save = (name, value) =>
     writeFile(
@@ -136,10 +143,10 @@ export async function runSharedSubscriptionScenario(input) {
     );
   const journal = (value) =>
     (queue = queue.then(async () => {
-      assert.ok(receipts.length < 64);
+      assert.ok(receipts.length < plan.expectedDeliveriesPerProfile);
       const line = Buffer.from(JSON.stringify(value) + '\n');
       rawBytes += line.length;
-      assert.ok(rawBytes <= 65536);
+      assert.ok(rawBytes <= plan.maximumRawBytes);
       await raw.writeFile(line);
       await raw.sync();
       receipts.push(value);
@@ -155,6 +162,7 @@ export async function runSharedSubscriptionScenario(input) {
       directory: workspace,
       endpoint: input.endpoint,
       brokerUrl,
+      connections: plan.connections,
     });
     assert.equal(ready.pid, handle.child.pid);
     assert.equal(ready.environment, 'production');
@@ -199,7 +207,7 @@ export async function runSharedSubscriptionScenario(input) {
   const connect = async (handle, actor) => {
     const client = await createSubscriptionClient(handle, fixture, actor, { origin: sharedOrigin });
     clients.push(client);
-    clientOwners.set(client, { slot: handle.slot, pid: handle.child.pid });
+    clientOwners.set(client, { slot: handle.slot, pid: handle.child.pid, actor });
     client.start();
     return client;
   };
@@ -214,6 +222,11 @@ export async function runSharedSubscriptionScenario(input) {
     }
     throw new Error('Owned broker sources did not become ready');
   };
+  const expand = async (handle, groups, actorOffset = handle.slot % 2) => {
+    for (let index = 2; index < plan.connectionsPerPod; index++)
+      groups[(index + actorOffset) % 2].push(await connect(handle, (index + actorOffset) % 2));
+    await ready(handle, plan.connectionsPerPod);
+  };
   const deliver = async (publisher, actor, value, recipients) => {
     const pending = recipients.map(async (client, index) => {
       const elapsedMs = await client.expect(value);
@@ -225,6 +238,7 @@ export async function runSharedSubscriptionScenario(input) {
         receiverIndex: index,
         receiverSlot: clientOwners.get(client).slot,
         receiverPid: clientOwners.get(client).pid,
+        receiverActor: clientOwners.get(client).actor,
         elapsedMs,
       });
     });
@@ -311,29 +325,87 @@ export async function runSharedSubscriptionScenario(input) {
     }
     await refuseUntrustedWss(publisher.origin);
     await ready(publisher, 2);
-    await deliver(publisher, 0, 1, [localA, remoteA]);
-    assert.equal(localB.stats().received + remoteB.stats().received, 0);
-    await deliver(publisher, 1, 2, [localB, remoteB]);
-    await deliver(receiver, 0, 3, [localA, remoteA]);
+    const local = [[localA], [localB]],
+      remote = [[remoteA], [remoteB]];
+    await expand(publisher, local);
+    await expand(receiver, remote);
+    let cohorts = [
+      { handle: publisher, groups: local },
+      { handle: receiver, groups: remote },
+    ];
+    for (let slot = 2; slot < plan.applicationPods; slot++) {
+      const handle = await start(slot, fixture.brokerUrl),
+        groups = [[await connect(handle, 0)], [await connect(handle, 1)]];
+      await expand(handle, groups);
+      cohorts.push({ handle, groups });
+    }
+    const audience = (actor) => cohorts.flatMap((cohort) => cohort.groups[actor]);
+    const idleStarted = performance.now();
+    while (performance.now() - idleStarted < plan.idleMilliseconds)
+      await delay(
+        Math.max(1, Math.ceil(plan.idleMilliseconds - (performance.now() - idleStarted))),
+      );
+    const idleElapsedMs = performance.now() - idleStarted;
+    assert.ok(idleElapsedMs >= plan.idleMilliseconds);
+    const idlePods = [];
+    for (const { handle } of cohorts) {
+      const current = await handle.command('snapshot');
+      assert.equal(current.source.active, plan.connectionsPerPod);
+      assert.equal(current.physicalConnections, plan.connectionsPerPod);
+      assert.equal(current.bus.subscriptions, plan.connectionsPerPod);
+      idlePods.push({
+        slot: handle.slot,
+        source: current.source,
+        physicalConnections: current.physicalConnections,
+        brokerSubscriptions: current.bus.subscriptions,
+      });
+    }
+    assert.ok(
+      clients.every((client) => client.stats().received === 0 && client.stats().errors === 0),
+    );
+    idleObservation = {
+      elapsedMs: idleElapsedMs,
+      minimumMilliseconds: plan.idleMilliseconds,
+      physicalConnections: idlePods.reduce((sum, pod) => sum + pod.physicalConnections, 0),
+      pods: idlePods,
+      received: 0,
+      errors: 0,
+    };
+    assert.equal(idleObservation.physicalConnections, plan.connections);
+    assert.equal(audience(0).length, plan.connections / 2);
+    assert.equal(audience(1).length, plan.connections / 2);
+    await save('idle-observations.json', { status: 'UNVERIFIED', idleObservation });
+    await deliver(publisher, 0, 1, audience(0));
+    assert.equal(
+      audience(1).reduce((sum, client) => sum + client.stats().received, 0),
+      0,
+    );
+    await deliver(publisher, 1, 2, audience(1));
+    await deliver(receiver, 0, 3, audience(0));
     stage = 'receiver-restart';
-    await remoteA.close();
-    await remoteB.close();
+    for (const client of remote.flat()) await client.close();
     await ready(receiver, 0);
     const before = await receiver.command('instrumentation');
     await save('pod-1-instrumentation.json', { status: 'UNVERIFIED', instrumentation: before });
     await retired(receiver);
-    await deliver(publisher, 0, 4, [localA]);
-    const restarted = await start(2, fixture.brokerUrl),
+    cohorts = cohorts.filter((cohort) => cohort.handle !== receiver);
+    await deliver(publisher, 0, 4, audience(0));
+    const restarted = await start(plan.applicationPods, fixture.brokerUrl),
       newA = await connect(restarted, 0),
       newB = await connect(restarted, 1);
     await ready(restarted, 2);
+    const replacement = [[newA], [newB]];
+    await expand(restarted, replacement, 1);
+    cohorts.push({ handle: restarted, groups: replacement });
     await delay(40);
     assert.equal(
-      newA.stats().received + newB.stats().received + newA.stats().errors + newB.stats().errors,
+      replacement
+        .flat()
+        .reduce((sum, client) => sum + client.stats().received + client.stats().errors, 0),
       0,
     );
-    await deliver(publisher, 0, 5, [localA, newA]);
-    await deliver(restarted, 1, 6, [localB, newB]);
+    await deliver(publisher, 0, 5, audience(0));
+    await deliver(restarted, 1, 6, audience(1));
     stage = 'closed-broker';
     await save('closed-broker.json', {
       status: 'UNVERIFIED',
@@ -343,7 +415,8 @@ export async function runSharedSubscriptionScenario(input) {
     for (const client of clients) await client.close();
     await ready(publisher, 0);
     await ready(restarted, 0);
-    for (const handle of [publisher, restarted]) {
+    for (const { handle } of cohorts) {
+      await ready(handle, 0);
       const instrumentation = await handle.command('instrumentation');
       await save('pod-' + handle.slot + '-instrumentation.json', {
         status: 'UNVERIFIED',
@@ -356,7 +429,13 @@ export async function runSharedSubscriptionScenario(input) {
         (client) => client.stats().errors === 0 && client.stats().physicalConnections === 0,
       ),
     );
-    assert.equal(new Set(pods.map((handle) => handle.child.pid)).size, 3);
+    assert.equal(new Set(pods.map((handle) => handle.child.pid)).size, plan.applicationPods + 1);
+    assert.equal(receipts.length, plan.expectedDeliveriesPerProfile);
+    assert.equal(
+      receipts.filter((row) => row.publisherPid !== row.receiverPid).length,
+      plan.expectedCrossProcessDeliveriesPerProfile,
+    );
+    assert.ok(receipts.every((row) => row.actorSlot === row.receiverActor));
     stage = 'complete';
   } catch (error) {
     failure = subscriptionFailure(stage, error);
@@ -403,7 +482,7 @@ export async function runSharedSubscriptionScenario(input) {
     stage,
     failure: failure ?? null,
     cleanupErrors,
-    timed: receipts.length > 0,
+    timed: receipts.length > 0 || idleObservation !== undefined,
     sampleCount: receipts.length,
     raw: { file: 'delivery.jsonl', rows: receipts.length, bytes: rawBytes },
     pods: stopped,
@@ -413,6 +492,7 @@ export async function runSharedSubscriptionScenario(input) {
     publicationAttempts,
     uncertainPublicationAttempts,
     automaticBusinessRetries: 0,
+    idleObservation: idleObservation ?? null,
   });
   await save('observations.json', result);
   return result;

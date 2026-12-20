@@ -37,15 +37,19 @@ export class SharedCounterProvider {
   private retired = 0;
   private openingFailed = false;
 
-  constructor(private readonly namespace: string) {
+  constructor(
+    private readonly namespace: string,
+    private readonly maxSources = 4,
+  ) {
     if (typeof namespace !== 'string' || !/^[0-9a-f]{24}(?![\s\S])/.test(namespace))
       throw failure();
+    if (!Number.isSafeInteger(maxSources) || maxSources < 1 || maxSources > 32) throw failure();
     this.port = {
       distribution: 'shared',
       subscribe: (topic, tenant, options = {}) => {
         const subject = this.subject(topic, tenant),
           bus = this.bus!;
-        if (this.sources.size >= 4) throw failure();
+        if (this.sources.size >= this.maxSources) throw failure();
         const controller = new AbortController();
         let stopped = false,
           failed = false,

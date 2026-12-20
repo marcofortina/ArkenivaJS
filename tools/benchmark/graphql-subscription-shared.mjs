@@ -16,6 +16,7 @@ import {
   sharedFixtureConfiguration,
   sharedMetadata,
   sharedProfiles,
+  sharedLoadPlan,
 } from './graphql-subscription-shared-policy.mjs';
 import { startSharedSubscriptionFixture } from './graphql-subscription-shared-fixture.mjs';
 import {
@@ -69,7 +70,12 @@ async function sources() {
   return result;
 }
 assert.deepEqual(process.argv.slice(2, 4), ['--verify', '--output']);
-assert.equal(process.argv.length, 5);
+assert.ok([5, 7].includes(process.argv.length));
+if (process.argv.length === 7) {
+  assert.equal(process.argv[5], '--connections');
+  assert.ok(['4', '100'].includes(process.argv[6]));
+}
+const plan = sharedLoadPlan(process.argv.length === 7 ? Number(process.argv[6]) : undefined);
 const configuration = sharedFixtureConfiguration(process.env),
   root = await realpath(fileURLToPath(new URL('../../', import.meta.url))),
   requested = process.argv[4];
@@ -108,10 +114,12 @@ const metadata = sharedMetadata({
   },
   loadProfile: {
     kind: 'finite functional shared delivery',
-    connectionsPerPod: 2,
-    maximumApplicationPods: 2,
-    sourceCapacityPerPod: 4,
+    connections: plan.connections,
+    connectionsPerPod: plan.connectionsPerPod,
+    maximumApplicationPods: plan.applicationPods,
+    sourceCapacityPerPod: plan.sourceCapacityPerPod,
     sourceQueueCapacity: 4,
+    idleMilliseconds: plan.idleMilliseconds,
   },
   startedAt: new Date().toISOString(),
   mode: 'FOUR_PROFILES',
@@ -144,6 +152,7 @@ try {
           directory: output,
           endpoint: fixture.endpoint,
           metadata: current,
+          connections: plan.connections,
         },
         { timeoutMs: 110000, sampleIntervalMs: 50, trustAnchorFile: configuration.caFile },
       );
@@ -186,7 +195,7 @@ try {
     }
     const profile = sharedMetadata(current, {
       status: profileFailure ? 'PARTIAL_UNVERIFIED' : 'FUNCTIONAL_PROBE',
-      timed: !!result?.sampleCount,
+      timed: result?.timed === true,
       sampleCount: result?.sampleCount ?? 0,
       result: result ?? null,
       supervisorResource: observed?.resource ?? null,
