@@ -142,3 +142,9 @@ cleanup; its four-profile integration has a bounded 420-second outer deadline.
 Public operation deadlines, per-call isolated workers, signature validation,
 resource limits and all measured/warmup counts remain unchanged. This runner
 allowance establishes no calibrated latency, throughput or release acceptance.
+
+CI explicitly selects the one-offer functional window and creates its private
+evidence directory outside the checkout with mode 0700. Pinned artifact upload
+retains completed or failed numeric JSON observations for fourteen days and
+rejects missing evidence. Failed checkpoints remain `UNVERIFIED`; retention does
+not convert a failed offer or an incomplete profile into passing evidence.

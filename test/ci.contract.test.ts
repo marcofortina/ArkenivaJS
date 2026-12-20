@@ -394,6 +394,34 @@ test('Optional standard APIs retain explicit Node/package coverage and cannot by
   assert.ok(checks.includes('pnpm --filter @arkenivajs/benchmark-foundation test'));
 });
 
+test('SAML checked windows select an explicit functional load and retain failed private evidence', () => {
+  const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')),
+    job = workflow.jobs.checks,
+    window = job.steps.find((step: { id?: string }) => step.id === 'saml-window');
+  assert.deepEqual(job.strategy.matrix.node, ['22.23.4', '24.22.1', '26.12.1']);
+  assert.equal(window.env.ARKENIVA_SAML_BENCHMARK_DISPOSABLE, '1');
+  assert.equal(window.env.ARKENIVA_SAML_WINDOW_TEST_RATE, '1');
+  assert.equal(
+    window.env.ARKENIVA_SAML_WINDOW_TEST_DIRECTORY,
+    '${{ runner.temp }}/saml-window-evidence',
+  );
+  assert.ok(window.run.includes('umask 077'));
+  assert.ok(window.run.includes('mkdir -m 700 "$ARKENIVA_SAML_WINDOW_TEST_DIRECTORY"'));
+  assert.ok(window.run.includes('test:integration:saml-sustained'));
+  assert.ok(!JSON.stringify(window).includes('continue-on-error'));
+  const retained = job.steps.find((step: { with?: { name?: string } }) =>
+    step.with?.name?.startsWith('saml-window-node-'),
+  );
+  assert.equal(
+    retained.if,
+    "always() && (steps.saml-window.outcome == 'success' || steps.saml-window.outcome == 'failure')",
+  );
+  assert.equal(retained.uses, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9');
+  assert.equal(retained.with.path, '${{ runner.temp }}/saml-window-evidence/**/*.json');
+  assert.equal(retained.with['retention-days'], 14);
+  assert.equal(retained.with['if-no-files-found'], 'error');
+});
+
 test('Authenticated GraphQL, routing and Italian OIDC smoke gates retain evidence on every Node line', () => {
   const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')),
     job = workflow.jobs.checks,
