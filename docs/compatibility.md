@@ -25,8 +25,15 @@ The configured runner labels are documented in the
 The arm64 label requires a public repository. The workflow runs only on `main`
 and does not publish packages.
 
-A workflow definition is not execution evidence. **Linux arm64 remains
-unverified until an actual successful run on the intended commit is retained.**
+The [development run for `9eb4ed5`](https://github.com/marcofortina/ArkenivaJS/actions/runs/50626472774/attempts/1)
+passed the native Linux arm64 checks on
+[Node 22.23.4](https://github.com/marcofortina/ArkenivaJS/actions/runs/50626472774/job/156215422271),
+[Node 24.22.1](https://github.com/marcofortina/ArkenivaJS/actions/runs/50626472774/job/156215422288)
+and [Node 26.12.1](https://github.com/marcofortina/ArkenivaJS/actions/runs/50626472774/job/156215422254).
+These jobs include the workspace tests and packed example suites. Two x64
+jobs failed on the first attempt. Review each architecture and attempt
+separately before relying on results for a particular commit.
+
 Service-independent adapter contracts do not establish live database or broker
 compatibility on another architecture. Native addons require a separate actual
 install/build/run and live-service gate for each claimed target.

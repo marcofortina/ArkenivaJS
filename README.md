@@ -4,6 +4,9 @@ Modular ESM libraries for Node.js and TypeScript backend services. Packages expo
 
 This workspace is private and under development. No npm packages have been published. Use Node.js 24 for development; supported runtime tests also cover Node.js 22 and 26.
 
+Read the [0.1.0 draft release notes](docs/release-notes-0.1.0.md) for the
+package layout, deployment requirements and current compatibility limits.
+
 Install the pinned package manager and verify the workspace:
 
 ```sh
