@@ -6,27 +6,35 @@ import { samlPlugin, SAML_CAPABILITY } from '@arkenivajs/security-saml';
 import { runPureWorker } from './pure-worker.mjs';
 import { nativeSaml, samlSettings, verifySaml } from './saml-workload.mjs';
 import { prepareSamlAcs } from './saml-acs-workload.mjs';
+import { samlAcsWindowOperations, samlAcsWindowWorkload } from './saml-acs-window-workload.mjs';
 
-let active;
+let active, window;
 runPureWorker({
   name: 'saml',
+  sustainedOperations: samlAcsWindowOperations,
+  validateSample: (operation) => window.validate(operation),
   native: nativeSaml,
   framework: (fixture) => ({
     plugin: samlPlugin(samlSettings(fixture)),
     key: SAML_CAPABILITY,
-    dispose: () => active?.close(),
+    dispose() {
+      active?.close();
+      window?.close();
+    },
   }),
   async verify(service, fixture) {
     const result = await verifySaml(service, fixture);
-    if (fixture.sampleAcs) active = await prepareSamlAcs(service, fixture);
+    if (fixture.checkedAcsWindow) window = samlAcsWindowWorkload(service, fixture);
+    else if (fixture.sampleAcs) active = await prepareSamlAcs(service, fixture);
     return result;
   },
   asynchronous: true,
   iterations: 100,
   warmupIterations: 20,
   retainRawSamples: true,
-  workload: () => active.workload,
-  async complete(_service, { measure, records }) {
+  workload: (_service, fixture) => (fixture.checkedAcsWindow ? window.workload : active.workload),
+  async complete(_service, { measure, records, fixture }) {
+    if (fixture.checkedAcsWindow) return window.complete(records);
     if (!measure) {
       assert.equal(records.length, 0);
       return;
@@ -37,5 +45,8 @@ runPureWorker({
     assert.equal(records[0].warmupIterations, 20);
     return active.complete(120);
   },
-  close: () => active?.close(),
+  close() {
+    active?.close();
+    window?.close();
+  },
 });

@@ -62,3 +62,45 @@ fixture and a mode-0700 evidence directory outside the checkout. Pinned artifact
 upload retains bounded numeric JSON for fourteen days on success or failure;
 missing evidence rejects the gate. Retained failed observations remain
 `UNVERIFIED` and do not qualify a rejected profile as successful.
+
+## Checked fixed-offer POST exchanges
+
+```sh
+ARKENIVA_SAML_BENCHMARK_DISPOSABLE=1 pnpm --filter @arkenivajs/benchmark-foundation saml-acs --sustained-smoke --operation signedPostRoundTrip --rate 1 --batch 1 --output /private/post-window
+```
+
+Each offer performs request creation, a verified HTTPS IdP exchange and signed
+POST consumption. The owned IdP checks every SP signature and correlation.
+The full exchange uses the existing checked fixed-offer scheduler; missing or
+dropped offers and unvalidated returns reject the comparison. Functional
+windows use one warmup second and two steady seconds. Controlled
+`--sustained-measure` uses 60 warmup and 180 steady seconds. Keep batch size one.
+
+The completion report also retains numeric `consumeResponse` latency samples
+separately, excluding warmup calls, request/IdP preparation, local identity
+assertions and final replay rejection. Their arrival times depend on the
+preceding preparation and are not an independently fixed-rate ACS stream.
+Complete-exchange latency and nested ACS latency have different scopes.
+
+The observer retains at most one response body of 512 KiB, at most 4800 private
+correlation identifiers and bounded numeric counters/samples. It retires the
+preceding body before creating another exchange and clears private state on
+completion or failure. Final replay rejection must have the actual public
+replay code or the pinned SDK correlation-cache rejection; a generic provider
+outage cannot qualify. Original identity, metadata, tampering, audience and
+replay controls remain mandatory. The legacy 120-response/8 MiB prepared-corpus
+limit and finite comparison stay unchanged. Only explicit checked-window
+verification permits the larger IdP observation count.
+
+STANDARD/DETAILED sampling is .1/1. Functional whole-profile budgets are
+30 seconds; controlled profiles keep the existing 300-second envelope. Public
+operation deadlines and worker isolation remain unchanged. Preserve separate
+coordinator and supervised-worker resources without summing overlapping scopes.
+
+`ARKENIVA_SAML_WINDOW_TEST_RATE=1` explicitly selects shared-runner functional
+coverage. Unset or explicit `5` retains the five-offer default; other strings
+fail. `ARKENIVA_SAML_ACS_WINDOW_TEST_DIRECTORY` retains private numeric phase
+and final observations outside the checkout. Failed checkpoints remain
+`UNVERIFIED`. No durable replay, full policy parity, calibrated overhead,
+repeated-campaign, one-hour soak, accreditation or release acceptance follows
+from short-window success.
