@@ -111,6 +111,13 @@ campaigns require deliberate choices for both limits. Neither limit adapts to
 the server's results. Exhaustion fails after admitted work retires and cannot
 return a short window as a valid 180-second measurement. The parent verifies
 exact bytes, digest and record count.
+`--max-export-bytes` separately declares each profile's accepted OTLP payload
+capacity from 1 to 128 MiB (default 32 MiB). Select it deliberately before a
+longer or higher-concurrency run; it never grows in response to traffic. The
+collector retains its 1 MiB per-request bound, private-value and metric-label
+checks, and rejects overflow without appending that export. Reports include the
+declared limit and actual accepted payload bytes. This is a capture quota,
+separate from SDK queue capacity, trace sampling and measurement acceptance.
 Raw files and private `UNVERIFIED` profile checkpoints remain after a failed gate;
 the final report is created only after all four profiles pass.
 

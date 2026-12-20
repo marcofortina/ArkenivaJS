@@ -41,6 +41,7 @@ export function graphqlSustainedPlan(args) {
         '--load',
         '--max-observations',
         '--max-raw-bytes',
+        '--max-export-bytes',
       ].includes(args[index]),
     );
     assert.equal(settings.has(args[index]), false);
@@ -54,7 +55,8 @@ export function graphqlSustainedPlan(args) {
     rate = load === 'closed' ? null : Number(settings.get('--rate') ?? 2),
     concurrency = Number(settings.get('--concurrency') ?? 1),
     maxObservations = Number(settings.get('--max-observations') ?? 200000),
-    maxRawBytes = Number(settings.get('--max-raw-bytes') ?? 16777216);
+    maxRawBytes = Number(settings.get('--max-raw-bytes') ?? 16777216),
+    maxExportBytes = Number(settings.get('--max-export-bytes') ?? 33554432);
   assert.ok(typeof output === 'string' && isAbsolute(output));
   assert.ok(graphqlSustainedScenarios.includes(scenario));
   assert.ok(['http', 'https'].includes(protocol));
@@ -70,6 +72,12 @@ export function graphqlSustainedPlan(args) {
     Number.isSafeInteger(maxObservations) && maxObservations >= 1 && maxObservations <= 1000000,
   );
   assert.ok(Number.isSafeInteger(maxRawBytes) && maxRawBytes >= 128 && maxRawBytes <= 67108864);
+  assert.ok(
+    Number.isSafeInteger(maxExportBytes) &&
+      maxExportBytes >= 1048576 &&
+      maxExportBytes <= 134217728,
+    'Select a finite GraphQL export byte capacity from 1 to 128 MiB',
+  );
   return Object.freeze({
     kind: args[0].slice(2),
     output,
@@ -80,6 +88,7 @@ export function graphqlSustainedPlan(args) {
     load,
     maxObservations,
     maxRawBytes,
+    maxExportBytes,
     warmupSeconds: args[0] === '--measure' ? 60 : args[0] === '--smoke' ? 1 : 0,
     measuredSeconds: args[0] === '--measure' ? 180 : args[0] === '--smoke' ? 2 : 0,
   });

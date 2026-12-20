@@ -35,7 +35,11 @@ const sourceNames = [
 const require = createRequire(import.meta.url);
 
 /** Real OTLP JSON exports are retained privately after bounded privacy/label checks. */
-export async function createGraphqlSustainedCollector(privateValues) {
+export async function createGraphqlSustainedCollector(privateValues, maximumBytes = 33554432) {
+  assert.ok(
+    Number.isSafeInteger(maximumBytes) && maximumBytes >= 1048576 && maximumBytes <= 134217728,
+    'Select a finite GraphQL export byte capacity from 1 to 128 MiB',
+  );
   let active;
   const tasks = new Set();
   const server = createServer({ maxHeaderSize: 4096 }, (request, response) => {
@@ -51,7 +55,7 @@ export async function createGraphqlSustainedCollector(privateValues) {
         chunks.push(chunk);
       }
       assert.ok(
-        active.bytes + bytes <= 33554432,
+        active.bytes + bytes <= maximumBytes,
         'The owned GraphQL collector capacity is exhausted',
       );
       const encoded = Buffer.concat(chunks).toString('utf8');
@@ -130,6 +134,7 @@ export async function createGraphqlSustainedCollector(privateValues) {
         return {
           receivedBodies: capture.received,
           receivedBytes: capture.bytes,
+          maximumAcceptedExportBytes: maximumBytes,
           failures: capture.failures,
           spans: capture.spans,
           metricNames: [...capture.metrics].sort(),
@@ -236,14 +241,17 @@ export async function runGraphqlSustained(args) {
   const profiles = [];
   try {
     authority = await createGraphqlSustainedFixture();
-    collector = await createGraphqlSustainedCollector([
-      ...authority.fixture.tokens,
-      authority.fixture.readOnlyToken,
-      authority.fixture.invalidToken,
-      authority.fixture.databaseUrl,
-      'private-order-',
-      'owned-private-note',
-    ]);
+    collector = await createGraphqlSustainedCollector(
+      [
+        ...authority.fixture.tokens,
+        authority.fixture.readOnlyToken,
+        authority.fixture.invalidToken,
+        authority.fixture.databaseUrl,
+        'private-order-',
+        'owned-private-note',
+      ],
+      plan.maxExportBytes,
+    );
     for (const { mode } of runOrder(1, 137)) {
       assert.ok(graphqlSustainedModes.includes(mode));
       const directory = resolve(output, mode.toLowerCase());
@@ -291,6 +299,7 @@ export async function runGraphqlSustained(args) {
           steadySeconds: plan.measuredSeconds,
           maximumObservationsPerWindow: plan.maxObservations,
           maximumRawArtifactBytes: plan.maxRawBytes,
+          maximumAcceptedExportBytes: plan.maxExportBytes,
         },
         sampleCount: observed.message?.report?.measurement?.completed ?? 0,
         runIterationCount: 1,

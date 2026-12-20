@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { setTimeout as delay, setImmediate } from 'node:timers/promises';
 import { createServer } from 'node:https';
 import { createHttpTlsFixture } from '../http-tls.mjs';
+import { createGraphqlSustainedCollector } from '../graphql-sustained.mjs';
 import {
   createGraphqlSustainedClient,
   graphqlSustainedRequest,
@@ -42,6 +43,7 @@ test('GraphQL first-slice plans require an explicit scenario and retain normativ
     load: 'open',
     maxObservations: 200000,
     maxRawBytes: 16777216,
+    maxExportBytes: 33554432,
     warmupSeconds: 60,
     measuredSeconds: 180,
   });
@@ -75,6 +77,7 @@ test('Simple-query explicitly selects all required concurrency sizes and indepen
       assert.equal(plan.rate, load === 'open' ? 1000 : null);
       assert.equal(plan.maxObservations, 200000);
       assert.equal(plan.maxRawBytes, 16777216);
+      assert.equal(plan.maxExportBytes, 33554432);
     }
   const explicit = graphqlSustainedPlan([
     ...base,
@@ -82,16 +85,117 @@ test('Simple-query explicitly selects all required concurrency sizes and indepen
     '500000',
     '--max-raw-bytes',
     '67108864',
+    '--max-export-bytes',
+    '134217728',
   ]);
   assert.equal(explicit.maxObservations, 500000);
   assert.equal(explicit.maxRawBytes, 67108864);
+  assert.equal(explicit.maxExportBytes, 134217728);
   for (const extra of [
     ['--concurrency', '99'],
     ['--max-observations', '1000001'],
     ['--max-raw-bytes', '67108865'],
+    ['--max-export-bytes', '1048575'],
+    ['--max-export-bytes', '134217729'],
+    ['--max-export-bytes', 'NaN'],
+    ['--max-export-bytes', '1048576.5'],
     ['--load', 'closed', '--rate', '2'],
   ])
     assert.throws(() => graphqlSustainedPlan([...base, ...extra]));
+});
+
+test('Collector byte capacity rejects unsafe values without coercion before opening a listener', async () => {
+  let coerced = 0;
+  const hostile = {
+    valueOf() {
+      coerced++;
+      throw new Error('Forbidden capacity coercion');
+    },
+  };
+  for (const value of [
+    hostile,
+    null,
+    false,
+    NaN,
+    Infinity,
+    -1,
+    0,
+    1048575,
+    1048576.5,
+    134217729,
+    '33554432',
+    33554432n,
+  ])
+    await assert.rejects(createGraphqlSustainedCollector([], value));
+  assert.equal(coerced, 0);
+});
+
+test('Actual collector quota, private-value and metric-label refusals never append rejected exports', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gql-export-quota-')),
+    forbidden = 'never-export-fixture-value';
+  let collector;
+  try {
+    collector = await createGraphqlSustainedCollector([forbidden], 1048576);
+    await collector.begin(directory);
+    const body = JSON.stringify({ resourceMetrics: [], padding: 'x'.repeat(650000) }),
+      send = async (value) => {
+        const response = await globalThis.fetch(collector.endpoint + '/v1/metrics', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: value,
+        });
+        await response.arrayBuffer();
+        return response.status;
+      };
+    assert.equal(await send(body), 200);
+    assert.equal(await send(body), 400);
+    assert.equal(await send(JSON.stringify({ value: forbidden })), 400);
+    assert.equal(
+      await send(
+        JSON.stringify({
+          resourceMetrics: [
+            {
+              scopeMetrics: [
+                {
+                  metrics: [
+                    {
+                      name: 'owned.metric',
+                      gauge: {
+                        dataPoints: [
+                          {
+                            asDouble: 1,
+                            attributes: [
+                              { key: 'tenantId', value: { stringValue: 'forbidden-label' } },
+                            ],
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      ),
+      400,
+    );
+    const observed = await collector.end(),
+      retained = await readFile(join(directory, 'otlp.jsonl'), 'utf8');
+    assert.equal(observed.maximumAcceptedExportBytes, 1048576);
+    assert.equal(observed.receivedBodies, 1);
+    assert.equal(observed.receivedBytes, Buffer.byteLength(body));
+    assert.equal(observed.failures, 3);
+    assert.equal(retained, body + '\n');
+    assert.equal(retained.includes(forbidden), false);
+    assert.equal(retained.includes('tenantId'), false);
+  } finally {
+    try {
+      await collector?.close();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }
 });
 
 test('GraphQL raw observations preserve exact private bytes and refuse overflow, unknown data, existing files and symlinks', async () => {
