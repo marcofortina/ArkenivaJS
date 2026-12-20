@@ -64,7 +64,9 @@ API evidence fails closed.
 
 The job verifies the workspace and packed examples, captures clean commit-bound
 SPDX inventories, audits dependencies and rebuilds/inspects the actual private
-package archives and their checksums. Private artifacts include the selected
+package archives and their checksums. The [archive verifier](tools/security/package-contents.md)
+also runs an offline npm dry run against those same archives and retains the
+checked file lists and integrity values. Private artifacts include the selected
 commit and workflow-attempt receipts and are retained for 14 days. These are
 build and source-binding evidence, not npm provenance attestations or proof of
 publication. The existing package inspection report deliberately retains

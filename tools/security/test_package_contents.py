@@ -10,8 +10,9 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from package_contents import ROOT, create_evidence, inspect_archive, workspace_versions
+from package_contents import ROOT, check_npm_pack, create_evidence, inspect_archive, workspace_versions
 
 
 class PackageContentsTests(unittest.TestCase):
@@ -61,6 +62,41 @@ class PackageContentsTests(unittest.TestCase):
         self.assertTrue(result["private"])
         self.assertEqual(set(result["files"]), set(self.entries))
         self.assertEqual(len(result["sha256"]), 64)
+
+    def test_npm_reads_the_inspected_archive_offline_without_writing_a_package(self):
+        package = self.inspect()
+        names = set(self.location.iterdir())
+        report = check_npm_pack(self.location, [package])
+        self.assertEqual(set(self.location.iterdir()), names)
+        self.assertEqual(report[0]["name"], package["name"])
+        self.assertEqual(report[0]["entryCount"], len(package["files"]))
+        self.assertTrue(report[0]["integrity"].startswith("sha512-"))
+
+    def test_npm_must_account_for_every_archive_and_each_file_exactly_once(self):
+        package = self.inspect()
+        item, = check_npm_pack(self.location, [package])
+        first, *rest = item["files"]
+        for rows in [
+                [], [item, item], [{**item, "name": "@arkenivajs/other"}],
+                [{**item, "version": "0.2.0"}], [{**item, "integrity": "sha512-wrong"}],
+                [{**item, "entryCount": 1}], [{**item, "unpackedSize": 0}],
+                [{**item, "files": rest}], [{**item, "files": [first, first, *rest[1:]]}],
+                [{**item, "files": [{**first, "size": first["size"] + 1}, *rest]}]]:
+            with self.subTest(count=len(rows)), patch("package_contents.subprocess.check_output",
+                                                      return_value=json.dumps(rows).encode()):
+                with self.assertRaisesRegex(ValueError, "npm"):
+                    check_npm_pack(self.location, [package])
+        def mutate_archive(*args, **kwargs):
+            with (self.location / package["archive"]).open("ab") as archive:
+                archive.write(b"changed")
+            return json.dumps([item]).encode()
+
+        with patch("package_contents.subprocess.check_output", side_effect=mutate_archive):
+            with self.assertRaisesRegex(ValueError, "archive"):
+                check_npm_pack(self.location, [package])
+        with patch("package_contents.subprocess.check_output") as npm, self.assertRaisesRegex(ValueError, "archive"):
+            check_npm_pack(self.location, [package])
+        npm.assert_not_called()
 
     def test_matching_manifests_still_require_an_explicit_esm_root(self):
         pair = self.metadata["exports"]["."]

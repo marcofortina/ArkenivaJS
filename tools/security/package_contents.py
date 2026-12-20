@@ -4,6 +4,7 @@
 """Inspect built package archives without extracting files or publishing packages."""
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -11,6 +12,7 @@ from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import tarfile
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 LICENSE_SHA256 = "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0"
@@ -191,6 +193,56 @@ def inspect_archive(archive, location, manifest, workspace_versions, license_byt
             "expandedBytes": total, "files": contents, "private": True}
 
 
+def checked_archive_bytes(archive, package):
+    """Keep npm's input and the retained evidence bound to the inspected bytes."""
+    if archive.is_symlink() or not archive.is_file() or archive.stat().st_size > MAX_ARCHIVE_BYTES:
+        raise ValueError("Invalid archive for npm verification")
+    payload = archive.read_bytes()
+    if sha256(payload) != package["sha256"]:
+        raise ValueError("Package archive changed during npm verification")
+    return payload
+
+
+def check_npm_pack(directory, packages):
+    """Run npm against the exact private archives, with no registry or lifecycle scripts."""
+    archives = [directory / item["archive"] for item in packages]
+    for archive, package in zip(archives, packages):
+        checked_archive_bytes(archive, package)
+    with tempfile.TemporaryDirectory(dir=directory) as isolated:
+        # Avoid project and user npm settings, registry credentials and shared caches.
+        env = {"HOME": isolated, "PATH": os.environ["PATH"], "NPM_CONFIG_UPDATE_NOTIFIER": "false"}
+        raw = subprocess.check_output(
+            ["npm", "pack", "--dry-run", "--json", "--ignore-scripts", "--offline",
+             "--no-audit", "--no-fund", "--workspaces=false", *archives],
+            cwd=isolated, env=env, timeout=180)
+    rows = json.loads(raw)
+    if not isinstance(rows, list) or len(rows) != len(packages):
+        raise ValueError("Unexpected npm dry-run package count")
+    remaining = {item["name"]: item for item in packages}
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("name"), str):
+            raise ValueError("Invalid npm dry-run package")
+        package = remaining.pop(row["name"], None)
+        if not package or row.get("version") != package["version"]:
+            raise ValueError("Unexpected or duplicate npm dry-run package")
+        payload = checked_archive_bytes(directory / package["archive"], package)
+        integrity = "sha512-" + base64.b64encode(hashlib.sha512(payload).digest()).decode("ascii")
+        files = row.get("files")
+        if (any(type(row.get(field)) is not int for field in ("size", "unpackedSize", "entryCount"))
+                or row.get("integrity") != integrity or row.get("size") != len(payload)
+                or row.get("unpackedSize") != package["expandedBytes"]
+                or not isinstance(files, list) or len(files) != len(package["files"])
+                or row.get("entryCount") != len(files)):
+            raise ValueError("Unexpected npm dry-run integrity, size or file count")
+        expected = {name.removeprefix("package/"): data["bytes"] for name, data in package["files"].items()}
+        for entry in files:
+            if (not isinstance(entry, dict) or not isinstance(entry.get("path"), str)
+                    or type(entry.get("size")) is not int
+                    or expected.pop(entry["path"], None) != entry["size"]):
+                raise ValueError("Unexpected or duplicate npm dry-run file")
+    return rows
+
+
 def create_evidence(destination):
     """Build and pack the clean checkout, retaining private evidence outside Git."""
     if not destination.is_absolute() or not destination.name:
@@ -235,8 +287,13 @@ def create_evidence(destination):
         archive = output / (manifest["name"].replace("@", "").replace("/", "-") + "-" + manifest["version"] + ".tgz")
         archive.chmod(0o600)
         results.append(inspect_archive(archive, location, manifest, versions, license_bytes))
+    dry_run = check_npm_pack(output, results)
     if git("rev-parse", "HEAD") != revision or git("status", "--porcelain=v1", "--untracked-files=all"):
         raise ValueError("Source changed during package verification")
+    with (output / "npm-dry-run.json").open("x") as target:
+        os.fchmod(target.fileno(), 0o600)
+        json.dump({"revision": revision, "publicationAuthorized": False, "packages": dry_run}, target)
+        target.write("\n")
     report = {"formatVersion": 1, "revision": revision, "packageManager": root_manifest["packageManager"],
               "publicationAuthorized": False, "packages": results}
     with (output / "packages.json").open("x") as target:
