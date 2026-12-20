@@ -166,3 +166,12 @@ One observation per case establishes executable behavior, not a repeated
 performance result. Five full repetitions and an hour soak remain owner-deferred;
 startup statistical variance, deployment rollouts and other performance gates
 still need their own evidence. `releaseGate` remains false.
+
+## CI verification
+
+The mandatory checks workflow is configured to invoke
+`pnpm --filter @arkenivajs/benchmark-foundation test:integration:routing-startup`
+on each supported Node line after workspace verification. The test owns creation
+of its fresh external evidence directory. Bounded JSON observations from both
+successful and failed invocations are retained for 14 days under a Node-specific
+artifact name. Each case retains the functional observation scope described above.

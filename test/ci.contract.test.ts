@@ -892,3 +892,42 @@ test('PostgreSQL CI retains real loader windows after verified TLS startup on bo
   assert.equal(retained.with['retention-days'], 14);
   assert.equal(retained.with['if-no-files-found'], 'error');
 });
+
+test('Routing startup CI retains actual compiler observations from fresh independent applications', () => {
+  const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')),
+    job = workflow.jobs.checks,
+    step = job.steps.find((entry: { id?: string }) => entry.id === 'routing-startup'),
+    scripts = JSON.parse(readFileSync('tools/benchmark/package.json', 'utf8')).scripts;
+  assert.deepEqual(job.strategy.matrix.node, ['22.23.4', '24.22.1', '26.12.1']);
+  assert.equal(step.env.ARKENIVA_ROUTING_BENCHMARK_DISPOSABLE, '1');
+  assert.equal(
+    step.env.ARKENIVA_ROUTING_STARTUP_TEST_DIRECTORY,
+    '${{ runner.temp }}/routing-startup-evidence',
+  );
+  assert.ok(step.run.includes('umask 077'));
+  assert.ok(
+    step.run.includes(
+      'pnpm --filter @arkenivajs/benchmark-foundation test:integration:routing-startup',
+    ),
+  );
+  assert.doesNotMatch(step.run, /install -d|mkdir|--sustained-measure|--full/);
+  assert.equal(step['continue-on-error'], undefined);
+  assert.equal(
+    scripts['test:integration:routing-startup'],
+    'node --test --test-concurrency=1 test/routing-startup.integration.test.mjs',
+  );
+  const index = job.steps.indexOf(step),
+    verified = job.steps.findIndex((entry: { run?: string }) => entry.run === 'pnpm verify');
+  assert.ok(verified >= 0 && verified < index);
+  const retained = job.steps.find((entry: { with?: { name?: string } }) =>
+    entry.with?.name?.startsWith('routing-startup-node-'),
+  );
+  assert.equal(
+    retained.if,
+    "always() && (steps.routing-startup.outcome == 'success' || steps.routing-startup.outcome == 'failure')",
+  );
+  assert.equal(retained.uses, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9');
+  assert.equal(retained.with.path, '${{ runner.temp }}/routing-startup-evidence/**/*.json');
+  assert.equal(retained.with['retention-days'], 14);
+  assert.equal(retained.with['if-no-files-found'], 'error');
+});
