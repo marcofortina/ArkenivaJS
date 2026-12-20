@@ -2,11 +2,12 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { connectAmqp } from '../amqp-workload.mjs';
@@ -29,7 +30,20 @@ test(
   'Four AMQP profiles verify and measure actual publisher confirms with independent exact message readback and topology retirement',
   { timeout: 60000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-amqp-harness-'));
+    const requested = process.env.ARKENIVA_AMQP_COMPARISON_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-amqp-harness-'))
+          : undefined,
+      directory = requested ?? temporary;
+    if (requested !== undefined) {
+      assert.ok(
+        typeof requested === 'string' && requested.length > 0 && resolve(requested) === requested,
+      );
+      const root = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+      assert.ok(requested !== root && !requested.startsWith(root + sep));
+      await mkdir(directory, { mode: 0o700 });
+    }
     const script = fileURLToPath(new URL('../amqp.mjs', import.meta.url));
     try {
       for (const mode of ['--verify', '--smoke']) {
@@ -77,6 +91,7 @@ test(
             independentlyReadBytes: mode === '--smoke' ? 122880 : 0,
           });
           if (mode === '--smoke') {
+            checkCoordinatorResource(row.coordinatorResource);
             assert.equal(row.records.length, 1);
             const [record] = row.records;
             assert.equal(record.operation, 'publishConfirmed');
@@ -86,6 +101,8 @@ test(
             assert.ok(row.resource.elapsedMs > 0);
             assert.ok(row.resource.memoryBytes.peakRss > 0);
           } else {
+            assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
+            assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
             assert.deepEqual(row.records, []);
             assert.equal(row.resource, null);
           }
@@ -99,7 +116,7 @@ test(
       );
       await assert.rejects(access(unsupported));
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(directory, { recursive: true, force: true });
     }
   },
 );

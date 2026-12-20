@@ -115,3 +115,27 @@ acceptance. All four profiles must pass privacy, exporter quality and physical
 process retirement checks. `pnpm --filter @arkenivajs/benchmark-foundation
 test:integration:amqp` runs the existing verification/smoke cases and the checked
 window integration test inside the owned fixture.
+
+## Separate coordinator observations
+
+Timed legacy probes and checked windows retain per-profile `coordinatorResource`
+records for CPU, sampled RSS/heap, event-loop utilization/delay and GC. This
+separate parent lifecycle includes collector, orchestration, parent connection
+callbacks and observer overhead. Topology setup/retirement, final queue readback,
+comparison completion checks and report writing are outside that boundary.
+Untimed verification keeps its report shape without these fields.
+
+Workers, Python supervision, native child processes and the external broker are
+excluded. Administrator and broker costs are not isolated by aggregate parent
+accounting. Keep resource scopes separate; do not sum overlapping observations,
+infer exhaustive peaks or assign shared coordinator costs to tenants. Original
+verified AMQPS, restricted credentials, exact message/header readback, publisher
+confirms, mandatory returns, local acknowledgment semantics, empty queues and
+physical worker/topology retirement checks remain mandatory.
+
+`ARKENIVA_AMQP_COMPARISON_TEST_DIRECTORY` may retain private disposable test
+reports in a fresh absolute directory outside the source tree. The test creates
+it privately; default temporary reports are removed. Load profiles, sample
+counts, privacy/SDK gates and repeated/soak acceptance requirements are unchanged.
+These observations establish no durable business commitment, calibrated capacity
+or complete infrastructure/resource parity.

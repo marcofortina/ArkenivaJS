@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -51,6 +52,7 @@ test(
       assert.ok(report.collector.receivedBodies >= 2);
       assert.doesNotMatch(encoded, /owned-amqp-private-body|fixture\.comparison\.|127\.0\.0\.1/);
       for (const profile of report.records) {
+        checkCoordinatorResource(profile.coordinatorResource);
         const result = profile.completion;
         assert.equal(result.workloadPublications, 15);
         assert.equal(result.confirmedPublications, 15);
