@@ -50,6 +50,10 @@ export async function runRoutingStartupWorker(input) {
     cleanupComplete = false,
     providerLoads,
     nativeBindingMapBuildCount,
+    compilerObserver,
+    compilerAtStartupSettled,
+    compilerAfterCleanup,
+    compilerObserverRestored = false,
     stateBeforeCleanup,
     stateAfterCleanup,
     logViolations = 0,
@@ -75,6 +79,7 @@ export async function runRoutingStartupWorker(input) {
       { routingScalePrivateValues },
       { assertRoutingPrivacy },
       { captureStartupMemory },
+      { observeStartupRouterCompilation },
     ] = await Promise.all([
       import('./routing-startup-policy.mjs'),
       import('./routing-startup-native.mjs'),
@@ -83,6 +88,7 @@ export async function runRoutingStartupWorker(input) {
       import('./routing-scale-corpus.mjs'),
       import('./routing-sustained-fixture.mjs'),
       import('./routing-startup-memory.mjs'),
+      import('./routing-startup-compiler.mjs'),
     ]);
     assertStartupCase(input.scenario);
     assert.equal(input.metadata.nodeVersion, process.version);
@@ -104,6 +110,7 @@ export async function runRoutingStartupWorker(input) {
       ]);
       libraries = { ...core, ...api, ...security, ...logging, ...routing };
     }
+    compilerObserver = observeStartupRouterCompilation();
     timings.applicationImportsMs = performance.now() - began;
     stop = observeSessionsParent();
     memoryEndpoints.beforeDataset = captureMemory();
@@ -192,6 +199,12 @@ export async function runRoutingStartupWorker(input) {
       startupError = error;
     }
     const settled = performance.now();
+    compilerAtStartupSettled = compilerObserver.snapshot();
+    assert.equal(
+      compilerAtStartupSettled.attempted,
+      compilerAtStartupSettled.compiled + compilerAtStartupSettled.rejected,
+    );
+    dataset.measuredCompiledRouteCount = compilerAtStartupSettled.compiled;
     if (input.scenario.snapshot === 'valid') {
       if (startupError) throw startupError;
       timings.startToReadyMs = settled - started;
@@ -200,6 +213,8 @@ export async function runRoutingStartupWorker(input) {
       memoryEndpoints.afterReady = captureMemory();
       assert.equal(listenAttempts, 1);
       assert.equal(listeningEvents, 1);
+      assert.ok(compilerAtStartupSettled.compiled > 0);
+      assert.equal(compilerAtStartupSettled.rejected, 0);
       stage = 'first-authorized-response';
       const requested = performance.now();
       const response = await routingRequest(
@@ -228,6 +243,7 @@ export async function runRoutingStartupWorker(input) {
       });
       firstResponse = { status: 200, actualAuthorizedHandlerCalls: 1, ownerRowVerified: true };
       memoryEndpoints.afterFirstResponse = captureMemory();
+      assert.deepEqual(compilerObserver.snapshot(), compilerAtStartupSettled);
     } else {
       assert.ok(startupError, 'Invalid registry startup must reject');
       codes = safeCodes(startupError);
@@ -273,6 +289,8 @@ export async function runRoutingStartupWorker(input) {
       );
       assert.equal([...listened].filter((server) => server.listening).length, 0);
       assert.equal(logViolations, 0, 'Private input reached the startup log sink');
+      compilerAfterCleanup = compilerObserver.snapshot();
+      assert.ok(compilerAfterCleanup.attempted >= compilerAtStartupSettled.attempted);
       memoryEndpoints.afterCleanup = captureMemory();
       cleanupComplete = true;
     } catch (error) {
@@ -281,6 +299,18 @@ export async function runRoutingStartupWorker(input) {
     } finally {
       sink?.destroy();
       Server.prototype.listen = originalListen;
+      try {
+        compilerObserver?.restore();
+        compilerObserverRestored = compilerObserver?.isRestored() ?? false;
+        assert.ok(
+          compilerObserverRestored,
+          'Compiler observation did not restore its owned method',
+        );
+      } catch (error) {
+        failedStage ??= 'compiler-observer-cleanup';
+        cleanupComplete = false;
+        codes.push(...safeCodes(error));
+      }
       if (stop) {
         const value = await stop.finishAsync();
         delete value.postgresServerResources;
@@ -325,6 +355,9 @@ export async function runRoutingStartupWorker(input) {
     memoryEndpoints,
     providerLoads: providerLoads ?? null,
     nativeBindingMapBuildCount: nativeBindingMapBuildCount ?? null,
+    routerCompilationObservation: compilerAtStartupSettled ?? null,
+    routerCompilationAfterCleanup: compilerAfterCleanup ?? null,
+    compilerObserverRestored,
     handlerCounters: corpus?.stats() ?? null,
     firstResponse: firstResponse ?? null,
     nodeListenerObservation: {
@@ -361,7 +394,7 @@ export async function runRoutingStartupWorker(input) {
         'throughput',
         'performance error rate',
         'queue drop count',
-        'compiled route count',
+        'framework validator phase attribution',
         'per1000 binding memory',
         'OS page-cache coldness',
       ],
@@ -370,7 +403,6 @@ export async function runRoutingStartupWorker(input) {
     cleanupComplete,
     unsupported: {
       osPageCacheCold: null,
-      measuredCompiledRouteCount: null,
       memoryOverheadPer1000Bindings: null,
       startupVariance: null,
       productionColdStart: null,

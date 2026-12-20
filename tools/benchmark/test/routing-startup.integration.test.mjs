@@ -62,7 +62,14 @@ test(
         assert.equal(row.processTreeResource.allChildrenWaited, true);
         assert.equal(row.processTreeResource.remainingOwnedProcesses, 0);
         assert.equal(row.unsupported.osPageCacheCold, null);
-        assert.equal(row.dataset.measuredCompiledRouteCount, null);
+        const compiler = row.routerCompilationObservation;
+        assert.ok(compiler);
+        assert.equal(compiler.library, 'find-my-way');
+        assert.equal(compiler.version, '9.10.0');
+        assert.equal(compiler.attempted, compiler.compiled + compiler.rejected);
+        assert.equal(row.dataset.measuredCompiledRouteCount, compiler.compiled);
+        assert.ok(row.routerCompilationAfterCleanup.attempted >= compiler.attempted);
+        assert.equal(row.compilerObserverRestored, true);
         assert.equal(row.providerLoads, row.mode === 'BASELINE' ? 0 : 1);
         assert.equal(
           row.dataset.bindingCount,
@@ -97,6 +104,8 @@ test(
           assert.ok(row.timings.startToFirstAuthorizedResponseMs >= row.timings.startToReadyMs);
           assert.equal(row.timings.startToRejectedMs, null);
           assert.equal(row.expectedFailureObserved, false);
+          assert.ok(compiler.compiled > 0);
+          assert.equal(compiler.rejected, 0);
           for (const phase of ['afterReady', 'afterFirstResponse'])
             for (const field of startupMemoryFields)
               assert.ok(
@@ -125,6 +134,13 @@ test(
           });
           assert.ok(row.errorCodes.includes('EK_TROUTE_REGISTRY'));
         }
+      }
+      for (const mode of ['BASELINE', 'FRAMEWORK']) {
+        const valid = report.observations.filter(
+          (row) => row.mode === mode && row.scenario.snapshot === 'valid',
+        );
+        assert.equal(valid.length, 3);
+        assert.equal(new Set(valid.map((row) => row.dataset.measuredCompiledRouteCount)).size, 1);
       }
       for (const name of await readdir(output))
         assert.equal((await stat(join(output, name))).mode & 0o777, 0o600);

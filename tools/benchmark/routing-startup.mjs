@@ -24,6 +24,7 @@ const sourceNames = [
   'routing-startup.mjs',
   'routing-startup-policy.mjs',
   'routing-startup-memory.mjs',
+  'routing-startup-compiler.mjs',
   'routing-startup-native.mjs',
   'routing-startup-worker.mjs',
   'routing-scale-corpus.mjs',
@@ -135,7 +136,7 @@ const sourceFilesSha256 = await sources(),
         'throughput',
         'performance error rate',
         'queue drop count',
-        'compiled route count',
+        'framework validator phase attribution',
         'per1000 binding memory',
         'OS page-cache coldness',
       ],
@@ -240,6 +241,19 @@ try {
       row,
     );
     assert.equal(row.accepted, true, 'The startup case failed its strict controls');
+    const compiler = row.routerCompilationObservation;
+    assert.ok(compiler);
+    assert.equal(compiler.library, 'find-my-way');
+    assert.equal(compiler.version, '9.10.0');
+    for (const key of ['attempted', 'compiled', 'rejected'])
+      assert.ok(Number.isSafeInteger(compiler[key]) && compiler[key] >= 0);
+    assert.equal(compiler.attempted, compiler.compiled + compiler.rejected);
+    assert.equal(row.dataset.measuredCompiledRouteCount, compiler.compiled);
+    assert.equal(row.compilerObserverRestored, true);
+    if (scenario.snapshot === 'valid') {
+      assert.ok(compiler.compiled > 0);
+      assert.equal(compiler.rejected, 0);
+    }
     assert.equal(row.processTreeResource.allChildrenWaited, true);
     assert.equal(row.processTreeResource.remainingOwnedProcesses, 0);
     assert.equal(row.processTreeResource.rssReadQuality.inaccessibleReads, 0);
@@ -254,6 +268,13 @@ try {
   );
   assert.equal(authority.observations().jwks, 6);
   assert.equal(authority.observations().unknown, 0);
+  for (const mode of ['BASELINE', 'FRAMEWORK']) {
+    const valid = observations.filter(
+      (row) => row.mode === mode && row.scenario.snapshot === 'valid',
+    );
+    assert.equal(valid.length, 3);
+    assert.equal(new Set(valid.map((row) => row.dataset.measuredCompiledRouteCount)).size, 1);
+  }
 } catch (error) {
   failure = error;
 } finally {

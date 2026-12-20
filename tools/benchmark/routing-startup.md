@@ -71,18 +71,33 @@ invocations and listening/close events, preserving the original method's
 arguments, `this`, return and failure behavior. Every valid case must observe
 exactly one real listening event and physical close; these are active controls
 for the zero-listener invalid assertions. Remaining observed listening servers
-must be zero after cleanup. This is a standard-library listener observation, not
-a fabricated framework route-compilation counter.
+must be zero after cleanup. Listener observations and route-compilation
+observations have separate scopes.
 
 The duplicate case has 101 raw binding rows but 100 distinct binding keys; that
 actual metadata is retained rather than labeling the corrupt snapshot as 100
 valid rows. Valid cases have exactly the requested unique keys and tenants.
 Registry JSON bytes, operation/implementation counts, distinct tenants, binding
 keys, revision and activation generation are measured from the actual dataset.
-One catalog operation is **not one observed compiled route**. Compilation counts,
-valid/rejected compilation rates and framework validator phase attribution remain
-unsupported/null. The recorded three rejected snapshots are startup cases, not
-three rejected route compilations.
+One catalog operation is **not one observed compiled route**. The worker now
+counts actual synchronous per-method compiler entries in the pinned
+`find-my-way` 9.10.0 dependency used by Fastify. It records attempted, successfully
+compiled and rejected calls across every router in the otherwise server-free
+child, including generated framework routes. These are endpoint installation
+calls, not internal tree-node counts or registry validator phases. The three
+rejected snapshots are startup cases; they do not imply three rejected compiler
+calls when validation stopped earlier.
+
+The observer delegates the existing upstream `_on` method without inspecting or
+retaining its arguments. It preserves the receiver, return and thrown value,
+requires the reviewed dependency version and method descriptor, and restores
+the complete original descriptor after application cleanup. Missing or changed
+observation ownership fails the probe rather than reporting an assumed zero.
+Valid startup cases are positive controls for the counter and must compile at
+least one route. The first request must not change its startup counts. Within
+each native/framework mode, valid 1/100/10,000-binding cases must retain the
+same actual compiler count for their one-operation catalog. Historical receipts
+without the observer retain their original null values and are not backfilled.
 
 The framework provider count is its actual `loadSnapshot` callback. The native
 reference builds one binding-index Map from owned valid data; its application

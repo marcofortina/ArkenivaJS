@@ -5,12 +5,90 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import canonicalize from 'canonicalize';
+import { createRequire } from 'node:module';
+import { observeStartupRouterCompilation } from '../routing-startup-compiler.mjs';
 import { startupCases, startupCorpus, startupDatasetMetadata } from '../routing-startup-policy.mjs';
 import {
   captureStartupMemory,
   startupMemoryFields,
   summarizeStartupMemory,
 } from '../routing-startup-memory.mjs';
+
+const fromFastify = createRequire(createRequire(import.meta.url).resolve('fastify')),
+  Router = fromFastify('find-my-way');
+
+test('Startup compiler observation counts actual upstream installations and duplicate-route rejection', () => {
+  const router = Router(),
+    handler = () => {},
+    observer = observeStartupRouterCompilation(),
+    before = observer.snapshot();
+  try {
+    assert.equal(before.attempted, 0);
+    assert.equal(router.on('GET', '/owned-compiler-control', handler), undefined);
+    assert.equal(router.find('GET', '/owned-compiler-control').handler, handler);
+    assert.throws(() => router.on('GET', '/owned-compiler-control', handler));
+    const actual = observer.snapshot();
+    assert.equal(actual.attempted, 2);
+    assert.equal(actual.compiled, 1);
+    assert.equal(actual.rejected, 1);
+    assert.equal(actual.version, '9.10.0');
+    assert.ok(Object.isFrozen(actual));
+    assert.equal(before.attempted, 0);
+  } finally {
+    observer.restore();
+  }
+  assert.equal(observer.isRestored(), true);
+  observer.restore();
+});
+
+test('Startup compiler observation preserves the receiver, argument identity, return and thrown value', (t) => {
+  const router = Router(),
+    args = [{ owned: true }, 'owned-path', () => {}],
+    result = Object.freeze({ returned: true }),
+    failure = new Error('Owned compiler fault');
+  let throwing = false;
+  t.mock.method(Router.prototype, '_on', function (...observed) {
+    assert.equal(this, router);
+    assert.equal(observed.length, args.length);
+    for (let index = 0; index < args.length; index++) assert.equal(observed[index], args[index]);
+    if (throwing) throw failure;
+    return result;
+  });
+  const observer = observeStartupRouterCompilation();
+  try {
+    assert.equal(Reflect.apply(router._on, router, args), result);
+    throwing = true;
+    assert.throws(
+      () => Reflect.apply(router._on, router, args),
+      (error) => error === failure,
+    );
+    const actual = observer.snapshot();
+    assert.equal(actual.attempted, 2);
+    assert.equal(actual.compiled, 1);
+    assert.equal(actual.rejected, 1);
+  } finally {
+    observer.restore();
+    t.mock.restoreAll();
+  }
+});
+
+test('Startup compiler observation refuses a second owner and never overwrites a foreign replacement', () => {
+  const original = Object.getOwnPropertyDescriptor(Router.prototype, '_on'),
+    observer = observeStartupRouterCompilation(),
+    owned = Object.getOwnPropertyDescriptor(Router.prototype, '_on'),
+    foreign = () => {};
+  try {
+    assert.throws(() => observeStartupRouterCompilation());
+    Object.defineProperty(Router.prototype, '_on', { ...owned, value: foreign });
+    assert.throws(() => observer.snapshot());
+    assert.throws(() => observer.restore());
+    assert.equal(Router.prototype._on, foreign);
+  } finally {
+    Object.defineProperty(Router.prototype, '_on', owned);
+    observer.restore();
+  }
+  assert.deepEqual(Object.getOwnPropertyDescriptor(Router.prototype, '_on'), original);
+});
 
 const fixture = {
   issuer: 'http://127.0.0.1:1/',
