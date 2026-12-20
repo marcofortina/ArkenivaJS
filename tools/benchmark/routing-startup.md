@@ -110,6 +110,34 @@ is not memory overhead per 1,000 bindings. Independent production cold starts,
 percentile/variance budgets, complete resource parity and performance regression
 or release acceptance remain unsupported.
 
+The worker also retains actual `process.memoryUsage()` byte counters immediately
+before dataset construction, after construction, after application configuration,
+at READY, after the first authorized response and after physical application
+cleanup. Rejected snapshots have no READY or first-response memory endpoint.
+These are individual process observations without forced garbage collection;
+they do not identify retained objects, a leak, or a phase-specific peak. The
+post-cleanup endpoint still has the owned corpus and worker references in scope.
+Endpoint observation occurs outside each named phase's timing endpoints, while
+the complete child and supervisor windows include observation overhead.
+
+`observedActivationMemory` compares only complete, accepted observations with
+identical Node, Git/dirty status and source hashes. For each native/framework
+mode separately, it subtracts after-dataset memory from READY memory, subtracts
+the corresponding one-binding process's difference, and normalizes by the
+additional binding count: `1000 * (larger activation - reference activation) /
+(larger bindings - 1)`. It retains RSS, heap-used, heap-total, external and array
+buffer differences separately. These overlapping counters must never be added.
+This names an observed size-normalized application-activation footprint, including
+configuration, indexes, validation, listeners and allocator/GC noise. Dataset and
+application owner-table construction precede activation; both remain in scope.
+Negative differences remain negative rather than being hidden or clamped.
+
+The four comparisons contain one observation per size/mode, with no uncertainty
+estimate, framework-minus-native overhead verdict or retained-heap attribution.
+They neither establish linear memory scaling nor replace repeated/calibrated
+memory budgets. Historical startup receipts without these endpoints retain
+their original meaning and must not be retroactively populated from peak RSS.
+
 The directory is exclusive 0700 and each bounded JSON artifact exclusive 0600.
 Raw case observations include actual supervisor quality/retirement data, safe
 error codes and handler/listener counts. Tokens, keys, trust-file paths, owner

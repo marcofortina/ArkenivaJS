@@ -9,6 +9,7 @@ import { mkdtemp, rm, readFile, stat, readdir, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startupMemoryFields, summarizeStartupMemory } from '../routing-startup-memory.mjs';
 
 const execute = promisify(execFile),
   cli = fileURLToPath(new URL('../routing-startup.mjs', import.meta.url));
@@ -18,7 +19,7 @@ test(
   { timeout: 150000 },
   async (t) => {
     const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-routing-startup-')),
-      output = join(directory, 'report');
+      output = process.env.ARKENIVA_ROUTING_STARTUP_TEST_DIRECTORY ?? join(directory, 'report');
     try {
       await execute(process.execPath, [cli, '--verify', '--output', output], {
         timeout: 140000,
@@ -39,6 +40,11 @@ test(
       assert.equal(report.timed, true);
       assert.equal(report.ownedFixtureCleanupComplete, true);
       assert.equal(new Set(report.observations.map((row) => row.workerPid)).size, 9);
+      assert.deepEqual(
+        report.observedActivationMemory,
+        summarizeStartupMemory(report.observations),
+      );
+      assert.equal(report.observedActivationMemory.comparisons.length, 4);
       assert.doesNotMatch(
         encoded,
         /owned-routing-(?:north|south)-row|Bearer |unapproved-client-selection/,
@@ -63,6 +69,12 @@ test(
           row.scenario.snapshot === 'duplicate-binding' ? 101 : row.scenario.bindings,
         );
         assert.equal(row.dataset.uniqueBindingCount, row.scenario.bindings);
+        for (const phase of ['beforeDataset', 'afterDataset', 'afterConfiguration', 'afterCleanup'])
+          for (const field of startupMemoryFields)
+            assert.ok(
+              Number.isSafeInteger(row.memoryEndpoints[phase][field]) &&
+                row.memoryEndpoints[phase][field] >= 0,
+            );
         for (const field of [
           'applicationImportsMs',
           'datasetConstructionMs',
@@ -85,10 +97,18 @@ test(
           assert.ok(row.timings.startToFirstAuthorizedResponseMs >= row.timings.startToReadyMs);
           assert.equal(row.timings.startToRejectedMs, null);
           assert.equal(row.expectedFailureObserved, false);
+          for (const phase of ['afterReady', 'afterFirstResponse'])
+            for (const field of startupMemoryFields)
+              assert.ok(
+                Number.isSafeInteger(row.memoryEndpoints[phase][field]) &&
+                  row.memoryEndpoints[phase][field] >= 0,
+              );
         } else {
           assert.equal(row.sampleCount, 1);
           assert.equal(row.authorizedResponseSampleCount, 0);
           assert.equal(row.expectedFailureObserved, true);
+          assert.equal(row.memoryEndpoints.afterReady, null);
+          assert.equal(row.memoryEndpoints.afterFirstResponse, null);
           assert.equal(row.firstResponse, null);
           assert.equal(row.nodeListenerObservation.listenAttempts, 0);
           assert.equal(row.nodeListenerObservation.listeningEvents, 0);

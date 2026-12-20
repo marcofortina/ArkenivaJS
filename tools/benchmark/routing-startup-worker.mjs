@@ -55,6 +55,15 @@ export async function runRoutingStartupWorker(input) {
     logViolations = 0,
     tail = '',
     corpus;
+  const memoryEndpoints = {
+    beforeDataset: null,
+    afterDataset: null,
+    afterConfiguration: null,
+    afterReady: null,
+    afterFirstResponse: null,
+    afterCleanup: null,
+  };
+  let captureMemory;
   let privacy, privateValues;
   try {
     const began = performance.now();
@@ -65,6 +74,7 @@ export async function runRoutingStartupWorker(input) {
       { observeSessionsParent },
       { routingScalePrivateValues },
       { assertRoutingPrivacy },
+      { captureStartupMemory },
     ] = await Promise.all([
       import('./routing-startup-policy.mjs'),
       import('./routing-startup-native.mjs'),
@@ -72,11 +82,13 @@ export async function runRoutingStartupWorker(input) {
       import('./sessions-workload.mjs'),
       import('./routing-scale-corpus.mjs'),
       import('./routing-sustained-fixture.mjs'),
+      import('./routing-startup-memory.mjs'),
     ]);
     assertStartupCase(input.scenario);
     assert.equal(input.metadata.nodeVersion, process.version);
     privacy = assertRoutingPrivacy;
     privateValues = routingScalePrivateValues(input.fixture);
+    captureMemory = captureStartupMemory;
     let libraries;
     if (input.scenario.mode === 'BASELINE') {
       const [{ default: Fastify }, { createRemoteJWKSet, jwtVerify }, { readFile }] =
@@ -94,11 +106,13 @@ export async function runRoutingStartupWorker(input) {
     }
     timings.applicationImportsMs = performance.now() - began;
     stop = observeSessionsParent();
+    memoryEndpoints.beforeDataset = captureMemory();
     stage = 'dataset';
     const constructed = performance.now();
     corpus = startupCorpus(input.fixture, input.scenario);
     dataset = startupDatasetMetadata(corpus);
     timings.datasetConstructionMs = performance.now() - constructed;
+    memoryEndpoints.afterDataset = captureMemory();
     const configured = performance.now();
     stage = 'configuration';
     if (input.scenario.mode === 'BASELINE') {
@@ -168,6 +182,7 @@ export async function runRoutingStartupWorker(input) {
       };
     }
     timings.applicationConfigurationMs = performance.now() - configured;
+    memoryEndpoints.afterConfiguration = captureMemory();
     stage = 'start';
     const started = performance.now();
     let startupError;
@@ -182,6 +197,7 @@ export async function runRoutingStartupWorker(input) {
       timings.startToReadyMs = settled - started;
       timings.startToRejectedMs = null;
       assert.equal(service.state(), 'READY');
+      memoryEndpoints.afterReady = captureMemory();
       assert.equal(listenAttempts, 1);
       assert.equal(listeningEvents, 1);
       stage = 'first-authorized-response';
@@ -211,6 +227,7 @@ export async function runRoutingStartupWorker(input) {
         intermediate: 0,
       });
       firstResponse = { status: 200, actualAuthorizedHandlerCalls: 1, ownerRowVerified: true };
+      memoryEndpoints.afterFirstResponse = captureMemory();
     } else {
       assert.ok(startupError, 'Invalid registry startup must reject');
       codes = safeCodes(startupError);
@@ -256,6 +273,7 @@ export async function runRoutingStartupWorker(input) {
       );
       assert.equal([...listened].filter((server) => server.listening).length, 0);
       assert.equal(logViolations, 0, 'Private input reached the startup log sink');
+      memoryEndpoints.afterCleanup = captureMemory();
       cleanupComplete = true;
     } catch (error) {
       failedStage ??= 'cleanup';
@@ -304,6 +322,7 @@ export async function runRoutingStartupWorker(input) {
         ? 'Fastify listen call to returned bound address'
         : 'Public application.start call to READY resolution',
     dataset: dataset ?? null,
+    memoryEndpoints,
     providerLoads: providerLoads ?? null,
     nativeBindingMapBuildCount: nativeBindingMapBuildCount ?? null,
     handlerCounters: corpus?.stats() ?? null,

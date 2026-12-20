@@ -11,6 +11,7 @@ import { arch, cpus, platform, release, totalmem } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { captureFile } from '../../scripts/file-capture.mjs';
 import { startupCases } from './routing-startup-policy.mjs';
+import { summarizeStartupMemory } from './routing-startup-memory.mjs';
 import { runSupervisedWorker } from './supervised-resources.mjs';
 import { observeSessionsParent } from './sessions-workload.mjs';
 import {
@@ -22,6 +23,7 @@ import { routingScalePrivateValues } from './routing-scale-corpus.mjs';
 const sourceNames = [
   'routing-startup.mjs',
   'routing-startup-policy.mjs',
+  'routing-startup-memory.mjs',
   'routing-startup-native.mjs',
   'routing-startup-worker.mjs',
   'routing-scale-corpus.mjs',
@@ -320,6 +322,7 @@ await save('report.json', {
   sufficientlyRepeated: false,
   releaseGate: false,
   parentResource,
+  observedActivationMemory: summarizeStartupMemory(observations),
   ownedFixtureCleanupComplete: true,
   unsupported: {
     osPageCacheCold: null,
