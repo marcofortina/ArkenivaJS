@@ -112,6 +112,13 @@ use mode `0600` and exclusive creation; a privacy or persistence failure stops t
 run. The strict load, exporter, 387-call and 55-counter gates remain mandatory.
 `report.json` is written only after all four profiles and final source checks pass.
 
+Each profile uses a fresh random 256-bit comparison key for HMAC-SHA256
+leak detection. Only the worker and its parent share this key over private
+IPC. It is separate from the provider keys. The parent checks the worker's
+corpus against the issued token before accepting observations. Both profile
+checkpoints and failure records reject private values and comparison tags
+in serialized property names and values.
+
 No raw corpus, OTLP bodies or sensitive comparison fingerprints are persisted in
 reports or checkpoints. Worker diagnostics are never forwarded. Shutdown aborts
 outstanding provider work and closes owned listeners, applications and schemas. The parent

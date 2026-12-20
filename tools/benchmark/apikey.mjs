@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, fork } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile, realpath, mkdir, writeFile } from 'node:fs/promises';
 import { arch, cpus, platform, release, totalmem } from 'node:os';
@@ -13,7 +13,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { apiKeyFixture } from '../../examples/postgres/dist-test/integration/api-key-fixture.js';
 import { countSensitiveValues, fingerprint } from './mfa-privacy.mjs';
 import { runOrder } from './http-analysis.mjs';
-import { writeApiKeyObservation } from './apikey-observations.mjs';
+import {
+  credentialIdentifier,
+  privateCredentialJson,
+  writeApiKeyObservation,
+} from './apikey-observations.mjs';
 import { apiKeyOfferedLoadFailure } from './apikey-calibration-policy.mjs';
 import {
   parseApiKeyBenchmarkArguments,
@@ -242,6 +246,9 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
       const before = await totalAttempts(),
         calls = {},
         providerTiming = diagnosticMode ? createApiKeyProviderTimingCapture() : undefined;
+      // The privacy key is independent of every provider key and unique to this profile.
+      const comparisonKey = randomBytes(32),
+        identify = credentialIdentifier(Buffer.from(comparisonKey));
       const result = await new Promise((resolve, reject) => {
         let result,
           failed = false,
@@ -272,7 +279,7 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
             if (noise > 1048576) child.kill('SIGKILL');
           });
         child.on('message', (message) => {
-          if (message.type === 'ready') child.send({ type: 'initialize', fixture });
+          if (message.type === 'ready') child.send({ type: 'initialize', fixture, comparisonKey });
           else if (message.type === 'cancel') controllers.get(message.id)?.abort();
           else if (message.type === 'rpc') {
             try {
@@ -344,7 +351,11 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
             reject(new Error('Credential benchmark worker failed at ' + stage));
           else resolve(result);
         });
-      });
+      }).finally(() => comparisonKey.fill(0));
+      assert.ok(
+        Array.isArray(result.fingerprints) && result.fingerprints.includes(identify(fixture.token)),
+        'Credential privacy corpus does not match the active profile',
+      );
       const providerDiagnostic = providerTiming
         ? {
             diagnosticOnly: true,
@@ -370,11 +381,11 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
         ) {
           await writeFile(
             resolve(directory, 'failure.json'),
-            JSON.stringify(
+            privateCredentialJson(
               { status: 'FAIL', mode, record: result.report.record, providerCalls: calls },
-              null,
-              2,
-            ) + '\n',
+              result.fingerprints,
+              identify,
+            ),
             { mode: 0o600, flag: 'wx' },
           );
           // A dropped offer cannot conceal failed persistence, privacy or export controls.
@@ -393,7 +404,7 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
             const privateValues = new Set(result.fingerprints);
             assert.equal(
               capture.bodies.reduce(
-                (sum, body) => sum + countSensitiveValues(body, privateValues),
+                (sum, body) => sum + countSensitiveValues(body, privateValues, identify),
                 0,
               ),
               0,
@@ -454,7 +465,7 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
         assert.equal(tasks.size, 0);
         const privateValues = new Set(result.fingerprints),
           findings = capture.bodies.reduce(
-            (sum, body) => sum + countSensitiveValues(body, privateValues),
+            (sum, body) => sum + countSensitiveValues(body, privateValues, identify),
             0,
           );
         assert.equal(
@@ -519,6 +530,7 @@ export async function runApiKeyBenchmark(args = process.argv.slice(2)) {
             providerCalls: calls,
           },
           result.fingerprints,
+          identify,
         );
       }
       capture.bodies.length = 0;

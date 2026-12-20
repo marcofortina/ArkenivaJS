@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 export const fingerprint = (value) => createHash('sha256').update(value).digest('hex');
 
 /** Empty binding components represent absence; retain every nonempty private value and verifier component. */
-export function rememberSensitiveValues(input, fingerprints) {
+export function rememberSensitiveValues(input, fingerprints, identify = fingerprint) {
   const pending = [[input, 0]],
     seen = new WeakSet();
   let nodes = 0;
@@ -19,11 +19,11 @@ export function rememberSensitiveValues(input, fingerprints) {
     if (typeof value === 'string') {
       if (!value.length) continue;
       if (value.length > 65536) throw new Error('Privacy corpus string capacity exceeded');
-      fingerprints.add(fingerprint(value));
+      fingerprints.add(identify(value));
       const verifier = /^(.+):([a-f0-9]{64})$/.exec(value);
       if (verifier) {
-        fingerprints.add(fingerprint(verifier[1]));
-        fingerprints.add(fingerprint(verifier[2]));
+        fingerprints.add(identify(verifier[1]));
+        fingerprints.add(identify(verifier[2]));
       }
       if (fingerprints.size > 250000) throw new Error('Privacy corpus capacity exceeded');
     } else if (value && typeof value === 'object' && !seen.has(value)) {
@@ -38,7 +38,7 @@ export function rememberSensitiveValues(input, fingerprints) {
 }
 
 /** Inspect bounded JSON data without retaining factor material or invoking object accessors. */
-export function countSensitiveValues(value, fingerprints) {
+export function countSensitiveValues(value, fingerprints, identify = fingerprint) {
   const hashes = fingerprints instanceof Set ? fingerprints : new Set(fingerprints);
   if (hashes.size > 250000) throw new Error('Privacy fingerprint capacity exceeded');
   const pending = [value],
@@ -50,11 +50,11 @@ export function countSensitiveValues(value, fingerprints) {
     const item = pending.pop();
     if (typeof item === 'string') {
       if (item.length > 2097152) throw new Error('Privacy string capacity exceeded');
-      if (hashes.has(fingerprint(item))) count++;
+      if (hashes.has(identify(item))) count++;
       const matches = item.matchAll(
         /otpauth:\/\/[^\s"'<>]+|(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{32,2048}(?![A-Za-z0-9_-])|\b\d{6}\b/g,
       );
-      for (const match of matches) if (hashes.has(fingerprint(match[0]))) count++;
+      for (const match of matches) if (hashes.has(identify(match[0]))) count++;
     } else if (item && typeof item === 'object' && !seen.has(item)) {
       seen.add(item);
       for (const field of Object.values(Object.getOwnPropertyDescriptors(item))) {

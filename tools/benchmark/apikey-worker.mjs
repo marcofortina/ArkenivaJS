@@ -12,6 +12,7 @@ import { loggingPlugin } from '@arkenivajs/logging';
 import { createTelemetry } from '@arkenivajs/telemetry';
 import { directApiKeyVerifier } from './apikey-native.mjs';
 import { wrongApiKeySecret, expectApiKeyDenial } from './apikey-denials.mjs';
+import { credentialIdentifier } from './apikey-observations.mjs';
 import { rememberSensitiveValues } from './mfa-privacy.mjs';
 import { quantile } from './http-analysis.mjs';
 import { observeGc } from './gc-observer.mjs';
@@ -29,13 +30,14 @@ assert.ok(
 const initialized = new Promise((resolve) =>
   process.once('message', (message) => {
     assert.equal(message.type, 'initialize');
-    resolve(message.fixture);
+    resolve(message);
   }),
 );
 process.send({ type: 'ready' });
-const fixture = await initialized,
+const { fixture, comparisonKey } = await initialized,
+  identify = credentialIdentifier(comparisonKey),
   sensitive = new Set();
-const remember = (value) => rememberSensitiveValues(value, sensitive);
+const remember = (value) => rememberSensitiveValues(value, sensitive, identify);
 remember(fixture.token);
 remember(fixture.token.split('.'));
 remember(fixture.subject);

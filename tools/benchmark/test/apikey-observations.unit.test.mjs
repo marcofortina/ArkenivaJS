@@ -7,8 +7,14 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { writeApiKeyObservation } from '../apikey-observations.mjs';
-import { fingerprint } from '../mfa-privacy.mjs';
+import {
+  credentialIdentifier,
+  privateCredentialJson,
+  writeApiKeyObservation,
+} from '../apikey-observations.mjs';
+import { rememberSensitiveValues } from '../mfa-privacy.mjs';
+
+const fingerprint = credentialIdentifier(randomBytes(32));
 
 const observation = (mode, overrides = {}) => ({
   mode,
@@ -37,7 +43,7 @@ async function withDirectory(run) {
 
 test('Credential observations retain earlier and rejected raw profiles without a final acceptance report', async () => {
   await withDirectory(async (directory) => {
-    await writeApiKeyObservation(directory, observation('BASELINE'), []);
+    await writeApiKeyObservation(directory, observation('BASELINE'), [], fingerprint);
     const rejected = observation('STANDARD', {
       report: {
         mode: 'STANDARD',
@@ -57,7 +63,7 @@ test('Credential observations retain earlier and rejected raw profiles without a
           validationError = error;
           throw error;
         } finally {
-          await writeApiKeyObservation(directory, rejected, []);
+          await writeApiKeyObservation(directory, rejected, [], fingerprint);
         }
       },
       (error) => error === validationError && error.code === 'ERR_ASSERTION',
@@ -79,15 +85,20 @@ test('Credential observations retain earlier and rejected raw profiles without a
 
 test('Credential observation files are private, exclusive and isolated by the closed profile name', async () => {
   await withDirectory(async (directory) => {
-    await writeApiKeyObservation(directory, observation('FRAMEWORK'), []);
+    await writeApiKeyObservation(directory, observation('FRAMEWORK'), [], fingerprint);
     const path = join(directory, 'framework-observations.json'),
       original = await readFile(path);
     assert.equal((await stat(path)).mode & 0o777, 0o600);
-    await assert.rejects(writeApiKeyObservation(directory, observation('FRAMEWORK'), []), {
-      code: 'EEXIST',
-    });
+    await assert.rejects(
+      writeApiKeyObservation(directory, observation('FRAMEWORK'), [], fingerprint),
+      {
+        code: 'EEXIST',
+      },
+    );
     assert.deepEqual(await readFile(path), original);
-    await assert.rejects(writeApiKeyObservation(directory, observation('../outside'), []));
+    await assert.rejects(
+      writeApiKeyObservation(directory, observation('../outside'), [], fingerprint),
+    );
     assert.deepEqual(await readdir(directory), ['framework-observations.json']);
   });
 });
@@ -98,7 +109,12 @@ test('Credential observations refuse raw secrets in report values or property na
       privateValues = [fingerprint(secret)];
     for (const report of [{ note: 'leaked ' + secret }, { [secret]: 1 }]) {
       await assert.rejects(
-        writeApiKeyObservation(directory, observation('DETAILED', { report }), privateValues),
+        writeApiKeyObservation(
+          directory,
+          observation('DETAILED', { report }),
+          privateValues,
+          fingerprint,
+        ),
         /private material/,
       );
       assert.deepEqual(await readdir(directory), []);
@@ -111,9 +127,12 @@ test('Credential observations exclude comparison corpora and refuse fingerprints
     const secret = randomBytes(32).toString('base64url'),
       comparison = fingerprint(secret);
     await assert.rejects(
-      writeApiKeyObservation(directory, observation('DETAILED', { report: { note: comparison } }), [
-        comparison,
-      ]),
+      writeApiKeyObservation(
+        directory,
+        observation('DETAILED', { report: { note: comparison } }),
+        [comparison],
+        fingerprint,
+      ),
       /comparison fingerprints/,
     );
     assert.deepEqual(await readdir(directory), []);
@@ -121,6 +140,7 @@ test('Credential observations exclude comparison corpora and refuse fingerprints
       directory,
       observation('DETAILED', { fingerprints: [comparison], corpus: [secret] }),
       [comparison],
+      fingerprint,
     );
     const value = await readFile(join(directory, 'detailed-observations.json'), 'utf8');
     assert.equal(value.includes(comparison), false);
@@ -128,4 +148,29 @@ test('Credential observations exclude comparison corpora and refuse fingerprints
     assert.equal(value.includes('fingerprints'), false);
     assert.equal(value.includes('corpus'), false);
   });
+});
+
+test('Private IPC copies match only within one credential profile and are cleared after import', () => {
+  const parent = randomBytes(32),
+    worker = Buffer.from(parent),
+    identify = credentialIdentifier(parent),
+    remote = credentialIdentifier(worker),
+    other = credentialIdentifier(randomBytes(32)),
+    value = randomBytes(32).toString('base64url');
+  assert.ok(parent.every((byte) => byte === 0) && worker.every((byte) => byte === 0));
+  assert.equal(identify(value), remote(value));
+  assert.notEqual(identify(value), other(value));
+  for (const invalid of [undefined, '', Buffer.alloc(31), Buffer.alloc(33)])
+    assert.throws(() => credentialIdentifier(invalid), /Invalid comparison key/);
+  const corpus = new Set();
+  rememberSensitiveValues({ token: value }, corpus, remote);
+  assert.ok(corpus.has(identify(value)));
+  for (const item of [value, remote(value)]) {
+    for (const record of [{ note: 'rejected ' + item }, { [item]: true }])
+      assert.throws(
+        () => privateCredentialJson({ status: 'FAIL', record }, corpus, identify),
+        /private/,
+      );
+  }
+  assert.throws(() => privateCredentialJson({}, corpus));
 });
