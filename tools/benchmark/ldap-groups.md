@@ -75,3 +75,10 @@ strings fail. `ARKENIVA_LDAP_GROUPS_WINDOW_TEST_DIRECTORY` retains numeric phase
 worker-failure and final JSON observations outside the checkout. Failed phase
 checkpoints stay `UNVERIFIED`. Short-window success establishes no calibrated
 capacity, complete security-policy parity, repeated-campaign or soak acceptance.
+
+CI also runs the checked group windows on each supported Node line at an
+explicit one offer per second. It keeps the legacy comparison gate and retains
+the separate private window directory for fourteen days on success or failure.
+Missing phase evidence fails the upload gate; failed checkpoints do not become
+performance acceptance. The five-offer default remains a separate capacity
+check and is not qualified by the shared-runner probe.

@@ -616,6 +616,24 @@ jobs:
           path: ${{ runner.temp }}/ldap-groups-evidence/**/*.json
           retention-days: 14
           if-no-files-found: error
+      - name: Verify fixed-offer nested LDAPS group windows
+        id: ldap-groups-window
+        env:
+          ARKENIVA_LDAP_BENCHMARK_DISPOSABLE: '1'
+          ARKENIVA_LDAP_WINDOW_TEST_RATE: '1'
+          ARKENIVA_LDAP_GROUPS_WINDOW_TEST_DIRECTORY: ${{ runner.temp }}/ldap-groups-window-evidence
+        run: |
+          umask 077
+          mkdir -m 700 "$ARKENIVA_LDAP_GROUPS_WINDOW_TEST_DIRECTORY"
+          pnpm --filter @arkenivajs/benchmark-foundation test:integration:ldap-groups-sustained
+      - name: Retain completed or failed nested LDAPS group windows
+        if: always() && (steps.ldap-groups-window.outcome == 'success' || steps.ldap-groups-window.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ldap-groups-window-node-${{ matrix.node }}
+          path: ${{ runner.temp }}/ldap-groups-window-evidence/**/*.json
+          retention-days: 14
+          if-no-files-found: error
       - run: pnpm --filter @arkenivajs/example-ldap test:integration
       - name: Verify the public LDAP consumer using packed artifacts
         run: pnpm test:packed:examples --integration ldap
