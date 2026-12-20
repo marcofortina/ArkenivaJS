@@ -1,5 +1,14 @@
 # Local foundation measurements
 
+Timed runs through `runPureComparison` record the UTC start before the first
+profile, the shuffle seed and the four modes in execution order. The
+`hardware` object records OS-visible memory in bytes and, on Linux, the
+coordinator's CPU affinity, CPU 0 governor and the visible cgroup v2 root
+`cpu.max` and `memory.max` values. Missing or inaccessible settings are
+`null`. These observations do not establish worker pinning, effective nested
+quotas or exclusive use of a machine. Untimed verification keeps its original
+report shape. No process environment or complete process status is exported.
+
 Supported `runPureWorker` smoke adapters explicitly retain Tinybench's measured
 `rawLatency.values` in milliseconds, with one value per `sampleCount` and warmup
 excluded. The finite sample ceiling rejects excess rather than truncating results.

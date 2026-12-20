@@ -7,9 +7,10 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { access, mkdir, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { tmpdir, totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { assertRawLatencySamples } from './raw-latency.mjs';
+import { runOrder } from '../http-analysis.mjs';
 
 const cli = fileURLToPath(new URL('./fixtures/pure-classification-cli.mjs', import.meta.url));
 for (const operation of ['--verify', '--smoke'])
@@ -25,10 +26,15 @@ for (const operation of ['--verify', '--smoke'])
         sampled = operation === '--smoke';
       try {
         await mkdir(retirement, { mode: 0o700 });
+        const before = Date.now();
         const child = await promisify(execFile)(
           process.execPath,
           [cli, operation, output, retirement],
-          { timeout: 30000, maxBuffer: 1048576 },
+          {
+            timeout: 30000,
+            maxBuffer: 1048576,
+            env: { ...process.env, ARKENIVA_PRIVATE_TEST_VALUE: 'private-runner-marker' },
+          },
         );
         const encoded = await readFile(join(output, 'report.json'), 'utf8'),
           report = JSON.parse(encoded),
@@ -42,6 +48,46 @@ for (const operation of ['--verify', '--smoke'])
         assert.equal(summary.classification, 'FUNCTIONAL_PROBE');
         assert.equal(report.records.length, 4);
         assert.equal(report.collector.inputOccurrences, 0);
+        assert.ok(!encoded.includes('private-runner-marker'));
+        if (sampled) {
+          const started = Date.parse(report.startedAt);
+          assert.ok(started >= before && started <= Date.now());
+          assert.equal(report.orderSeed, 137);
+          assert.deepEqual(
+            report.modeOrder,
+            runOrder(1, report.orderSeed).map(({ mode }) => mode),
+          );
+          assert.deepEqual(
+            report.modeOrder,
+            report.records.map(({ mode }) => mode),
+          );
+          assert.equal(report.hardware.totalMemoryBytes, totalmem());
+          if (process.platform === 'linux') {
+            const status = await readFile('/proc/self/status', 'utf8');
+            assert.equal(
+              report.hardware.coordinatorCpuAffinity,
+              status.match(/^Cpus_allowed_list:[ \t]*(.+)$/m)?.[1] ?? null,
+            );
+          }
+          for (const [field, path] of [
+            ['cpu0Governor', '/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor'],
+            ['cgroupCpuMax', '/sys/fs/cgroup/cpu.max'],
+            ['cgroupMemoryMax', '/sys/fs/cgroup/memory.max'],
+          ]) {
+            const value =
+              process.platform === 'linux'
+                ? await readFile(path, 'utf8').then(
+                    (text) => text.trim() || null,
+                    () => null,
+                  )
+                : null;
+            assert.equal(report.hardware[field], value);
+          }
+        } else {
+          for (const field of ['startedAt', 'modeOrder', 'orderSeed'])
+            assert.ok(!Object.hasOwn(report, field));
+          assert.ok(!Object.hasOwn(report.hardware, 'coordinatorCpuAffinity'));
+        }
         let callbacks = 0,
           samples = 0;
         for (const row of report.records) {

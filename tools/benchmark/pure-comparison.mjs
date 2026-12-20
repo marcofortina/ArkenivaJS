@@ -3,8 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { fork, execFileSync } from 'node:child_process';
-import { mkdir, realpath, writeFile } from 'node:fs/promises';
-import { arch, cpus, platform, release } from 'node:os';
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { arch, cpus, platform, release, totalmem } from 'node:os';
 import { basename, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { types } from 'node:util';
@@ -12,6 +12,27 @@ import { createHash } from 'node:crypto';
 import { captureFile } from '../../scripts/file-capture.mjs';
 import { runOrder } from './http-analysis.mjs';
 import { createPureCollector } from './pure-collector.mjs';
+
+/** Capture only the coordinator's visible limits, never its full environment or process status. */
+async function runnerLimits() {
+  const optional = async (path) => {
+    if (process.platform !== 'linux') return null;
+    try {
+      return (await readFile(path, 'utf8')).trim() || null;
+    } catch (error) {
+      if (['ENOENT', 'EACCES', 'EPERM', 'ENOTDIR'].includes(error.code)) return null;
+      throw error;
+    }
+  };
+  const status = await optional('/proc/self/status');
+  return {
+    totalMemoryBytes: totalmem(),
+    coordinatorCpuAffinity: status?.match(/^Cpus_allowed_list:[ \t]*(.+)$/m)?.[1] ?? null,
+    cpu0Governor: await optional('/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor'),
+    cgroupCpuMax: await optional('/sys/fs/cgroup/cpu.max'),
+    cgroupMemoryMax: await optional('/sys/fs/cgroup/memory.max'),
+  };
+}
 
 export async function runPureComparison(definition, args = process.argv.slice(2)) {
   assert.ok(
@@ -133,6 +154,9 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
   const fixture = definition.fixture,
     privacyValues = definition.privacyValues;
   assert.ok(privacyValues.every((value) => typeof value === 'string' && value.length > 0));
+  const orderSeed = 137,
+    modeOrder = runOrder(1, orderSeed).map(({ mode }) => mode),
+    limits = args[0] === '--verify' ? undefined : await runnerLimits();
   const records = [],
     coordinatorProfiles = [];
   let active, coordinatorObserver, coordinatorProfile;
@@ -143,7 +167,8 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
   });
   const endpoint = 'http://127.0.0.1:' + collector.address().port;
   try {
-    for (const { mode } of runOrder(1, 137)) {
+    const startedAt = new Date().toISOString();
+    for (const mode of modeOrder) {
       let profileDirectory;
       if (sustainedPlan) {
         profileDirectory = resolve(directory, mode.toLowerCase());
@@ -404,6 +429,7 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
           .length > 0,
       sourceFilesSha256,
       nodeVersion: process.version,
+      ...(limits ? { startedAt, orderSeed, modeOrder } : {}),
       classification: sustainedPlan?.measured ? 'CONTROLLED_MEASUREMENT' : 'FUNCTIONAL_PROBE',
       measured: sustainedPlan?.measured ?? false,
       timed: records.some((record) => record.timed),
@@ -415,6 +441,7 @@ export async function runPureComparison(definition, args = process.argv.slice(2)
         platform: platform(),
         kernel: release(),
         architecture: arch(),
+        ...limits,
       },
       inputs: sustainedPlan
         ? {
