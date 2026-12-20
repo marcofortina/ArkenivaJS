@@ -179,8 +179,21 @@ async function collect(name, fault, certificateField = 'rootDer') {
           if (output > 65536) child.kill('SIGKILL');
         });
       child.on('message', (message) => {
-        if (message.type === 'ready') child.send({ type: 'initialize', fixture: backend.fixture });
-        else if (message.type === 'result') result = message;
+        if (message.type === 'ready') {
+          // Mirror the API key controller's private IPC handshake for every fault path.
+          const comparisonKey = name === 'apikey' ? randomBytes(32) : undefined;
+          child.send(
+            {
+              type: 'initialize',
+              fixture: backend.fixture,
+              ...(comparisonKey ? { comparisonKey } : {}),
+            },
+            (error) => {
+              comparisonKey?.fill(0);
+              if (error) reject(error);
+            },
+          );
+        } else if (message.type === 'result') result = message;
         else if (message.type === 'failed') failure = message;
         else if (message.type === 'gc-boundary-closed') closed = message;
         else if (['rpc', 'trust-request'].includes(message.type)) {
