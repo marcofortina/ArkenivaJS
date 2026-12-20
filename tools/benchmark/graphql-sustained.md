@@ -134,6 +134,16 @@ child events must not duplicate network byte counters. Queue drops and exporter
 failures prevent success. Detailed spans are actual SDK exports, not synthetic
 observations added to make the benchmark pass.
 
+Sustained usage capture retains 32 stock 10 MiB JSONL rotations and streams all
+members oldest-first through the existing ownership/privacy/parentage reader.
+It rejects more than one million rows or 256 MiB of usage data. Duplicate event
+IDs, child byte counters, missing parents and changed files remain invalid.
+Exact parent/child counts must match authenticated HTTP completions, and all rows
+must match the SDK's enqueued and exported totals. Complete missing pairs cannot
+qualify even when the remaining records form valid parent/child relationships.
+Reports bind every usage member by byte count, row count and SHA-256. A new
+completion attempt clears previously verified technical usage before checking it.
+
 A failed exporter flush retains its fixed backend error code and an actual
 SDK/meter counter snapshot before cleanup. A missing snapshot remains `null`;
 it is never replaced with zero loss. Technical usage remains `null` until its

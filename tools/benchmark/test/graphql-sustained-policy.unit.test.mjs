@@ -11,6 +11,8 @@ import { setTimeout as delay, setImmediate } from 'node:timers/promises';
 import { createServer } from 'node:https';
 import { createHttpTlsFixture } from '../http-tls.mjs';
 import { createGraphqlSustainedCollector } from '../graphql-sustained.mjs';
+import { createMeter, createJsonlExporter } from '@arkenivajs/metering';
+import { captureGraphqlH2Usage } from '../graphql-h2-evidence.mjs';
 import {
   createGraphqlSustainedClient,
   graphqlSustainedRequest,
@@ -128,6 +130,99 @@ test('Collector byte capacity rejects unsafe values without coercion before open
   ])
     await assert.rejects(createGraphqlSustainedCollector([], value));
   assert.equal(coerced, 0);
+});
+
+test('Usage reader rejects invalid row and byte bounds before accessing the filesystem', async () => {
+  for (const [rows, bytes] of [
+    [0, 1],
+    [1000001, 1],
+    [1.5, 1],
+    ['1', 1],
+    [1, 0],
+    [1, 268435457],
+    [1, Infinity],
+    [1, '1'],
+  ])
+    await assert.rejects(captureGraphqlH2Usage('/not-an-owned-usage-directory', [], rows, bytes), {
+      code: 'ERR_ASSERTION',
+    });
+});
+
+test('Actual stock JSONL rotations preserve complete SDK parentage under explicit reader bounds', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gql-usage-rotation-'));
+  let exporter, meter;
+  try {
+    exporter = await createJsonlExporter({
+      workspace: directory,
+      path: 'usage.jsonl',
+      maxFileBytes: 65536,
+      retainedFiles: 16,
+    });
+    const tenant = Object.freeze({
+      tenantId: 'owned-usage-tenant',
+      identity: {
+        subject: 'owned-subject',
+        issuer: 'https://issuer.invalid',
+        audience: ['api'],
+        scopes: [],
+        claims: {},
+      },
+      verifiedAt: new Date().toISOString(),
+      source: 'oidc',
+    });
+    meter = createMeter({
+      service: { name: 'usage-rotation-test', version: '1.0.0', environment: 'test' },
+      auth: { isVerifiedTenant: (value) => value === tenant },
+      exporter,
+    });
+    for (let index = 0; index < 200; index++) {
+      const parent = meter.start({
+        tenant,
+        operation: 'POST /graphql',
+        requestId: 'owned-request-' + index,
+      });
+      meter.run(parent, () => meter.start({ tenant, operation: 'graphql.query' }).end('ok'));
+      parent.end('ok');
+    }
+    await meter.flush();
+    assert.equal(meter.stats().enqueued, 400);
+    assert.equal(meter.stats().exported, 400);
+    assert.equal(meter.stats().dropped, 0);
+    const observed = await captureGraphqlH2Usage(directory, [], 1000, 1048576);
+    assert.ok(observed.members.length >= 2);
+    assert.equal(observed.rows, 400);
+    assert.equal(observed.httpParents, 200);
+    assert.equal(observed.graphqlChildren, 200);
+    assert.equal(observed.correctlyParented, 200);
+    assert.equal(
+      observed.members.reduce((sum, member) => sum + member.rows, 0),
+      400,
+    );
+    assert.equal(
+      observed.members.reduce((sum, member) => sum + member.bytes, 0),
+      observed.bytes,
+    );
+    await assert.rejects(captureGraphqlH2Usage(directory, [], 399, 1048576), {
+      code: 'ERR_ASSERTION',
+    });
+    await assert.rejects(captureGraphqlH2Usage(directory, [], 1000, 1000), {
+      code: 'ERR_ASSERTION',
+    });
+    assert.equal(
+      (await captureGraphqlH2Usage(directory, [], 1000, 1048576)).sha256,
+      observed.sha256,
+    );
+  } finally {
+    try {
+      await meter?.close();
+    } finally {
+      try {
+        await exporter?.close();
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    }
+  }
 });
 
 test('Actual collector quota, private-value and metric-label refusals never append rejected exports', async () => {

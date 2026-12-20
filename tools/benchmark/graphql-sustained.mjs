@@ -14,7 +14,11 @@ import { captureFile } from '../../scripts/file-capture.mjs';
 import { runSupervisedWorker } from './supervised-resources.mjs';
 import { runOrder } from './http-analysis.mjs';
 import { createGraphqlSustainedFixture } from './graphql-sustained-fixture.mjs';
-import { graphqlSustainedModes, graphqlSustainedPlan } from './graphql-sustained-policy.mjs';
+import {
+  graphqlSustainedModes,
+  graphqlSustainedPlan,
+  graphqlSustainedUsagePolicy,
+} from './graphql-sustained-policy.mjs';
 
 const sourceNames = [
   'graphql-sustained.mjs',
@@ -22,6 +26,7 @@ const sourceNames = [
   'graphql-sustained-workload.mjs',
   'graphql-sustained-worker.mjs',
   'graphql-sustained-policy.mjs',
+  'graphql-h2-evidence.mjs',
   'sql-query-workload.mjs',
   'http-issuer.mjs',
   'http-tls.mjs',
@@ -300,6 +305,9 @@ export async function runGraphqlSustained(args) {
           maximumObservationsPerWindow: plan.maxObservations,
           maximumRawArtifactBytes: plan.maxRawBytes,
           maximumAcceptedExportBytes: plan.maxExportBytes,
+          usageCapture: ['STANDARD', 'DETAILED'].includes(mode)
+            ? graphqlSustainedUsagePolicy
+            : null,
         },
         sampleCount: observed.message?.report?.measurement?.completed ?? 0,
         runIterationCount: 1,

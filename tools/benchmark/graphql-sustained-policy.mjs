@@ -23,6 +23,14 @@ export const graphqlSustainedScenarios = Object.freeze([
   'depth-denial',
 ]);
 
+/** Fixed capture policy preserves complete stock usage rotations for the sustained corpus. */
+export const graphqlSustainedUsagePolicy = Object.freeze({
+  maximumRows: 1000000,
+  maximumBytes: 268435456,
+  maxFileBytes: 10485760,
+  retainedFiles: 32,
+});
+
 const validConcurrency = (value) =>
   Number.isSafeInteger(value) && ((value >= 1 && value <= 16) || [100, 500, 1000].includes(value));
 

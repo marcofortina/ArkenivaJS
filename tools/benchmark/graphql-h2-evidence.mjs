@@ -46,7 +46,14 @@ export async function captureGraphqlH2Artifact(directory, name, maximumBytes) {
 }
 
 /** Read quiescent stock SDK rotations oldest-first; no schema rewrite or retention change. */
-export async function captureGraphqlH2Usage(directory, privateValues) {
+export async function captureGraphqlH2Usage(
+  directory,
+  privateValues,
+  maximumRows = 100000,
+  maximumBytes = 67108864,
+) {
+  assert.ok(Number.isSafeInteger(maximumRows) && maximumRows >= 1 && maximumRows <= 1000000);
+  assert.ok(Number.isSafeInteger(maximumBytes) && maximumBytes >= 1 && maximumBytes <= 268435456);
   const parent = await lstat(directory, { bigint: true });
   assert.ok(
     parent.isDirectory() &&
@@ -82,7 +89,7 @@ export async function captureGraphqlH2Usage(directory, privateValues) {
     rows = 0;
   const line = (encoded) => {
     assert.ok(encoded.length > 0 && Buffer.byteLength(encoded) <= 65536);
-    assert.ok(++rows <= 100000);
+    assert.ok(++rows <= maximumRows);
     for (const value of privateValues)
       assert.equal(encoded.includes(value), false, 'Private GraphQL input reached usage');
     const event = parseMeteringEvent(JSON.parse(encoded));
@@ -115,7 +122,7 @@ export async function captureGraphqlH2Usage(directory, privateValues) {
       for await (const chunk of file.createReadStream({ autoClose: false, highWaterMark: 16384 })) {
         bytes += chunk.length;
         memberBytes += chunk.length;
-        assert.ok(bytes <= 67108864);
+        assert.ok(bytes <= maximumBytes);
         digest.update(chunk);
         totalHash.update(chunk);
         tail += decoder.decode(chunk, { stream: true });

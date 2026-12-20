@@ -4,9 +4,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createServer } from 'node:http';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parseMeteringEvent } from '@arkenivajs/metering';
 import { createGraphqlSustainedFixture } from '../graphql-sustained-fixture.mjs';
 import { createGraphqlSustainedCollector } from '../graphql-sustained.mjs';
 import { runGraphqlSustainedWorker, verifyGraphqlSustained } from '../graphql-sustained-worker.mjs';
@@ -101,6 +102,85 @@ test(
   },
 );
 assert.equal(typeof process.env.ARKENIVA_POSTGRES_URL, 'string');
+
+test(
+  'Missing complete GraphQL usage pairs cannot qualify a profile even when all SDK exports succeeded',
+  { timeout: 60000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'gql-usage-gap-'));
+    let authority, collector, server;
+    try {
+      authority = await createGraphqlSustainedFixture();
+      collector = await createGraphqlSustainedCollector([
+        ...authority.fixture.tokens,
+        authority.fixture.databaseUrl,
+        'private-order-',
+        'owned-private-note',
+      ]);
+      await collector.begin(directory);
+      server = await createGraphqlSustainedServer(authority.fixture, 'STANDARD', {
+        protocol: 'https',
+        concurrency: 1,
+        directory,
+        collector: collector.endpoint,
+      });
+      await verifyGraphqlSustained(server, authority.fixture);
+      const first = await server.complete(),
+        path = join(directory, 'usage.jsonl'),
+        rows = (await readFile(path, 'utf8'))
+          .trim()
+          .split('\n')
+          .map((line) => parseMeteringEvent(JSON.parse(line))),
+        child = rows.find((event) => event.operation.startsWith('graphql.')),
+        removed = new Set([child.operationId, child.parentOperationId]),
+        retained = rows.filter((event) => !removed.has(event.operationId));
+      assert.equal(first.technical.httpParents, first.technical.graphqlChildren);
+      assert.equal(first.meter.enqueued, rows.length);
+      assert.equal(first.meter.exported, rows.length);
+      assert.equal(rows.length - retained.length, 2);
+      // Remove only one complete pair from this test-owned, quiescent artifact.
+      await writeFile(path, retained.map((event) => JSON.stringify(event)).join('\n') + '\n');
+      let accepted, failure;
+      try {
+        accepted = await server.complete();
+      } catch (error) {
+        failure = error;
+      }
+      t.diagnostic(
+        JSON.stringify({
+          usageCompletenessGap: true,
+          expectedRows: rows.length,
+          retainedRows: retained.length,
+          sdkExported: first.meter.exported,
+          acceptedParents: accepted?.technical?.httpParents ?? null,
+          rejected: failure !== undefined,
+        }),
+      );
+      assert.ok(failure, 'A complete missing parent/child pair must invalidate usage evidence');
+      assert.equal(failure.code, 'ERR_ASSERTION');
+      const observed = server.instrumentationSnapshot();
+      assert.equal(observed.technical, null);
+      assert.equal(observed.meter.enqueued, rows.length);
+      assert.equal(observed.meter.exported, rows.length);
+      assert.equal(observed.meter.dropped + observed.meter.failedExports, 0);
+      assert.equal(observed.telemetry.exportFailures, 0);
+    } finally {
+      try {
+        await server?.close();
+      } finally {
+        try {
+          await collector?.close();
+        } finally {
+          try {
+            await authority?.close();
+          } finally {
+            await rm(directory, { recursive: true, force: true });
+          }
+        }
+      }
+    }
+  },
+);
 
 test(
   'Failed actual GraphQL exports preserve their numeric quality evidence and never qualify a profile',

@@ -18,9 +18,11 @@ import { securityPlugin } from '@arkenivajs/security';
 import { loggingPlugin } from '@arkenivajs/logging';
 import { postgresPlugin } from '@arkenivajs/database-postgres';
 import { graphqlPlugin, GRAPHQL_CAPABILITY } from '@arkenivajs/graphql';
-import { meteringPlugin, parseMeteringEvent } from '@arkenivajs/metering';
+import { meteringPlugin, createJsonlExporter } from '@arkenivajs/metering';
 import { telemetryPlugin } from '@arkenivajs/telemetry';
 import { nativeSqlQuery } from './sql-query-workload.mjs';
+import { captureGraphqlH2Usage } from './graphql-h2-evidence.mjs';
+import { graphqlSustainedUsagePolicy } from './graphql-sustained-policy.mjs';
 
 const schemaText =
   'type Order { description: String! } type Customer { id: Int! orders(first: Int!): [Order!]! privateNote: String } type Chain { next: Chain leaf: String! } type Query { ping: String! customers(first: Int!): [Customer!]! chain: Chain } type Mutation { act(key: ID!, fail: Boolean): String! }';
@@ -126,6 +128,7 @@ export async function createGraphqlSustainedServer(fixture, mode, options) {
   let app,
     server,
     database,
+    usageExporter,
     service,
     origin,
     privateReads = 0,
@@ -287,14 +290,25 @@ export async function createGraphqlSustainedServer(fixture, mode, options) {
       try {
         await database?.close();
       } finally {
-        observer.close();
-        sink.destroy();
-        if (prior === undefined) delete process.env[variable];
-        else process.env[variable] = prior;
+        try {
+          await usageExporter?.close();
+        } finally {
+          observer.close();
+          sink.destroy();
+          if (prior === undefined) delete process.env[variable];
+          else process.env[variable] = prior;
+        }
       }
     }
   };
   try {
+    if (enabled)
+      usageExporter = await createJsonlExporter({
+        workspace: options.directory,
+        path: 'usage.jsonl',
+        maxFileBytes: graphqlSustainedUsagePolicy.maxFileBytes,
+        retainedFiles: graphqlSustainedUsagePolicy.retainedFiles,
+      });
     if (mode === 'BASELINE') {
       database = await nativeSqlQuery({ url: fixture.databaseUrl });
       server = Fastify({
@@ -398,7 +412,11 @@ export async function createGraphqlSustainedServer(fixture, mode, options) {
                   exportTimeoutMs: 1000,
                   labelValues: { route: ['/graphql', 'unmatched'] },
                 }),
-                meteringPlugin({ workspace: options.directory, dependencies: ['telemetry'] }),
+                meteringPlugin({
+                  workspace: options.directory,
+                  dependencies: ['telemetry'],
+                  exporter: usageExporter,
+                }),
               ]
             : []),
           apiPlugin({
@@ -464,30 +482,39 @@ export async function createGraphqlSustainedServer(fixture, mode, options) {
         client: client.snapshot(),
       }),
       async complete() {
+        technical = null;
         if (!enabled) return instrumentationSnapshot();
         await app.meter.flush();
         await app.telemetry.flush();
-        const events = (await readFile(options.directory + '/usage.jsonl', 'utf8'))
-          .trim()
-          .split('\n')
-          .filter(Boolean)
-          .map((line) => parseMeteringEvent(JSON.parse(line)));
-        const parents = events.filter((event) => event.operation === 'POST /graphql'),
-          children = events.filter((event) => event.operation.startsWith('graphql.'));
-        for (const child of children) {
-          const parent = parents.find((parent) => parent.operationId === child.parentOperationId);
-          assert.ok(parent);
-          assert.equal(parent.tenantId, child.tenantId);
-          assert.equal(parent.requestId, child.requestId);
-          assert.ok(Object.values(child.counters).every((counter) => counter.unit !== 'bytes'));
-        }
-        assert.equal(events.length, parents.length + children.length);
+        const usage = await captureGraphqlH2Usage(
+          options.directory,
+          [
+            ...fixture.tokens,
+            fixture.readOnlyToken,
+            fixture.invalidToken,
+            fixture.databaseUrl,
+            'private-order-',
+            'owned-private-note',
+          ],
+          graphqlSustainedUsagePolicy.maximumRows,
+          graphqlSustainedUsagePolicy.maximumBytes,
+        );
+        const expected = completed - (statuses[401] ?? 0),
+          meter = app.meter.stats();
+        assert.equal(usage.httpParents, expected);
+        assert.equal(usage.graphqlChildren, expected);
+        assert.equal(usage.rows, meter.enqueued);
+        assert.equal(usage.rows, meter.exported);
         assert.equal(app.meter.snapshot().activeSessions, 0);
         technical = {
-          httpParents: parents.length,
-          graphqlChildren: children.length,
-          correctlyParented: children.length,
+          httpParents: usage.httpParents,
+          graphqlChildren: usage.graphqlChildren,
+          correctlyParented: usage.correctlyParented,
           duplicateChildByteCounters: 0,
+          usageRows: usage.rows,
+          usageBytes: usage.bytes,
+          usageMembers: usage.members,
+          usageSha256: usage.sha256,
         };
         return instrumentationSnapshot();
       },
