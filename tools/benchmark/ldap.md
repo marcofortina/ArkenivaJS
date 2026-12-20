@@ -168,3 +168,8 @@ evidence directory outside the checkout with mode 0700. Pinned artifact upload
 retains completed or failed numeric JSON observations for fourteen days and
 rejects missing evidence. Failed checkpoints remain `UNVERIFIED`; retention does
 not convert a failed offer or an incomplete profile into passing evidence.
+
+For the fixed two-level cyclic directory traversal, use the
+[nested group comparison](ldap-groups.md). It retains real verified LDAPS binds,
+bounded pages, group-set checks and an independent final readback. The user-search
+and credential scopes above remain unchanged.
