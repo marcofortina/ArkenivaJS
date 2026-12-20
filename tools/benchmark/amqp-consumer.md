@@ -45,3 +45,26 @@ physical lifecycle checkpoints stay unverified until counts, privacy, exporter
 quality and cleanup pass review. Reports omit payloads, credentials, tenant hints,
 message identities and connection/topology values. No calibrated overhead,
 capacity, repeated-campaign, one-hour soak or release gate follows from a probe.
+
+## Separate coordinator observations
+
+Checked timed windows retain per-profile `coordinatorResource` records for CPU,
+sampled RSS/heap, event-loop utilization/delay and GC. This separate parent
+lifecycle includes collector, orchestration, parent connection callbacks and
+observer overhead. Topology setup/retirement, final empty-queue checks,
+comparison completion checks and report writing are outside that boundary.
+Untimed verification keeps its report shape without these fields.
+
+Workers, Python supervision, native child processes and the external broker
+are excluded. Administrator and broker costs remain individually unknown;
+aggregate coordinator accounting does not isolate them. Keep resource scopes
+separate; do not sum overlapping observations, infer exhaustive peaks or assign
+shared costs to tenants. Original verified AMQPS, restricted credentials, exact
+message/header checks, local ack/nack semantics, matching redelivery, empty
+queues and physical worker/topology retirement checks remain mandatory.
+
+The existing private disposable test directory setting may retain the checked
+reports; default temporary reports are removed. Load profiles, sample counts,
+privacy/SDK gates and repeated/soak acceptance requirements are unchanged.
+These observations establish no broker acknowledgment receipt, durable business
+commitment, calibrated capacity or complete infrastructure/resource parity.

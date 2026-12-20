@@ -77,6 +77,7 @@ try {
   }
   const report = await runPureComparison(
     {
+      observeCoordinatorResources: checkedWindow,
       scenarioId: 'amqp-native-injection-manual-consumer-ack-and-nack-redelivery',
       sustainedOperations: amqpConsumerOperations,
       ...(checkedWindow
@@ -110,7 +111,7 @@ try {
       observationCoverage:
         'An independent native connection confirms one nonpersistent publication per offer. The compared consumer validates its exact binary body, headers and untrusted tenant hint, then locally submits an ack or a nack followed by an observed redelivery and local ack. Each profile retires its service connection before independent native queue checks. Real SDK exporter privacy and physical process cleanup remain checked.',
       limitations:
-        'Timing includes independent native publication, publisher confirm, actual delivery and wire validation, and local settlement submission. The requeue case also waits for actual matching redelivery. Local ack and nack submission are not broker acknowledgment receipts or business commitment. Final empty-queue and zero-consumer observations after service retirement are separate protocol evidence. Worker resources include the independent native injection/observation connection; broker and parent administrator remain unknown and separate. Native reference omits complete public capture, admission, cancellation, recovery and single-use handle policies. No exact-once, durable delivery, unknown-outcome retry, calibrated capacity or overhead, repeated campaign, one-hour soak or release acceptance.',
+        'Timing includes independent native publication, publisher confirm, actual delivery and wire validation, and local settlement submission. The requeue case also waits for actual matching redelivery. Local ack and nack submission are not broker acknowledgment receipts or business commitment. Final empty-queue and zero-consumer observations after service retirement are separate protocol evidence. Worker resources include the independent native injection/observation connection; broker and separately isolated administrator costs remain unknown. Aggregate coordinator observations include parent collector/orchestration, connection callbacks and observer overhead while excluding broker processes, topology setup/retirement and final queue checks. Native reference omits complete public capture, admission, cancellation, recovery and single-use handle policies. No exact-once, durable delivery, unknown-outcome retry, calibrated capacity or overhead, repeated campaign, one-hour soak or release acceptance.',
       verifyCompletion: empty,
     },
     args,
