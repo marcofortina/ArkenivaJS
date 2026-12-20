@@ -20,6 +20,14 @@ to false. Use only a completed JSON report with its matching CSV. A partial
 directory or an isolated CSV cannot establish a successful run. Untimed
 verification and ordinary Tinybench smoke runs do not write this file.
 
+Each steady record reports p50, p95, p99 and the maximum for both
+`batchLatencyMs` (inner) and `endToEndBatchLatencyMs`. The latter includes
+result checks. `batchErrorRate` divides failed batches by offers. Only
+windows with no errors or dropped offers qualify for the final report.
+`cpuSecondsPer1000HelperCalls` normalizes steady worker user and system CPU
+by completed helper calls. This includes scheduling, result checks and any
+concurrent SDK work in that process. It excludes warmup and external servers.
+
 Supported `runPureWorker` smoke adapters explicitly retain Tinybench's measured
 `rawLatency.values` in milliseconds, with one value per `sampleCount` and warmup
 excluded. The finite sample ceiling rejects excess rather than truncating results.

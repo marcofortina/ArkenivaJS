@@ -80,6 +80,18 @@ for (const [adapter, operation, fixture, checkedCases] of [
           assert.equal(record.helperCalls, 80);
           assert.equal(record.warmupHelperCalls, 40);
           assert.equal(record.sampleCount, 10);
+          assert.equal(record.batchLatencyMs.max, Math.max(...record.rawLatency.values));
+          assert.equal(
+            record.endToEndBatchLatencyMs.max,
+            Math.max(...record.loadProfile.rawLatencyMs),
+          );
+          const { user, system } = record.resource.cpuDeltaMicros;
+          assert.equal(
+            record.cpuSecondsPer1000HelperCalls,
+            (user + system) / (1000 * record.helperCalls),
+          );
+          assert.equal(record.batchErrorRate, 0);
+
           assert.equal(record.individualOperationTailLatencyObserved, false);
           qualifyPureBatchOffers(record.loadProfile, { rate: 5, batchSize: 8, seconds: 2 });
           for (const [phase, seconds] of [

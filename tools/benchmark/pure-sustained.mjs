@@ -24,6 +24,28 @@ function summarizeResources(resource) {
   return { ...rest, rssBytes: summarize('rss'), heapBytes: summarize('heapUsed') };
 }
 
+/** Normalize steady worker CPU by completed calls, keeping both clocks at batch granularity. */
+export function summarizeSteadyBatches(load, { user, system }) {
+  for (const micros of [user, system]) assert.ok(Number.isSafeInteger(micros) && micros >= 0);
+  for (const count of [load.callsCompleted, load.offered])
+    assert.ok(Number.isSafeInteger(count) && count > 0);
+  const latency = (samples) => ({
+    p50: quantile(samples, 0.5),
+    p95: quantile(samples, 0.95),
+    p99: quantile(samples, 0.99),
+    max: Math.max(...samples),
+  });
+  const samples = load.innerBatchObservations.map((row) => row.innerElapsedMs);
+  return {
+    sampleCount: samples.length,
+    rawLatency: { unit: 'batch-milliseconds', values: samples },
+    batchLatencyMs: latency(samples),
+    endToEndBatchLatencyMs: latency(load.rawLatencyMs),
+    batchErrorRate: load.errors / load.offered,
+    cpuSecondsPer1000HelperCalls: (user + system) / (1000 * load.callsCompleted),
+  };
+}
+
 /** The worker owns a fresh private profile directory; observations contain no returned helper values. */
 export async function runPureSustained(
   work,
@@ -74,23 +96,16 @@ export async function runPureSustained(
   };
   const warmup = await phase('warmup', plan.warmupSeconds),
     steady = await phase('steady', plan.steadySeconds);
-  const samples = steady.load.innerBatchObservations.map((row) => row.innerElapsedMs);
   return {
     operation: plan.operation,
     sampleUnit: 'operation-batches',
-    sampleCount: samples.length,
+    ...summarizeSteadyBatches(steady.load, steady.resource.cpuDeltaMicros),
     operationsPerBatch: plan.batchSize,
     helperCalls: steady.load.callsCompleted,
     warmupBatchCount: warmup.load.completed,
     warmupHelperCalls: warmup.load.callsCompleted,
     warmupElapsedMs: warmup.load.elapsedMs,
     elapsedMs: steady.load.elapsedMs,
-    rawLatency: { unit: 'batch-milliseconds', values: samples },
-    batchLatencyMs: {
-      p50: quantile(samples, 0.5),
-      p95: quantile(samples, 0.95),
-      p99: quantile(samples, 0.99),
-    },
     throughputBatchesPerSecond: steady.load.completed / (steady.load.elapsedMs / 1000),
     throughputHelperCallsPerSecond: steady.load.callsCompleted / (steady.load.elapsedMs / 1000),
     individualOperationTailLatencyObserved: false,

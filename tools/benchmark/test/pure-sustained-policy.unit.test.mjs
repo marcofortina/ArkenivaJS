@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { summarizeSteadyBatches } from '../pure-sustained.mjs';
 import {
   pureSustainedPlan,
   pureBatchCsv,
@@ -414,4 +415,31 @@ test('Batch CSV refuses incomplete, unqualified or inconsistent evidence before 
     for (const p of edited) p.records[0].operation = name;
     assert.throws(() => pureBatchCsv({ ...plan, operation: name }, edited));
   }
+});
+
+test('Steady summaries separate batch latency from normalized worker CPU', () => {
+  const load = {
+    completed: 3,
+    errors: 1,
+    offered: 4,
+    callsCompleted: 12,
+    rawLatencyMs: [5, 15, 7],
+    innerBatchObservations: [{ innerElapsedMs: 1 }, { innerElapsedMs: 8 }, { innerElapsedMs: 4 }],
+  };
+  const summary = summarizeSteadyBatches(load, { user: 9000, system: 3000 });
+  assert.equal(summary.cpuSecondsPer1000HelperCalls, 1);
+  assert.equal(summary.batchErrorRate, 0.25);
+  assert.equal(summary.batchLatencyMs.p50, 4);
+  assert.equal(summary.batchLatencyMs.max, 8);
+  assert.equal(summary.endToEndBatchLatencyMs.p50, 7);
+  assert.equal(summary.endToEndBatchLatencyMs.max, 15);
+  assert.equal(summary.endToEndBatchLatencyMs.p95, 14.2);
+  assert.ok(Math.abs(summary.endToEndBatchLatencyMs.p99 - 14.84) < 1e-10);
+  assert.deepEqual(load.rawLatencyMs, [5, 15, 7]);
+  for (const value of [-1, 0.1, NaN, Infinity, undefined]) {
+    assert.throws(() => summarizeSteadyBatches(load, { user: value, system: 0 }));
+    assert.throws(() => summarizeSteadyBatches(load, { user: 0, system: value }));
+  }
+  for (const key of ['offered', 'callsCompleted'])
+    assert.throws(() => summarizeSteadyBatches({ ...load, [key]: 0 }, { user: 1, system: 2 }));
 });
