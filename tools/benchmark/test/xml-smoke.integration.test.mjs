@@ -2,11 +2,12 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { access, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { access, mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { xmlFixture, xmlInvoice } from '../xml-workload.mjs';
@@ -16,18 +17,32 @@ import { assertRawLatencySamples } from './raw-latency.mjs';
 test(
   'An owned isolated XML smoke retains real XSD decisions with independent fixed-document and validation-report checks',
   {
-    timeout: 135000,
+    timeout: 420000,
     skip: process.env.ARKENIVA_XML_DISPOSABLE !== '1' || process.env.ARKENIVA_XML_NS_ACTIVE !== '1',
   },
   async () => {
     await assertXmlNamespace();
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-xml-xsd-smoke-'));
+    const requested = process.env.ARKENIVA_XML_SMOKE_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-xml-xsd-smoke-'))
+          : undefined,
+      directory = requested ?? temporary;
     try {
+      if (requested !== undefined) {
+        assert.ok(
+          typeof requested === 'string' && requested.length > 0 && resolve(requested) === requested,
+        );
+        const root = resolve(fileURLToPath(new URL('../../../', import.meta.url))),
+          retained = resolve(directory);
+        assert.ok(retained !== root && !retained.startsWith(root + sep));
+        await mkdir(directory, { mode: 0o700 });
+      }
       const output = join(directory, 'smoke');
       await promisify(execFile)(
         process.execPath,
         [fileURLToPath(new URL('../xml.mjs', import.meta.url)), '--smoke', output],
-        { timeout: 130000, maxBuffer: 1048576, env: { ...process.env, TMPDIR: directory } },
+        { timeout: 410000, maxBuffer: 1048576, env: { ...process.env, TMPDIR: directory } },
       );
       assert.deepEqual(
         await readdir(directory),
@@ -38,6 +53,7 @@ test(
         report = JSON.parse(encoded);
       assert.equal(report.measured, false);
       assert.equal(report.timed, true);
+      assert.equal(report.profileTimeoutMs, 90000);
       assert.equal(report.classification, 'FUNCTIONAL_PROBE');
       assert.equal(report.releaseGate, false);
       assert.equal(report.records.length, 4);
@@ -49,6 +65,7 @@ test(
       let samples = 0,
         validations = 0;
       for (const row of report.records) {
+        checkCoordinatorResource(row.coordinatorResource);
         assert.equal(row.verification.documentsVerified, 3);
         assert.equal(row.verification.realXsdVerified, true);
         assert.equal(row.verification.invoiceParserWriterVerified, true);
@@ -100,7 +117,7 @@ test(
       assert.equal(samples, 400);
       assert.equal(validations, 480);
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(temporary, { recursive: true, force: true });
     }
   },
 );

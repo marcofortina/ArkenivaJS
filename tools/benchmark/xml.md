@@ -78,8 +78,14 @@ cleanup. Python observer and parent/collector resources are excluded. Sampled RS
 sums are non-atomic, may repeat shared pages and miss short-lived peaks; maximum
 single-process RSS remains separate. Worker-thread heap allocation is not presented
 as an exact per-operation/native-process heap total. Inaccessible/truncated resource
-observations or unfinished descendants fail the comparison. Existing 30-second
-per-profile and 1-MiB worker-result limits remain unchanged.
+observations or unfinished descendants fail the comparison. The controller
+selects a finite 90-second whole-profile deadline for the cold-worker XSD smoke,
+within the existing 120-second standard supervision ceiling. It covers startup,
+verification, 20 warmups, 100 validations, independent completion checks, export
+and physical cleanup. The four-profile integration has a bounded 420-second
+outer deadline. Public operation and native command deadlines and the 1-MiB
+worker-result limit remain unchanged; this runner allowance establishes no
+calibrated latency, throughput or release acceptance.
 
 The public parser retains its full hostile-object, resource, DTD/XXE, namespace,
 Worker-thread isolation, timeout, cancellation and lifecycle policies. The fixed
@@ -148,3 +154,28 @@ writer behavior, deadlines and strict completion gates unchanged. CI retains
 bounded phase, worker-failure and final JSON observations for 14 days on success
 or failure. A one-offer functional pass does not qualify a rejected five-offer
 trial as successful or establish calibrated capacity or release acceptance.
+
+## Separate coordinator observations
+
+Timed XSD smoke and checked parser/writer windows also retain a separate
+`coordinatorResource` observation per profile. Its complete parent-side profile
+lifecycle includes collector, orchestration and observer JavaScript work, with
+CPU, event-loop and GC observations and 50 ms sampled RSS/heap peaks. It excludes
+workers, native XML children, the Python process-tree observer and external
+processes. Schema preparation and final cross-profile checks are outside this
+boundary. Keep these records separate from worker and process-tree observations;
+do not sum overlapping scopes, treat sampled memory as exhaustive peaks or
+attribute aggregate coordinator work to individual documents or tenants.
+Untimed verification keeps its existing report shape without the added field.
+
+`ARKENIVA_XML_VERIFY_TEST_DIRECTORY` and `ARKENIVA_XML_SMOKE_TEST_DIRECTORY`
+can retain bounded disposable verification and XSD-smoke test evidence in fresh
+absolute directories outside the source tree. The tests create them privately;
+owned schema/IPC snapshots must still be physically removed. Default temporary
+evidence is removed as before. Real offline XSD decisions, independent parse and
+validation-report checks, namespace isolation, privacy and child retirement
+remain mandatory. Default five-offer and explicit one-offer functional windows,
+iteration counts, operation deadlines and checked-window profile deadlines
+remain unchanged. The separate XSD-smoke runner allowance is declared above.
+These observations establish no calibrated capacity, full-policy overhead or
+release acceptance.

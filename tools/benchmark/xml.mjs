@@ -38,12 +38,15 @@ try {
   };
   await runPureComparison(
     {
+      observeCoordinatorResources: args[0] === '--smoke' || checkedWindow,
       scenarioId: 'xml-native-ordered-document-interoperability',
       sustainedOperations: xmlWindowOperations,
       superviseProcessTree: true,
       ...(checkedWindow
         ? { resourceProfile: 'sustained', profileTimeoutMs: plan.measured ? 300000 : 30000 }
-        : {}),
+        : args[0] === '--smoke'
+          ? { profileTimeoutMs: 90000 }
+          : {}),
       fixture,
       privacyValues: Object.values(xmlFixture),
       privacyField: 'inputOccurrences',
@@ -83,7 +86,7 @@ try {
         : 'Actual native/public ordered XML tree and writer interoperability in four isolated profiles: mixed content, string attributes, namespace prefixes, Unicode/entities, CDATA and comments. Smoke additionally executes real native offline XSD decisions and independent output checks. Real SDK exports exclude documents and namespaces.',
       limitations: checkedWindow
         ? 'Fixed small valid document; native baseline omits framework hostile-object capture, full bounds, Worker isolation and lifecycle policy. Independent writer parsing uses the existing native SAX/ordered parser after inner timing; its CPU remains in process/lifecycle resources and complete offered-call timings. No XSD, large-document capacity, full-policy equivalence, calibrated overhead, variance, repeated campaign, soak or release acceptance claim.'
-        : 'Small valid self-contained corpus with native SAX syntax/namespace validation and explicit DTD rejection. Native baseline omits framework hostile-object capture, complete security limits, bounded Worker-thread isolation, cancellation, expanded-name policy and lifecycle checks. Smoke times one closed-loop XSD validation with bounded report capture/assertion costs; parser/writer behavior is verified before timing only; warmup latency samples are excluded. Whole supervised lifecycle includes startup, verification, warmup, measured operations, independent completion fixed-document parse/XSD and validation-report checks, export and cleanup; Node Worker threads share process accounting. Python observer, parent/collector and external servers are excluded. Diagnostic samplingRatio=1 in standard/detailed is not a normal production budget. No parser/writer timing, calibrated observer overhead, matched open-loop load, confidence interval, performance budget, five repetitions, one-hour soak or release acceptance claim.',
+        : 'Small valid self-contained corpus with native SAX syntax/namespace validation and explicit DTD rejection. Native baseline omits framework hostile-object capture, complete security limits, bounded Worker-thread isolation, cancellation, expanded-name policy and lifecycle checks. Smoke times one closed-loop XSD validation with bounded report capture/assertion costs; parser/writer behavior is verified before timing only; warmup latency samples are excluded. Whole supervised lifecycle includes startup, verification, warmup, measured operations, independent completion fixed-document parse/XSD and validation-report checks, export and cleanup; Node Worker threads share process accounting. Python observer, parent/collector and external servers are excluded from worker/process-tree observations; separate coordinator observations retain aggregate parent collector and orchestration work, excluding native child processes. Diagnostic samplingRatio=1 in standard/detailed is not a normal production budget. No parser/writer timing, calibrated observer overhead, matched open-loop load, confidence interval, performance budget, five repetitions, one-hour soak or release acceptance claim.',
     },
     args,
   );
