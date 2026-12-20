@@ -19,6 +19,12 @@ export function contract(
 ) {
   const plugin: Plugin = oauthClientPlugin(settings),
     capability: symbol = OAUTH_CLIENT_CAPABILITY;
+  // @ts-expect-error Client registrations do not grant application authority.
+  oauthClientPlugin({ ...settings, authority: undefined });
+  // @ts-expect-error Authorization state requires the configured store.
+  oauthClientPlugin({ ...settings, stateStore: undefined });
+  // @ts-expect-error The public factory resolves client secrets through a provider.
+  oauthClientPlugin({ ...settings, secretProvider: undefined });
   const start: Promise<OAuthAuthorizationStart> = service.beginAuthorization(
       {
         audience: 'https://resource.fixture.invalid/orders',
