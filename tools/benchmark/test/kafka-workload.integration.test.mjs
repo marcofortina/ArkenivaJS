@@ -2,11 +2,12 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createApplication } from '@arkenivajs/core';
@@ -57,7 +58,20 @@ test(
   'Verified and sampled TLS/SASL Kafka profiles match actual independent offsets, tombstones, empty records and nullable headers',
   { timeout: 180000 },
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'arkenivajs-kafka-harness-'));
+    const requested = process.env.ARKENIVA_KAFKA_COMPARISON_TEST_DIRECTORY,
+      temporary =
+        requested === undefined
+          ? await mkdtemp(join(tmpdir(), 'arkenivajs-kafka-harness-'))
+          : undefined,
+      directory = requested ?? temporary;
+    if (requested !== undefined) {
+      assert.ok(
+        typeof requested === 'string' && requested.length > 0 && resolve(requested) === requested,
+      );
+      const root = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+      assert.ok(requested !== root && !requested.startsWith(root + sep));
+      await mkdir(directory, { mode: 0o700 });
+    }
     const script = fileURLToPath(new URL('../kafka.mjs', import.meta.url));
     try {
       for (const mode of ['--verify', '--smoke']) {
@@ -129,6 +143,7 @@ test(
               row.completion.warmupBrokerAcknowledgments,
           );
           if (measured) {
+            checkCoordinatorResource(row.coordinatorResource);
             assert.equal(row.records.length, 1);
             const record = row.records[0];
             assert.equal(record.operation, 'publishReceipt');
@@ -144,6 +159,8 @@ test(
             assert.equal(row.completion.sampledValueBytes, 33 * binaryBytes);
             assert.equal(row.completion.warmupValueBytes, 7 * binaryBytes);
           } else {
+            assert.equal(Object.hasOwn(report, 'coordinatorResourceCoverage'), false);
+            assert.equal(Object.hasOwn(row, 'coordinatorResource'), false);
             assert.deepEqual(row.records, []);
             assert.equal(row.resource, null);
             assert.equal(row.completion.sampledValueBytes, 0);
@@ -159,7 +176,7 @@ test(
       );
       await assert.rejects(access(unsupported));
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      if (temporary) await rm(directory, { recursive: true, force: true });
     }
   },
 );

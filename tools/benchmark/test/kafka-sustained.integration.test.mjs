@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
 import assert from 'node:assert/strict';
+import { checkCoordinatorResource } from './fixtures/coordinator-resource-check.mjs';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -56,6 +57,7 @@ test(
         /owned-kafka-private-payload|untrusted-kafka-|owned-kafka-[0-9a-f]{32}|127\.0\.0\.1|fixture-allowed/,
       );
       for (const profile of report.records) {
+        checkCoordinatorResource(profile.coordinatorResource);
         const result = profile.completion;
         assert.equal(result.sampledBrokerAcknowledgments, 10);
         assert.equal(result.warmupBrokerAcknowledgments, 5);

@@ -32,6 +32,7 @@ const measure = checkedWindow || args[0] === '--smoke',
 try {
   const report = await runPureComparison(
     {
+      observeCoordinatorResources: measure,
       scenarioId: 'kafka-native-tls-sasl-and-independent-receipt-verification',
       sustainedOperations: kafkaWindowOperations,
       ...(checkedWindow
@@ -65,7 +66,7 @@ try {
       observationCoverage:
         'Four isolated TLS/SASL profiles publish binary, empty and tombstone records with repeated nullable headers. An independent native consumer verifies exact wire data and manually commits observed offsets. Every broker receipt matches the independently consumed partition/offset. Actual SDK exports exclude payloads, identities, keys and connection details.',
       limitations:
-        'Publisher-receipt verification and optional short sequential sampling on an explicitly owned two-partition fixture. Native baseline omits framework capture, admission, cancellation, lifecycle and uncertain-outcome policy. Every timed callback awaits a broker receipt; independent observation and manual offset matching occur outside timing. Observer group commits do not establish application commitment, public consumer, redelivery, transactional or end-to-end exactly-once parity. Whole child process CPU includes native librdkafka threads; RSS includes native process memory, while JS heap excludes native buffers. Parent observer and broker resources are explicitly unknown and separate. No complete resource parity, dedicated-runner budget, five repetitions, one-hour soak or release acceptance claim.',
+        'Publisher-receipt verification and optional short sequential sampling on an explicitly owned two-partition fixture. Native baseline omits framework capture, admission, cancellation, lifecycle and uncertain-outcome policy. Every timed callback awaits a broker receipt; independent observation and manual offset matching occur outside timing. Observer group commits do not establish application commitment, public consumer, redelivery, transactional or end-to-end exactly-once parity. Whole child process CPU includes native librdkafka threads; RSS includes native process memory, while JS heap excludes native buffers. Individual parent observer and broker costs remain unknown. Separate coordinator observations retain aggregate parent native observer/collector/orchestration and observer overhead, including parent librdkafka threads; fixture startup/retirement, final readbacks and broker processes are excluded. Keep resource scopes separate. No complete resource parity, dedicated-runner budget, five repetitions, one-hour soak or release acceptance claim.',
     },
     args,
   );

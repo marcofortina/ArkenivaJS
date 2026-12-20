@@ -131,3 +131,29 @@ observed owned record remain explicitly unobserved. These successive broker
 queries are not an atomic snapshot and concurrent foreign writes may increase
 lag. Missing, malformed or mismatched broker observations fail the checked run.
 Admin queries and disconnects happen outside publisher measurement windows.
+
+## Separate coordinator observations
+
+Timed legacy probes and checked windows retain per-profile `coordinatorResource`
+records for CPU, sampled RSS/heap, event-loop utilization/delay and GC. This
+separate parent lifecycle includes the native receipt observer/administrator,
+collector, orchestration and observer overhead, including parent librdkafka
+threads. Native fixture startup/retirement, final protocol/lag readback,
+comparison completion checks and report writing are outside that boundary.
+Untimed verification keeps its report shape without these fields.
+
+Workers, Python supervision, child processes and the external broker are
+excluded. Parent RSS includes native memory; JavaScript heap excludes native
+buffers. Individual observer/administrator and broker costs remain unknown;
+aggregate coordinator accounting does not isolate them. Keep resource scopes
+separate; do not sum overlapping observations, infer exhaustive peaks or assign
+shared costs to tenants. Original verified TLS/SASL, exact binary/empty/tombstone
+records and nullable headers, broker receipt matching, independent consumed
+offsets, SDK privacy and physical worker retirement remain mandatory.
+
+`ARKENIVA_KAFKA_COMPARISON_TEST_DIRECTORY` may retain private disposable test
+reports in a fresh absolute directory outside the source tree. The test creates
+it privately; default temporary reports are removed. Load profiles, sample
+counts, privacy/SDK gates and repeated/soak acceptance requirements are unchanged.
+These observations establish no business commitment, policy-equivalent consumer
+semantics, calibrated capacity or complete infrastructure/resource parity.
