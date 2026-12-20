@@ -68,6 +68,7 @@ test('A pilot exposes descriptive changes without confidence, variance or releas
   assert.throws(() => compareHttpMetric([0], [12], 'pilot'));
   assert.throws(() => compareHttpMetric([10], [12, 12], 'pilot'));
   assert.deepEqual(compareHttpMetric([10], [12], 'smoke'), pairedComparison([10], [12]));
+  assert.equal(compareHttpMetric([10], [12], 'smoke').confidence95Percent, null);
   assert.deepEqual(
     compareHttpMetric([10, 11], [12, 13], 'campaign'),
     pairedComparison([10, 11], [12, 13]),

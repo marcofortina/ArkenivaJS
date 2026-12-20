@@ -19,6 +19,18 @@ test('Confidence analysis preserves repeat pairing and exposes inadequate eviden
   assert.throws(() => pairedComparison([0], [1]));
   assert.throws(() => pairedComparison([1], [1, 2]));
 });
+test('One paired trial preserves its change without estimating a confidence interval', () => {
+  const single = pairedComparison([4], [3]);
+  assert.equal(single.pairedRepeats, 1);
+  assert.equal(single.meanChangePercent, -25);
+  assert.equal(single.minChangePercent, -25);
+  assert.equal(single.maxChangePercent, -25);
+  assert.equal(single.confidence95Percent, null);
+  assert.equal(single.coefficientOfVariationBaseline, null);
+  assert.equal(single.releaseGate, false);
+  assert.throws(() => pairedComparison([4], [3], 0));
+  assert.deepEqual(pairedComparison([1, 2], [2, 1]).confidence95Percent, [-50, 100]);
+});
 test('Run randomization includes all four modes in each independent repeat', () => {
   const order = runOrder(5, 137);
   assert.deepEqual(order, runOrder(5, 137));

@@ -11,8 +11,10 @@ measurements by repetition before comparison, regardless of execution order.
 
 `pairedComparison(baseline, candidate, seed?)` requires equal nonempty arrays,
 positive finite baseline values and nonnegative finite candidate values. It
-calculates relative change within each pair, then resamples whole pairs 10,000
-times. The mean relative change and 2.5%/97.5% percentiles of bootstrap means
+calculates relative change within each pair. A single pair retains the observed
+change and reports `confidence95Percent: null`, including in smoke runs.
+With at least two pairs the helper resamples whole pairs 10,000 times.
+The mean relative change and 2.5%/97.5% percentiles of bootstrap means
 form a reproducible observation and 95% percentile confidence interval. This
 method does not treat individual requests as independent experimental repeats.
 

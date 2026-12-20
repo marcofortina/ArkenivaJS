@@ -32,16 +32,19 @@ export function pairedComparison(baseline, candidate, seed = 137) {
   const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
   const random = randomSource(seed),
     draws = [];
-  for (let draw = 0; draw < 10000; draw++) {
-    let sum = 0;
-    for (let index = 0; index < ratios.length; index++)
-      sum += ratios[Math.floor(random() * ratios.length)];
-    draws.push(sum / ratios.length);
+  // One paired change cannot estimate variation across independent trials.
+  if (ratios.length > 1) {
+    for (let draw = 0; draw < 10000; draw++) {
+      let sum = 0;
+      for (let index = 0; index < ratios.length; index++)
+        sum += ratios[Math.floor(random() * ratios.length)];
+      draws.push(sum / ratios.length);
+    }
   }
   return {
     pairedRepeats: ratios.length,
     meanChangePercent: mean(ratios),
-    confidence95Percent: [quantile(draws, 0.025), quantile(draws, 0.975)],
+    confidence95Percent: draws.length ? [quantile(draws, 0.025), quantile(draws, 0.975)] : null,
     minChangePercent: Math.min(...ratios),
     maxChangePercent: Math.max(...ratios),
     coefficientOfVariationBaseline:

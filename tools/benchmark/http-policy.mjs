@@ -41,7 +41,6 @@ export function compareHttpMetric(baseline, candidate, policy, seed = 137) {
   return policy === 'pilot'
     ? {
         ...result,
-        confidence95Percent: null,
         calibrationStatus: 'NOT_CALIBRATED',
         interpretation:
           'Descriptive change from one sustained paired trial; no regression decision',
