@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Marco Fortina <marco_fortina@hotmail.it>
 
-import fs from 'node:fs/promises';
+import fs, { type FileHandle } from 'node:fs/promises';
 import type { BigIntStats, Stats, StatOptions } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
+import assert from 'node:assert/strict';
 import { KitError } from '@arkenivajs/core';
 
 const scenario = process.argv[2]!,
@@ -16,8 +17,13 @@ const scenario = process.argv[2]!,
   inode = 2n ** 53n,
   timestamp = 1700000000000000000n,
   foreign = '{"name":"foreign","type":"module","dependencies":{"@arkenivajs/core":"0.1.0"}}\n';
+const creationMask = Number(process.argv[3]),
+  candidates: FileHandle[] = [];
+assert.ok(creationMask === 0o022 || creationMask === 0o077);
+process.umask(creationMask);
 let replaced = false,
-  bigintCaptures = 0;
+  bigintCaptures = 0,
+  permissionCalls = 0;
 
 /** Only metadata precision is modeled; replacement, permission checks and reads are native. */
 function metadata(value: Stats | BigIntStats, current: boolean): Stats | BigIntStats {
@@ -52,6 +58,16 @@ function metadata(value: Stats | BigIntStats, current: boolean): Stats | BigIntS
 
 fs.open = (async (...args: Parameters<typeof fs.open>) => {
   const handle = await originalOpen(...args);
+  if (typeof args[0] === 'string' && args[0].startsWith(join(cwd, '.arkenivajs-manifest-'))) {
+    candidates.push(handle);
+    const chmod = handle.chmod.bind(handle);
+    handle.chmod = async (mode) => {
+      permissionCalls++;
+      if (scenario === 'chmod')
+        throw Object.assign(new Error('Owned permission-change fault'), { code: 'EACCES' });
+      return chmod(mode);
+    };
+  }
   if (args[0] === path || args[0] === lockPath) {
     const stat = handle.stat.bind(handle);
     handle.stat = (async (options?: StatOptions) =>
@@ -64,7 +80,7 @@ fs.open = (async (...args: Parameters<typeof fs.open>) => {
 }) as typeof fs.open;
 fs.lstat = (async (name: Parameters<typeof fs.lstat>[0], options?: StatOptions) => {
   const target = scenario === 'lock' ? lockPath : path;
-  if (name === target && scenario !== 'stable' && !replaced) {
+  if (name === target && scenario !== 'stable' && scenario !== 'chmod' && !replaced) {
     if (scenario === 'replacement' || scenario === 'lock') {
       const candidate = target + '.replacement';
       await fs.writeFile(candidate, scenario === 'lock' ? 'foreign lock' : foreign, {
@@ -92,4 +108,13 @@ try {
 } catch (error) {
   code = error instanceof KitError ? error.code : undefined;
 }
-console.log(JSON.stringify({ accepted, replaced, bigintCaptures, code }));
+console.log(
+  JSON.stringify({
+    accepted,
+    replaced,
+    bigintCaptures,
+    permissionCalls,
+    candidateDescriptorsClosed: candidates.every((handle) => handle.fd === -1),
+    code,
+  }),
+);

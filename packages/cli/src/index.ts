@@ -208,6 +208,8 @@ export async function addModule(module: string, options?: ProjectOptions): Promi
       );
       let committed = false;
       try {
+        // Exclusive creation applies umask; preserve the captured manifest permissions.
+        await candidate.chmod(Number(identity.mode & 0o777n));
         await candidate.writeFile(next);
         await candidate.sync();
         await candidate.close();
