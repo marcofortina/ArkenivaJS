@@ -52,3 +52,45 @@ accepted operation. This size excludes transport overhead. Authorization
 failures before tenant verification create no trusted usage. The tests also
 check private response headers, liveness at `/livez`, readiness at `/readyz`
 and isolation when both tenants request the same report concurrently.
+
+## Two workers with PostgreSQL and Redis
+
+Use an isolated Linux test VM with Docker Compose, OpenSSL, Python 3 and
+the privileges described in the [PostgreSQL](../../packages/database-postgres/test/fixtures/README.md)
+and [Redis](../../packages/database-redis/test/fixtures/README.md) fixture guides.
+The following commands require two new private directories outside the checkout.
+Run them after building the workspace. Each runner passes its private settings
+to its child without printing the connection strings.
+
+```sh
+pg="$HOME/report-postgres"
+grants="$HOME/report-redis"
+python3 packages/database-postgres/test/fixtures/prepare.py "$pg" --server-major 18
+python3 packages/database-redis/test/fixtures/prepare.py "$grants"
+python3 packages/database-postgres/test/fixtures/run.py "$pg/environment.json" docker compose -f packages/database-postgres/test/fixtures/compose.yaml up -d --wait postgres
+python3 packages/database-redis/test/fixtures/run.py "$grants/environment.json" docker compose -p arkenivajs-report-grants -f packages/database-redis/test/fixtures/compose.yaml up -d --wait redis
+python3 packages/database-postgres/test/fixtures/run.py "$pg/environment.json" python3 packages/database-redis/test/fixtures/run.py "$grants/environment.json" pnpm --filter @arkenivajs/example-enterprise-tenant-api test:integration
+python3 packages/database-postgres/test/fixtures/run.py "$pg/environment.json" python3 packages/database-redis/test/fixtures/run.py "$grants/environment.json" pnpm test:packed:examples --integration enterprise-tenant-api
+```
+
+Expect one passing integration test per command. Both workers share the
+issuer, PostgreSQL and Redis. Each owns its own authenticated connections
+and HTTP listener. The test creates a random schema and uses named bindings
+for tenant, owner and report. Transaction-local settings also enforce a
+forced row security policy. A separate query deliberately omits the
+application filters to test that policy and connection reuse.
+
+An expiring Redis grant binds the signed token ID to issuer, subject and
+tenant. The test revokes it from the other worker after the initial read.
+A missing or mismatched grant rejects the request. The worker checks the
+current revision and contents again before dispatch. Redis and PostgreSQL
+are independent stores. This check is not a distributed transaction or
+an exactly-once delivery guarantee. The outbox remains in memory.
+
+Always stop both fixtures, including after a failure, then discard their
+private test data and credentials in the disposable environment.
+
+```sh
+python3 packages/database-redis/test/fixtures/run.py "$grants/environment.json" docker compose -p arkenivajs-report-grants -f packages/database-redis/test/fixtures/compose.yaml down
+python3 packages/database-postgres/test/fixtures/run.py "$pg/environment.json" docker compose -f packages/database-postgres/test/fixtures/compose.yaml down
+```

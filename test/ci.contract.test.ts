@@ -969,3 +969,33 @@ test('Routing startup CI retains actual compiler observations from fresh indepen
   assert.equal(retained.with['retention-days'], 14);
   assert.equal(retained.with['if-no-files-found'], 'error');
 });
+
+test('Report exports run against PostgreSQL and Redis together before both fixtures retire', () => {
+  const job = parse(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs['postgres-integration'];
+  assert.deepEqual(job.strategy.matrix.node, ['22.23.4', '24.22.1', '26.12.1']);
+  assert.deepEqual(job.strategy.matrix.postgres, ['17', '18']);
+  const steps = job.steps as { run?: string; if?: string; 'continue-on-error'?: boolean }[];
+  const locate = (command: string) => steps.findIndex((step) => step.run?.includes(command));
+  const postgres = locate('database-postgres/test/fixtures/compose.yaml up');
+  const prepared = locate('database-redis/test/fixtures/prepare.py');
+  const redis = locate('database-redis/test/fixtures/compose.yaml up');
+  const source = locate('pnpm --filter @arkenivajs/example-enterprise-tenant-api test:integration');
+  const packed = locate('pnpm test:packed:examples --integration enterprise-tenant-api');
+  const stopped = locate('database-redis/test/fixtures/compose.yaml down');
+  const end = locate('database-postgres/test/fixtures/compose.yaml down');
+  assert.ok(
+    postgres >= 0 &&
+      postgres < prepared &&
+      prepared < redis &&
+      redis < source &&
+      source < packed &&
+      packed < stopped &&
+      stopped < end,
+  );
+  for (const index of [prepared, redis, source, packed]) {
+    assert.equal(steps[index]!.if, undefined);
+    assert.equal(steps[index]!['continue-on-error'], undefined);
+  }
+  assert.match(steps[redis]!.run!, /--wait --wait-timeout 90 redis$/);
+  assert.equal(steps[stopped]!.if, "always() && env.REDIS_FIXTURE_DIRECTORY != ''");
+});

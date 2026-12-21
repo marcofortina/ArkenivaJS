@@ -14,7 +14,7 @@ import { audience, createReportApplication } from './application.js';
 import type { ReportBackend } from './reports.js';
 
 /** Test authority with a fresh signing key. Only the public key is served over loopback. */
-async function startIssuer() {
+export async function startIssuer() {
   const pair = await generateKeyPair('ES256');
   const key = { ...(await exportJWK(pair.publicKey)), kid: 'reports', alg: 'ES256', use: 'sig' };
   const server = createServer((request, response) => {
@@ -67,6 +67,7 @@ export async function exercise<T>(
     origin: string;
     token: Awaited<ReturnType<typeof startIssuer>>['token'];
   }) => Promise<T>,
+  sharedIssuer?: Awaited<ReturnType<typeof startIssuer>>,
 ) {
   const workspace = await mkdtemp(join(tmpdir(), 'enterprise-reports-'));
   const logs: string[] = [];
@@ -77,7 +78,7 @@ export async function exercise<T>(
     },
   });
   try {
-    const issuer = await startIssuer();
+    const issuer = sharedIssuer ?? (await startIssuer());
     try {
       let app: Application | undefined;
       let result: T;
@@ -100,7 +101,7 @@ export async function exercise<T>(
         logs: logs.join(''),
       };
     } finally {
-      await issuer.close();
+      if (!sharedIssuer) await issuer.close();
     }
   } finally {
     sink.destroy();

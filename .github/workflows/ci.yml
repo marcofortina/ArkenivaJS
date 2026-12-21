@@ -1046,6 +1046,16 @@ jobs:
         run: pnpm --filter @arkenivajs/example-graphql-postgres-tenants test:integration
       - name: Verify the independent GraphQL PostgreSQL consumer
         run: pnpm test:packed:examples --integration graphql-postgres-tenants
+      - name: Prepare temporary shared report grants
+        run: python3 packages/database-redis/test/fixtures/prepare.py "$RUNNER_TEMP/enterprise-redis" --github-env "$GITHUB_ENV"
+      - name: Start verified Redis for the two report workers
+        run: docker compose -p arkenivajs-report-grants -f packages/database-redis/test/fixtures/compose.yaml up -d --wait --wait-timeout 90 redis
+      - name: Verify report row isolation and shared revocation
+        run: pnpm --filter @arkenivajs/example-enterprise-tenant-api test:integration
+      - name: Verify report workers against packed artifacts
+        run: pnpm test:packed:examples --integration enterprise-tenant-api
+      - if: always() && env.REDIS_FIXTURE_DIRECTORY != ''
+        run: docker compose -p arkenivajs-report-grants -f packages/database-redis/test/fixtures/compose.yaml down
       - name: Verify 500 and 1000 authenticated GraphQL clients and physical socket retirement
         if: matrix.postgres == '18'
         run: pnpm --filter @arkenivajs/benchmark-foundation test:integration:graphql-concurrency-scale

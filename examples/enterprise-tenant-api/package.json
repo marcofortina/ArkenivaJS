@@ -7,7 +7,8 @@
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "node --test --test-reporter=spec dist-test/test/unit/*.test.js",
-    "start": "node dist/main.js"
+    "start": "node dist/main.js",
+    "test:integration": "node --test --test-reporter=spec dist-test/test/integration/*.test.js"
   },
   "dependencies": {
     "@arkenivajs/core": "workspace:*",
@@ -19,7 +20,9 @@
     "@arkenivajs/telemetry": "workspace:*",
     "@arkenivajs/data-csv": "workspace:*",
     "@arkenivajs/health": "workspace:*",
-    "@fastify/helmet": "13.2.0"
+    "@fastify/helmet": "13.2.0",
+    "@arkenivajs/database-postgres": "workspace:*",
+    "@arkenivajs/database-redis": "workspace:*"
   },
   "license": "AGPL-3.0-or-later"
 }
