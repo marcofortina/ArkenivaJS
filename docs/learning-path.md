@@ -1,5 +1,9 @@
 # Build and verify an application
 
+The [tenant reports project](../examples/enterprise-tenant-api/README.md)
+combines signed OIDC access tokens, recent MFA, tenant-scoped CSV exports
+and technical metering. Its default run needs no external services.
+
 The [GraphQL HTTPS project](../examples/graphql/README.md) adds authenticated
 queries and scoped mutations beside REST, with field denials and verified tenant
 row filters. Its tests also run through independently installed package archives.

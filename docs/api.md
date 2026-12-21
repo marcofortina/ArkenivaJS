@@ -1,5 +1,10 @@
 # Foundation API reference
 
+The [report export example](../examples/enterprise-tenant-api/README.md)
+uses the public API, security, CSV and metering services together. Its
+`POST /reports` handler checks the verified tenant and MFA again before
+dispatch and records only accepted operations and observed attachment bytes.
+
 The optional [GraphQL reference](graphql.md) covers authenticated query/mutation
 composition, guarded default resolvers, request-only loaders and technical
 observations. The [HTTPS example](../examples/graphql/README.md) exercises the

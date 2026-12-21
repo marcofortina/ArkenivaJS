@@ -395,6 +395,39 @@ importers:
         specifier: 5.6.1
         version: 5.6.1
 
+  examples/enterprise-tenant-api:
+    dependencies:
+      '@arkenivajs/api':
+        specifier: workspace:*
+        version: link:../../packages/api
+      '@arkenivajs/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@arkenivajs/data-csv':
+        specifier: workspace:*
+        version: link:../../packages/data-csv
+      '@arkenivajs/health':
+        specifier: workspace:*
+        version: link:../../packages/health
+      '@arkenivajs/logging':
+        specifier: workspace:*
+        version: link:../../packages/logging
+      '@arkenivajs/metering':
+        specifier: workspace:*
+        version: link:../../packages/metering
+      '@arkenivajs/security':
+        specifier: workspace:*
+        version: link:../../packages/security
+      '@arkenivajs/telemetry':
+        specifier: workspace:*
+        version: link:../../packages/telemetry
+      '@fastify/helmet':
+        specifier: 13.2.0
+        version: 13.2.0
+      jose:
+        specifier: 6.2.13
+        version: 6.2.13
+
   examples/etcd:
     dependencies:
       '@arkenivajs/core':
