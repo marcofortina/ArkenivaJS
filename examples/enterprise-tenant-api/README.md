@@ -53,7 +53,21 @@ failures before tenant verification create no trusted usage. The tests also
 check private response headers, liveness at `/livez`, readiness at `/readyz`
 and isolation when both tenants request the same report concurrently.
 
-## Two workers with PostgreSQL and Redis
+## SMTP submission
+
+The tests use OpenSSL and an ephemeral local SMTP server. Each run creates
+an isolated certificate and random credentials. The test process temporarily
+trusts the new certificate and restores its previous trust store on cleanup.
+The mail plugin verifies TLS and authenticates before sending. No message
+leaves loopback.
+
+The server chooses the recipient from a fixed tenant map. It rejects a
+foreign attachment namespace before attempting submission. Tests parse the
+received MIME message and compare recipient, media type, name and CSV
+contents. A positive receipt means the SMTP server accepted one recipient.
+It does not prove delivery to an inbox.
+
+## Two workers with PostgreSQL, Redis and SMTP
 
 Use an isolated Linux test VM with Docker Compose, OpenSSL, Python 3 and
 the privileges described in the [PostgreSQL](../../packages/database-postgres/test/fixtures/README.md)
@@ -85,7 +99,8 @@ tenant. The test revokes it from the other worker after the initial read.
 A missing or mismatched grant rejects the request. The worker checks the
 current revision and contents again before dispatch. Redis and PostgreSQL
 are independent stores. This check is not a distributed transaction or
-an exactly-once delivery guarantee. The outbox remains in memory.
+an exactly-once delivery guarantee. The local SMTP server must receive
+exactly two reports. Neither revocation attempt may add another message.
 
 Always stop both fixtures, including after a failure, then discard their
 private test data and credentials in the disposable environment.

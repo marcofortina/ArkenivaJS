@@ -22,7 +22,12 @@
     "@arkenivajs/health": "workspace:*",
     "@fastify/helmet": "13.2.0",
     "@arkenivajs/database-postgres": "workspace:*",
-    "@arkenivajs/database-redis": "workspace:*"
+    "@arkenivajs/database-redis": "workspace:*",
+    "@arkenivajs/mail": "workspace:*"
   },
-  "license": "AGPL-3.0-or-later"
+  "license": "AGPL-3.0-or-later",
+  "devDependencies": {
+    "smtp-server": "3.21.1",
+    "mailparser": "3.12.4"
+  }
 }

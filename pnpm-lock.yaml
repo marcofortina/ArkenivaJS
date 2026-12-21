@@ -418,6 +418,9 @@ importers:
       '@arkenivajs/logging':
         specifier: workspace:*
         version: link:../../packages/logging
+      '@arkenivajs/mail':
+        specifier: workspace:*
+        version: link:../../packages/mail
       '@arkenivajs/metering':
         specifier: workspace:*
         version: link:../../packages/metering
@@ -433,6 +436,13 @@ importers:
       jose:
         specifier: 6.2.13
         version: 6.2.13
+    devDependencies:
+      mailparser:
+        specifier: 3.12.4
+        version: 3.12.4
+      smtp-server:
+        specifier: 3.21.1
+        version: 3.21.1
 
   examples/etcd:
     dependencies:

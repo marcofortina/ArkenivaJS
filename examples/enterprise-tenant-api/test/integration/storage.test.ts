@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import type { Application } from '@arkenivajs/core';
 import { exercise, post, startIssuer } from '../../src/fixture.js';
 import { grantKey, grantValue, sharedBackend, startStorage } from '../../src/storage.js';
-import { memoryBackend } from '../../src/main.js';
+import { relay } from '../relay.js';
 
 async function seed(app: Application, schema: string) {
   assert.match(schema, /^reports_[a-f0-9]{24}$/);
@@ -27,7 +27,8 @@ async function seed(app: Application, schema: string) {
     await app.sql.execute('reports', { text });
 }
 
-test('Two report workers enforce PostgreSQL row policy and observe Redis revocation before delivery', async () => {
+test('Two report workers enforce PostgreSQL row policy and observe Redis revocation before delivery', async (t) => {
+  const smtp = await relay(t);
   const schema = 'reports_' + randomBytes(12).toString('hex');
   const ids = ['north', 'south'].map(() => randomBytes(16).toString('hex'));
   const keys = ids.map((id) => grantKey(schema, id));
@@ -63,9 +64,8 @@ test('Two report workers enforce PostgreSQL row policy and observe Redis revocat
 
     const north = await issuer.token('north', { jti: ids[0] });
     const south = await issuer.token('south', { jti: ids[1] });
-    const { backend, outbox } = memoryBackend();
-    const a = sharedBackend(first, schema, backend.dispatch),
-      b = sharedBackend(second, schema, backend.dispatch);
+    const a = sharedBackend(first, schema, smtp.dispatch),
+      b = sharedBackend(second, schema, smtp.dispatch);
     const results = await Promise.allSettled([
       exercise(
         a,
@@ -100,11 +100,19 @@ test('Two report workers enforce PostgreSQL row policy and observe Redis revocat
         /private north|private south|other subject|Bearer /,
       );
     }
+    const accepted = await smtp.received();
+    assert.equal(accepted.length, 2);
     for (const tenant of ['north', 'south']) {
       const name = Buffer.from(tenant).toString('hex') + '-monthly.csv';
-      assert.deepEqual(outbox.get(name), [
-        Buffer.from('id,description\nmonthly,private ' + tenant + '\n'),
-      ]);
+      assert.deepEqual(
+        accepted.find((message) => message.filename === name),
+        {
+          filename: name,
+          to: [tenant + '@example.test'],
+          mime: 'text/csv',
+          content: 'id,description\nmonthly,private ' + tenant + '\n',
+        },
+      );
     }
     const revoked = await exercise(
       {
@@ -123,8 +131,7 @@ test('Two report workers enforce PostgreSQL row policy and observe Redis revocat
     assert.equal(revoked.events.length, 2);
     assert.ok(revoked.events.every((e) => e.status === 'error' && !e.counters['reports.accepted']));
     assert.equal(await second.redis!.get(keys[0]!), null);
-    assert.equal(outbox.size, 2);
-    assert.equal([...outbox.values()].flat().length, 2);
+    assert.deepEqual(await smtp.received(), accepted);
   } finally {
     try {
       if (created) {
